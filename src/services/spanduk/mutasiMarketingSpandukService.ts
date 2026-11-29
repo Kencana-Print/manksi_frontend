@@ -29,6 +29,7 @@ export interface MutasiMarketingDetailRow {
   Nama_MAP: string;
   Qty_Jadi: number;
   Qty_Kirim: number;
+  Keterangan_MAP: string;
   MO: string;
   Tgl_Diterima: string | null;
 }

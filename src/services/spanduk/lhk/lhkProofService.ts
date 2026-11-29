@@ -47,6 +47,19 @@ export interface LhkProofResepRow {
   Qty_Actual: number;
 }
 
+export interface LhkProofResepMatriksBaris {
+  Kode: string;
+  Nama: string;
+  Satuan: string;
+  Qty: number[];
+}
+
+export interface LhkProofResepMatriks {
+  Nomor: string;
+  Kolom: string[];
+  Baris: LhkProofResepMatriksBaris[];
+}
+
 export const getBrowse = async (
   tglAwal: string,
   tglAkhir: string,
@@ -75,6 +88,17 @@ export const getResep = async (
   const res = await api.get<ApiResponse<LhkProofResepRow[]>>(`${BASE}/resep`, {
     params: { tglAwal, tglAkhir },
   });
+  return res.data.data ?? [];
+};
+
+export const getResepMatriks = async (
+  tglAwal: string,
+  tglAkhir: string,
+): Promise<LhkProofResepMatriks[]> => {
+  const res = await api.get<ApiResponse<LhkProofResepMatriks[]>>(
+    `${BASE}/resep-matriks`,
+    { params: { tglAwal, tglAkhir } },
+  );
   return res.data.data ?? [];
 };
 

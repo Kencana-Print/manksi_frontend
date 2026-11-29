@@ -304,6 +304,7 @@ const numFmt = (v: number | null) =>
               <th width="90" class="tr">Jadi</th>
               <th width="90" class="tr">Kirim</th>
               <th width="220">MO</th>
+              <th width="220">Keterangan</th>
               <th width="110" class="tc">Diterima</th>
             </tr>
           </thead>
@@ -321,12 +322,13 @@ const numFmt = (v: number | null) =>
                 {{ numFmt(r.Qty_Kirim) }}
               </td>
               <td>{{ r.MO }}</td>
+              <td>{{ r.Keterangan_MAP }}</td>
               <td class="tc">
                 {{ r.Tgl_Diterima ? formatTanggal(r.Tgl_Diterima) : "-" }}
               </td>
             </tr>
             <tr v-if="!detailMap[item.Nomor]?.length">
-              <td colspan="6" class="text-center text-grey py-3 font-italic">
+              <td colspan="7" class="text-center text-grey py-3 font-italic">
                 Detail Form Mutasi (Sample) tidak ditemukan.
               </td>
             </tr>

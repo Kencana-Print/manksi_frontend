@@ -38,6 +38,11 @@ const activeGridIndex = ref(-1);
 // Tujuan permintaan pembelian per cabang; selain itu default HO
 const MINTA_KE_DEFAULT: Record<string, string> = { P02: "P04" };
 
+const TUJUAN_TURUN_OPTIONS = [
+  { value: "P02", label: "P02 - KALIOSO" },
+  { value: "P04", label: "P04 - JERON" },
+];
+
 const barisKosong = () => ({
   kode: "",
   nama: "",
@@ -59,6 +64,7 @@ const defaultData = {
     mb_jenis: formJenis.value,
     mb_tanggal: todayLocal,
     mb_mintake: MINTA_KE_DEFAULT[authStore.user?.cabang ?? ""] ?? "HO",
+    mb_tujuan_turun: "P04",
     mb_priority: "URGENT",
     mb_ket: "",
     status: "", // Untuk validasi
@@ -336,6 +342,10 @@ const validateSave = () => {
   // 1. Keterangan tidak boleh kosong
   if (!formData.value.header.mb_ket.trim()) {
     return toast.warning("Keterangan harus di isi.");
+  }
+
+  if (!formData.value.header.mb_tujuan_turun) {
+    return toast.warning("Tujuan Penurunan Bahan harus dipilih.");
   }
 
   // 2. Validasi PIN 5 (xminta5 di Delphi)
@@ -704,6 +714,22 @@ const onHapusGambarItem = async (): Promise<void> => {
               :value="c"
             >
               {{ c }}
+            </option>
+          </select>
+        </div>
+        <div class="fr mt-1">
+          <label class="lbl">Tujuan Turun</label>
+          <select
+            v-model="formData.header.mb_tujuan_turun"
+            class="inp"
+            style="width: 120px"
+          >
+            <option
+              v-for="t in TUJUAN_TURUN_OPTIONS"
+              :key="t.value"
+              :value="t.value"
+            >
+              {{ t.label }}
             </option>
           </select>
         </div>

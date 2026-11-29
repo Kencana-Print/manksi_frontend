@@ -106,6 +106,19 @@ const fmtQty4 = (v: number | null | undefined): string =>
 const resepTampil = computed(() =>
   (data.value?.Resep ?? []).filter((r) => Number(r.Qty_Actual) > 0),
 );
+// Resep matriks: hanya bahan yang terisi; kosong bila belum ada resep
+const matriksTampil = computed(() => {
+  const m = data.value?.Resep_Matriks;
+  if (!m || m.Kolom.length === 0) {
+    return null;
+  }
+  const baris = m.Baris.filter((b) => b.Qty.some((q) => Number(q) > 0));
+  return baris.length > 0 ? { Kolom: m.Kolom, Baris: baris } : null;
+});
+
+const nomorDesain = computed(() =>
+  [...new Set(rows.value.flatMap((r) => r.Nomor_LHK_Desain ?? []))].sort(),
+);
 </script>
 
 <template>
@@ -123,6 +136,10 @@ const resepTampil = computed(() =>
         <tr>
           <td>Nomor</td>
           <td>: {{ data.Nomor }}</td>
+        </tr>
+        <tr v-if="nomorDesain.length > 0">
+          <td>LHK Desain</td>
+          <td>: {{ nomorDesain.join(", ") }}</td>
         </tr>
         <tr>
           <td>Lokasi</td>
@@ -201,6 +218,33 @@ const resepTampil = computed(() =>
           </tr>
         </tbody>
       </table>
+
+      <!-- Resep (matriks bahan x warna) -->
+      <template v-if="matriksTampil">
+        <div class="sub-title">Resep</div>
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th width="30">No</th>
+              <th>Nama Bahan</th>
+              <th width="55">Satuan</th>
+              <th v-for="(k, i) in matriksTampil.Kolom" :key="i" width="70">
+                {{ k }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(b, bi) in matriksTampil.Baris" :key="b.Kode">
+              <td class="tc">{{ bi + 1 }}</td>
+              <td>{{ b.Nama }}</td>
+              <td class="tc">{{ b.Satuan }}</td>
+              <td v-for="(q, i) in b.Qty" :key="i" class="tr">
+                {{ Number(q) > 0 ? fmtQty4(q) : "" }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
 
       <!-- Tabel 3: Pemakaian Obat (Actual) -->
       <template v-if="resepTampil.length > 0">

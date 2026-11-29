@@ -31,6 +31,7 @@ interface MapRow {
   lokasi: string;
   qtyJadi: number;
   qtyKirim: number;
+  keterangan: string;
   tglDiterima: string | null;
 }
 
@@ -78,6 +79,7 @@ const bangunState = (d: MutasiMarketingFormData): FormState => ({
     lokasi: d.header.cab ?? "",
     qtyJadi: Number(m.qtyJadi) || 0,
     qtyKirim: Number(m.qtyKirim) || 0,
+    keterangan: m.keterangan ?? "",
     tglDiterima: m.tglDiterima,
   })),
   sudahDiterima: d.sudahDiterima,
@@ -89,6 +91,7 @@ const bangunPayload = (data: FormState): MutasiMarketingPayload => ({
   maps: data.maps.map((m) => ({
     nomor: m.nomor,
     qtyKirim: Number(m.qtyKirim) || 0,
+    keterangan: m.keterangan.trim(),
   })),
 });
 
@@ -170,6 +173,7 @@ const pilihMap = (daftar: MapSerahOption[]) => {
       lokasi: m.Lokasi,
       qtyJadi: Number(m.Jumlah) || 0,
       qtyKirim: Number(m.Jumlah) || 0,
+      keterangan: "",
       tglDiterima: null,
     });
   }
@@ -240,6 +244,12 @@ const validateSave = () => {
     }
     if (Math.round(k * 100) / 100 !== k) {
       toast.warning(`Jumlah kirim MAP ${m.nomor} maksimal 2 desimal.`);
+      return;
+    }
+    if (m.keterangan.length > MAKS_KETERANGAN) {
+      toast.warning(
+        `Keterangan MAP ${m.nomor} maksimal ${MAKS_KETERANGAN} karakter.`,
+      );
       return;
     }
   }
@@ -383,7 +393,7 @@ const cetakSekarang = () => {
 
         <div class="sec-title">MAP yang diserahkan :</div>
         <div style="overflow: auto; flex: 1; min-height: 0">
-          <table class="bt" style="min-width: 840px">
+          <table class="bt" style="min-width: 1040px">
             <thead>
               <tr>
                 <th style="width: 30px">No</th>
@@ -393,6 +403,7 @@ const cetakSekarang = () => {
                 <th style="width: 160px; text-align: left">MO</th>
                 <th style="width: 80px">Jadi</th>
                 <th class="th-kirim" style="width: 100px">Kirim</th>
+                <th style="width: 200px; text-align: left">Keterangan</th>
                 <th style="width: 90px">Diterima</th>
                 <th style="width: 30px"></th>
               </tr>
@@ -416,6 +427,16 @@ const cetakSekarang = () => {
                     v-select-on-focus
                   />
                 </td>
+                <td class="p0">
+                  <input
+                    v-model="m.keterangan"
+                    type="text"
+                    class="ket-inp"
+                    :maxlength="MAKS_KETERANGAN"
+                    :disabled="terkunci"
+                    placeholder="..."
+                  />
+                </td>
                 <td class="tc muted">
                   {{ m.tglDiterima ? formatTanggal(m.tglDiterima) : "-" }}
                 </td>
@@ -431,7 +452,7 @@ const cetakSekarang = () => {
                 </td>
               </tr>
               <tr v-if="formData.maps.length === 0">
-                <td colspan="9" class="empty-row">
+                <td colspan="10" class="empty-row">
                   Belum ada MAP. Klik "Tambah MAP" untuk memilih.
                 </td>
               </tr>
@@ -703,6 +724,23 @@ const cetakSekarang = () => {
   background: #e3f2fd;
 }
 .kirim-inp:disabled {
+  background: #f0f0f0;
+  color: #616161;
+}
+.ket-inp {
+  width: 100%;
+  height: 22px;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 10px;
+  padding: 0 6px;
+  font-family: inherit;
+}
+.ket-inp:focus {
+  background: #fffde7;
+}
+.ket-inp:disabled {
   background: #f0f0f0;
   color: #616161;
 }

@@ -28,11 +28,24 @@ export interface LhkHapusPlankanDetail {
   Plangkan: LhkHapusPlankanPlangkan[];
 }
 
+export interface LhkHapusPlankanBahan {
+  Kode_Bahan: string;
+  Nama_Bahan: string | null;
+  Satuan: string | null;
+  Qty: number;
+}
+
+export interface LhkHapusPlankanPayloadBahan {
+  Kode_Bahan: string;
+  Qty: number;
+}
+
 export interface LhkHapusPlankanForm {
   Nomor: string;
   Tanggal: string;
   Kode_Pabrik: string | null;
   Nama_Pabrik: string | null;
+  Bahan: LhkHapusPlankanBahan[];
   Detail: LhkHapusPlankanDetail[];
 }
 
@@ -45,6 +58,7 @@ export interface LhkHapusPlankanPayloadRow {
 export interface LhkHapusPlankanPayload {
   Tanggal: string;
   Kode_Pabrik: string;
+  Bahan: LhkHapusPlankanPayloadBahan[];
   Detail: LhkHapusPlankanPayloadRow[];
 }
 

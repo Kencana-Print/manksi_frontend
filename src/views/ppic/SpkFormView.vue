@@ -14,6 +14,7 @@ import SpkTabKeterangan from "./components/SpkTabKeterangan.vue";
 import SpkTabAlokasi from "./components/SpkTabAlokasi.vue";
 import SpkTabKaosan from "./components/SpkTabKaosan.vue";
 import SpkTabBabaran from "./components/SpkTabBabaran.vue";
+import SpkTabResep from "./components/SpkTabResep.vue";
 
 import BarangKaosanSearchModal from "@/components/lookups/BarangKaosanSearchModal.vue";
 
@@ -79,6 +80,7 @@ const defaultData = {
   BabaranSource: "manual" as "manual" | "mkb",
 
   Kaosan: [] as any[],
+  Resep: null as any,
 };
 
 const {
@@ -138,6 +140,7 @@ const {
       Babaran: d.babaran || [],
       BabaranSource: d.babaranSource || "manual",
       Kaosan: d.dtlKaosan || [],
+      Resep: d.resep ?? null,
       so_bhn_nama: d.bahan?.nama || "",
       so_bhn_stok: Number(d.bahan?.stok) || 0,
     };
@@ -240,6 +243,7 @@ const handleSoLoaded = (soData: any) => {
     formData.value.isPremiumFlow = soData?.isPremiumFlow ?? true;
     formData.value.spk_cab = soData?.header?.spk_cab || "";
     formData.value.Alokasi = soData?.soAlokasi || [];
+    formData.value.Resep = soData?.resep ?? null;
   }
 };
 
@@ -336,6 +340,7 @@ const tabs = computed(() => {
     ...kaosanTab,
     { key: "alokasi", title: "Alokasi" },
     ...(isDivisiSpanduk.value ? [] : [{ key: "babaran", title: "Babaran" }]),
+    ...(isDivisiSpanduk.value ? [{ key: "resep", title: "Resep" }] : []),
     { key: "keterangan", title: "Keterangan" },
   ];
 });
@@ -420,6 +425,14 @@ watch(tabs, (newTabs) => {
           class="pf-tab-pane"
         >
           <SpkTabBabaran :form-data="formData" />
+        </div>
+
+        <div
+          v-if="isDivisiSpanduk"
+          v-show="tabs[activeTab]?.key === 'resep'"
+          class="pf-tab-pane"
+        >
+          <SpkTabResep :form-data="formData" />
         </div>
 
         <!-- Keterangan — tersedia di KEDUA flow -->

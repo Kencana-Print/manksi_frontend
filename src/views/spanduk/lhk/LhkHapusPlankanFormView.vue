@@ -14,6 +14,15 @@ import type {
   SaveResponse,
   UkuranOption,
 } from "@/services/spanduk/lhk/lhkHapusPlankanFormService";
+import {
+  getLookupBahan,
+  type BahanOption,
+} from "@/services/spanduk/lhk/lhkAfdrukFormService";
+import {
+  SLOT_BAHAN_HP,
+  type SlotBahan,
+} from "@/services/spanduk/lhk/lhkAfdrukBahan";
+import type { LhkHapusPlankanBahan } from "@/services/spanduk/lhk/lhkHapusPlankanFormService";
 
 const route = useRoute();
 const router = useRouter();
@@ -53,6 +62,23 @@ interface FormRow {
   plangkan: PlangkanItem[]; // 15 ukuran dari master, J Plangkan = jumlah qty
 }
 
+// Qty per slot bahan (key = SlotBahan.key)
+type QtyBahan = Record<string, number>;
+
+const qtyBahanKosong = (): QtyBahan =>
+  Object.fromEntries(SLOT_BAHAN_HP.map((s) => [s.key, 0]));
+
+const bahanDariServer = (daftar: LhkHapusPlankanBahan[]): QtyBahan => {
+  const hasil = qtyBahanKosong();
+  for (const s of SLOT_BAHAN_HP) {
+    const b = daftar.find((x) => x.Kode_Bahan === s.kode);
+    if (b) {
+      hasil[s.key] = Number(b.Qty) || 0;
+    }
+  }
+  return hasil;
+};
+
 interface FormState {
   header: {
     nomor: string;
@@ -61,6 +87,7 @@ interface FormState {
     namaPabrik: string;
   };
   items: FormRow[];
+  bahan: QtyBahan;
 }
 
 const num = (v: unknown) => Number(v) || 0;
@@ -85,6 +112,7 @@ const barisKosong = (): FormRow => ({
 const defaultData = (): FormState => ({
   header: { nomor: "", tanggal: todayLocal, kodePabrik: "", namaPabrik: "" },
   items: [barisKosong()],
+  bahan: qtyBahanKosong(),
 });
 
 // J Plangkan = jumlah Qty semua ukuran (dihitung juga oleh server)
@@ -102,10 +130,16 @@ const fokusIdx = ref(0); // baris yang detail plangkannya tampil di panel bawah
 const showSelesai = ref(false);
 const nomorTerakhir = ref("");
 const pabrikOpts = ref<PabrikOption[]>([]);
+const bahanOpts = ref<BahanOption[]>([]);
 
 const bangunPayload = (data: FormState): LhkHapusPlankanPayload => ({
   Tanggal: data.header.tanggal,
   Kode_Pabrik: data.header.kodePabrik,
+  Bahan: SLOT_BAHAN_HP.flatMap((s) =>
+    s.kode !== null && num(data.bahan[s.key]) > 0
+      ? [{ Kode_Bahan: s.kode, Qty: num(data.bahan[s.key]) }]
+      : [],
+  ),
   // Baris tanpa nomor MAP tidak disimpan
   Detail: data.items
     .filter((r) => r.spk.trim() !== "")
@@ -154,6 +188,7 @@ const {
         namaPabrik: d.Nama_Pabrik ?? "",
       },
       items: items.length > 0 ? items : [barisKosong()],
+      bahan: bahanDariServer(d.Bahan),
     };
   },
   submitApi: async (data: FormState): Promise<SaveResponse> => {
@@ -223,6 +258,16 @@ const isiLokasiDefault = () => {
   h.namaPabrik = p.Nama;
 };
 
+// Hanya nama dan satuan. Lokasi sengaja kosong: backend tidak menghitung stok,
+// karena bahan di HP hanya catatan (stok dipotong di LHK Afdruk).
+const muatBahan = async () => {
+  try {
+    bahanOpts.value = await getLookupBahan("", "");
+  } catch (e) {
+    toast.error(lhkForm.pesanError(e, "Gagal memuat daftar bahan."));
+  }
+};
+
 onMounted(async () => {
   try {
     const [pabrik, ukuran] = await Promise.all([
@@ -236,7 +281,16 @@ onMounted(async () => {
   } catch (e) {
     toast.error(lhkForm.pesanError(e, "Gagal memuat data lookup."));
   }
+  await muatBahan();
 });
+
+// ── Bahan pemakaian: nama & satuan dari master ──
+const infoBahan = (kode: string | null): BahanOption | undefined =>
+  kode === null ? undefined : bahanOpts.value.find((o) => o.Kode === kode);
+
+const namaSlot = (s: SlotBahan): string => infoBahan(s.kode)?.Nama ?? s.label;
+
+const satuanSlot = (s: SlotBahan): string => infoBahan(s.kode)?.Satuan ?? "";
 
 // ── Grid ──
 const addRow = () => {
@@ -367,6 +421,14 @@ const validateSave = () => {
     return;
   }
 
+  const salahBahan = SLOT_BAHAN_HP.find(
+    (s) => num(formData.value.bahan[s.key]) < 0,
+  );
+  if (salahBahan) {
+    toast.warning(`${salahBahan.label} tidak boleh negatif.`);
+    return;
+  }
+
   const terisi = formData.value.items
     .map((r, i) => ({ r, no: i + 1 }))
     .filter(({ r }) => r.spk.trim() !== "");
@@ -483,6 +545,26 @@ const tutupSetelahSimpan = () => {
             class="inp ro ml-1"
             style="flex: 1"
           />
+        </div>
+
+        <div class="sep" />
+
+        <div class="grp-title">Pemakaian Bahan</div>
+        <div v-for="s in SLOT_BAHAN_HP" :key="s.key" class="bhn-row">
+          <span class="bhn-nama" :title="namaSlot(s)">{{ namaSlot(s) }}</span>
+          <input
+            v-model.number="formData.bahan[s.key]"
+            type="number"
+            min="0"
+            step="0.01"
+            class="inp tr bg-yellow-light"
+            style="width: 84px"
+            v-select-on-focus
+          />
+          <span class="bhn-sat">{{ satuanSlot(s) }}</span>
+        </div>
+        <div class="bhn-note">
+          Hanya catatan, tidak memotong stok. Stok dipotong dari LHK Afdruk.
         </div>
       </div>
     </template>
@@ -765,6 +847,45 @@ const tutupSetelahSimpan = () => {
 .ro {
   background: #dde8f0 !important;
   color: #444 !important;
+}
+.inp.bg-yellow-light {
+  background: #fffde7;
+}
+.grp-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #1565c0;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin: 2px 0;
+}
+.bhn-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  width: 100%;
+}
+.bhn-nama {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: #333;
+  line-height: 1.15;
+  word-break: break-word;
+}
+.bhn-sat {
+  width: 44px;
+  flex-shrink: 0;
+  font-size: 10px;
+  color: #555;
+}
+.bhn-note {
+  font-size: 9.5px;
+  color: #757575;
+  font-style: italic;
+  margin-top: 2px;
 }
 .idate {
   height: 24px;

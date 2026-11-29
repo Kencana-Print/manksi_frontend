@@ -35,6 +35,7 @@ const defaultData = {
     po_jenis: formJenis.value,
     po_tanggal: todayLocal,
     po_kecab: "",
+    po_tujuan_turun: "P04",
     po_sup_kode: "",
     sup_nama: "",
     sup_alamat: "",
@@ -51,6 +52,11 @@ const defaultData = {
 
 // Input "Panggil Permintaan" (bukan bagian formData)
 const mintaInput = ref("");
+
+const TUJUAN_TURUN_OPTIONS = [
+  { value: "P02", label: "P02 - KALIOSO" },
+  { value: "P04", label: "P04 - JERON" },
+];
 
 const showPrintDialog = ref(false);
 const nomorToPrint = ref("");
@@ -203,6 +209,7 @@ const {
       po_jenis: formJenis.value,
       po_tanggal: todayLocal,
       po_kecab: "",
+      po_tujuan_turun: "P04",
       po_sup_kode: "",
       sup_nama: "",
       sup_alamat: "",
@@ -255,6 +262,7 @@ const {
       po_jenis: formJenis.value,
       po_tanggal: data.header.po_tanggal,
       po_kecab: data.header.po_kecab,
+      po_tujuan_turun: data.header.po_tujuan_turun,
       po_ppn: Number(data.header.po_ppn) || 0,
       po_ket: data.header.po_ket,
       po_sup_kode: data.header.po_sup_kode,
@@ -309,6 +317,16 @@ const tambahPermintaan = async (nomorInput: string) => {
       return;
     }
     if (!hdr.po_kecab) hdr.po_kecab = kecab;
+
+    // Permintaan pertama jadi usulan tujuan; setelah itu user PO yang menentukan
+    const tujuan = rows[0]?.tujuanTurun || "";
+    if (!formData.value.items.length) {
+      if (tujuan) hdr.po_tujuan_turun = tujuan;
+    } else if (tujuan && tujuan !== hdr.po_tujuan_turun) {
+      toast.info(
+        `Tujuan penurunan permintaan ${nomor} (${tujuan}) berbeda dengan PO ini (${hdr.po_tujuan_turun}). Cek kembali tujuan di PO.`,
+      );
+    }
     formData.value.items.push(...baru);
     mintaInput.value = "";
   } catch (e: any) {
@@ -390,6 +408,10 @@ const validateSave = () => {
   }
   if (!hdr.po_sup_kode) {
     toast.warning("Supplier harus di isi. Tidak bisa disimpan.");
+    return;
+  }
+  if (!hdr.po_tujuan_turun) {
+    toast.warning("Tujuan Penurunan Bahan harus dipilih.");
     return;
   }
   if (hdr.po_status && hdr.po_status.trim() !== "") {
@@ -521,6 +543,26 @@ const onPrintCancel = () => {
         <div class="fr mt-1">
           <label class="lbl">Cabang Tujuan</label>
           <input :value="formData.header.po_kecab" class="inp ro" readonly />
+        </div>
+
+        <div class="fr mt-1">
+          <label class="lbl">Tujuan Turun</label>
+          <select
+            v-model="formData.header.po_tujuan_turun"
+            class="inp"
+            :class="{
+              ro: formData.header.hasBpb || formData.header.isTutupBuku,
+            }"
+            :disabled="formData.header.hasBpb || formData.header.isTutupBuku"
+          >
+            <option
+              v-for="t in TUJUAN_TURUN_OPTIONS"
+              :key="t.value"
+              :value="t.value"
+            >
+              {{ t.label }}
+            </option>
+          </select>
         </div>
 
         <template v-if="canSeeSup">

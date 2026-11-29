@@ -27,6 +27,7 @@ export interface MutasiMarketingMapRow {
   ukuran: string;
   qtyJadi: number;
   qtyKirim: number;
+  keterangan: string;
   mo: string;
   tglDiterima: string | null;
 }
@@ -45,7 +46,7 @@ export interface MutasiMarketingFormData {
 export interface MutasiMarketingPayload {
   tanggal: string;
   keterangan: string;
-  maps: { nomor: string; qtyKirim: number }[];
+  maps: { nomor: string; qtyKirim: number; keterangan: string }[];
 }
 
 export interface SaveResponse {
@@ -62,6 +63,7 @@ export interface MutasiMarketingPrintRow {
   qty: number; // jumlah kirim
   qtyJadi: number;
   mo: string;
+  keterangan: string;
 }
 
 export interface MutasiMarketingPrintData {

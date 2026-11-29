@@ -36,6 +36,20 @@ export interface LhkProofDetail {
   U9: string | null;
   U10: string | null;
   Plangkan: LhkProofPlangkan[];
+  Nomor_LHK_Desain: string[];
+}
+
+export interface ResepMatriksBaris {
+  Kode: string;
+  Nama: string;
+  Satuan: string; // GRAM, atau LITER untuk AIR
+  Qty: number[]; // satu angka per kolom warna
+}
+
+export interface ResepMatriks {
+  Kolom: string[]; // nama warna, diketik manual
+  Baris: ResepMatriksBaris[];
+  Terkunci: boolean;
 }
 
 export interface LhkProofForm {
@@ -45,6 +59,7 @@ export interface LhkProofForm {
   Nama_Pabrik: string | null;
   Detail: LhkProofDetail[];
   Resep: ResepItem[];
+  Resep_Matriks: ResepMatriks;
 }
 
 export interface LhkProofPayloadRow {
@@ -69,6 +84,11 @@ export interface LhkProofPayload {
   Kode_Pabrik: string;
   Detail: LhkProofPayloadRow[];
   Resep: { Kode_Bahan: string; Kg: number; Ons: number; Gram: number }[];
+  // Tidak dikirim bila resep sudah terkunci
+  Resep_Matriks?: {
+    Kolom: string[];
+    Baris: { Kode: string; Qty: number[] }[];
+  };
 }
 
 export interface InfoSpk {
@@ -79,6 +99,7 @@ export interface InfoSpk {
   Lebar: number | null;
   Terkunci: boolean;
   Plangkan: LhkProofPlangkan[];
+  Nomor_LHK_Desain: string[];
 }
 
 export interface PabrikOption {
@@ -103,6 +124,10 @@ export interface ResepOption {
   Nama: string;
   Satuan: string;
   Stok: number | null;
+  Untuk_Actual: boolean;
+  Untuk_Resep: boolean;
+  Urut_Resep: number | null;
+  Satuan_Resep: string;
 }
 
 export type SaveResponse = AxiosResponse<ApiResponse<{ Nomor: string }>>;

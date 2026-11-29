@@ -117,11 +117,12 @@ onMounted(async () => {
             <thead>
               <tr>
                 <th width="6%">No</th>
-                <th width="22%">Nomor MAP</th>
+                <th width="20%">Nomor MAP</th>
                 <th>Nama Pekerjaan</th>
-                <th width="18%">Ukuran</th>
+                <th width="14%">Ukuran</th>
                 <th width="10%">Tipe</th>
                 <th width="9%">Qty</th>
+                <th width="20%">Keterangan</th>
               </tr>
             </thead>
             <tbody>
@@ -132,6 +133,7 @@ onMounted(async () => {
                 <td>{{ r.ukuran }}</td>
                 <td class="text-center">{{ r.tipe }}</td>
                 <td class="text-right">{{ fmtQty(r.qty) }}</td>
+                <td style="white-space: pre-wrap">{{ r.keterangan }}</td>
               </tr>
             </tbody>
           </table>

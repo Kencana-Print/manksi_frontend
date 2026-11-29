@@ -6,28 +6,18 @@ import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
 import * as lhkService from "@/services/spanduk/lhk/lhkHapusPlankanService";
+import { qtyBahanRow } from "@/services/spanduk/lhk/lhkHapusPlankanService";
 import type {
   LhkHapusPlankanRow,
   LhkHapusPlankanDetailRow,
 } from "@/services/spanduk/lhk/lhkHapusPlankanService";
+import { SLOT_BAHAN_HP } from "@/services/spanduk/lhk/lhkAfdrukBahan";
 import { IconEraser, IconPrinter, IconFileExport } from "@tabler/icons-vue";
 import { formatTanggalSingkat } from "@/utils/dateFormat";
 import TanggalInput from "@/components/TanggalInput.vue";
 
-interface ExportDetailRow {
-  Nomor: string;
-  Tanggal: string;
-  Kode_Pabrik: string;
-  Nama_Pabrik: string;
-  Nomor_SPK: string;
-  Nama_SPK: string;
-  Jumlah_Order: number;
-  Panjang: number;
-  Lebar: number;
-  J_Plangkan: number;
-  J_Meter: number;
-  Keterangan: string;
-}
+// Kolom bahan dinamis (dari SLOT_BAHAN_HP), jadi bentuknya record
+type ExportDetailRow = Record<string, string | number>;
 
 const toast = useToast();
 const router = useRouter();
@@ -103,6 +93,12 @@ const headers = [
   { title: "Tanggal", key: "Tanggal", width: "110px", align: "center" },
   { title: "Kode Pabrik", key: "Kode_Pabrik", width: "120px" },
   { title: "Nama Pabrik", key: "Nama_Pabrik", width: "260px" },
+  ...SLOT_BAHAN_HP.map((s) => ({
+    title: s.label,
+    key: s.kolom,
+    width: "80px",
+    align: "end",
+  })),
 ];
 
 const NUM = "#,##0.00";
@@ -112,6 +108,15 @@ const kolomDetail: ExcelColumn[] = [
   { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
   { header: "Kode Pabrik", key: "Kode_Pabrik", width: 14 },
   { header: "Nama Pabrik", key: "Nama_Pabrik", width: 28 },
+  ...SLOT_BAHAN_HP.map(
+    (s): ExcelColumn => ({
+      header: s.label,
+      key: s.kolom,
+      width: 10,
+      align: "right",
+      numFmt: NUM,
+    }),
+  ),
   { header: "Nomor SPK/MAP", key: "Nomor_SPK", width: 20 },
   { header: "Nama SPK/MAP", key: "Nama_SPK", width: 36 },
   {
@@ -193,12 +198,23 @@ const exportDetail = async () => {
 
   const rows: ExportDetailRow[] = [];
   for (const item of master) {
+    // Bahan ada di level LHK: hanya baris pertama yang diisi, supaya total
+    // kolom di Excel tidak berlipat
+    let pertama = true;
     for (const r of detailMap.value[item.Nomor] ?? []) {
+      const bahan = Object.fromEntries(
+        SLOT_BAHAN_HP.map((s) => {
+          const q = qtyBahanRow(item, s.key);
+          return [s.kolom, pertama && q > 0 ? q : ""];
+        }),
+      );
+      pertama = false;
       rows.push({
         Nomor: item.Nomor,
         Tanggal: formatTanggalSingkat(item.Tanggal),
         Kode_Pabrik: item.Kode_Pabrik ?? "",
         Nama_Pabrik: item.Nama_Pabrik ?? "",
+        ...bahan,
         Nomor_SPK: r.Nomor_SPK,
         Nama_SPK: r.Nama_SPK ?? "",
         Jumlah_Order: Number(r.Jumlah_Order) || 0,
@@ -231,6 +247,10 @@ const exportDetail = async () => {
 
 const numFmt = (v: number | null) =>
   v ? Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "0";
+
+// Qty 0 dikosongkan supaya kolom bahan mudah dibaca
+const fmtBahan = (v: number): string =>
+  v > 0 ? v.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "";
 </script>
 
 <template>
@@ -268,6 +288,14 @@ const numFmt = (v: number | null) =>
 
     <template #item.Tanggal="{ item }">
       {{ formatTanggalSingkat(item.Tanggal) }}
+    </template>
+
+    <template
+      v-for="s in SLOT_BAHAN_HP"
+      :key="s.key"
+      #[`item.${s.kolom}`]="{ item }"
+    >
+      {{ fmtBahan(qtyBahanRow(item, s.key)) }}
     </template>
 
     <!-- Detail Expand -->

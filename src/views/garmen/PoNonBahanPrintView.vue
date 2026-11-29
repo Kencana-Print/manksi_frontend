@@ -33,6 +33,12 @@ const fmt = (val: any) =>
 const fmtHarga = (val: any) =>
   Number(val || 0).toLocaleString("id-ID", { maximumFractionDigits: 4 });
 
+const ALAMAT_TURUN: Record<string, string[]> = {
+  P04: ["Jeron RT01 RW03 Demen, Jeron, Nogosari", "Boyolali, Jawa Tengah"],
+  P02: ["Kalimacan, Kec. Kalijambe", "Sragen, Jawa Tengah"],
+};
+const alamatTurun = computed(() => ALAMAT_TURUN[master.value.tujuan] ?? []);
+
 const fetchData = async () => {
   try {
     const res = await poNonBahanFormService.getDetail(
@@ -55,6 +61,7 @@ const fetchData = async () => {
         header.po_sup ||
         "",
       usr: header.user_create || header.Usr || "",
+      tujuan: header.po_tujuan_turun || "P04",
     };
 
     reportData.value = detail.map((item: any) => {
@@ -191,8 +198,9 @@ onMounted(fetchData);
       <div class="notes-b">
         <b>alamat pengiriman di:</b><br />
         CV Kencana Print<br />
-        Jeron RT01 RW03 Demen, Jeron, Nogosari<br />
-        Boyolali, Jawa Tengah
+        <template v-for="(baris, i) in alamatTurun" :key="i">
+          {{ baris }}<br />
+        </template>
       </div>
     </div>
 

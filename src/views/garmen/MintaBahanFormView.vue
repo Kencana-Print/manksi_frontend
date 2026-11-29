@@ -434,15 +434,6 @@ watch(isSpanduk, (spandukBaru) => {
           class="mb-2"
         />
         <v-select
-          v-model="formData.divisi"
-          :items="divisiOptions"
-          label="Divisi"
-          density="compact"
-          variant="outlined"
-          hide-details
-          class="mb-2"
-        />
-        <v-select
           v-model="formData.cabang"
           :items="cabangOptions"
           label="Cabang"
@@ -452,7 +443,15 @@ watch(isSpanduk, (spandukBaru) => {
           class="mb-2"
           :readonly="cabangOptions.length <= 1"
         />
-
+        <v-select
+          v-model="formData.divisi"
+          :items="divisiOptions"
+          label="Divisi"
+          density="compact"
+          variant="outlined"
+          hide-details
+          class="mb-2"
+        />
         <v-text-field
           v-model="formData.spk"
           label="Nomor SPK"

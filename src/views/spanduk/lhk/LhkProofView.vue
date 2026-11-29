@@ -10,6 +10,7 @@ import type {
   LhkProofRow,
   LhkProofDetailRow,
   LhkProofResepRow,
+  LhkProofResepMatriks,
 } from "@/services/spanduk/lhk/lhkProofService";
 import { IconFileCheck, IconPrinter, IconFileExport } from "@tabler/icons-vue";
 import { formatTanggal } from "@/utils/dateFormat";
@@ -50,6 +51,18 @@ interface ExportResepRow {
   Qty_Actual: number;
 }
 
+interface ExportResepWarnaRow {
+  Nomor: string;
+  Tanggal: string;
+  Kode_Pabrik: string;
+  Nama_Pabrik: string;
+  Kode: string;
+  Nama: string;
+  Satuan: string;
+  Warna: string;
+  Jumlah: number;
+}
+
 const toast = useToast();
 const router = useRouter();
 
@@ -74,6 +87,7 @@ const filterState = ref({
 // --- DETAIL: dimuat sekali untuk seluruh periode, dikelompokkan per nomor ---
 const detailMap = ref<Record<string, LhkProofDetailRow[]>>({});
 const resepMap = ref<Record<string, LhkProofResepRow[]>>({});
+const matriksMap = ref<Record<string, LhkProofResepMatriks>>({});
 const expandedRows = ref<unknown[]>([]);
 
 const muatData = async (): Promise<LhkProofRow[]> => {
@@ -87,10 +101,11 @@ const muatData = async (): Promise<LhkProofRow[]> => {
     return [];
   }
 
-  const [master, detail, resep] = await Promise.all([
+  const [master, detail, resep, matriks] = await Promise.all([
     lhkService.getBrowse(dtAwal, dtAkhir),
     lhkService.getDetail(dtAwal, dtAkhir),
     lhkService.getResep(dtAwal, dtAkhir),
+    lhkService.getResepMatriks(dtAwal, dtAkhir),
   ]);
 
   const peta: Record<string, LhkProofDetailRow[]> = {};
@@ -104,6 +119,12 @@ const muatData = async (): Promise<LhkProofRow[]> => {
     (petaResep[row.Nomor] ??= []).push(row);
   }
   resepMap.value = petaResep;
+
+  const petaMatriks: Record<string, LhkProofResepMatriks> = {};
+  for (const row of matriks) {
+    petaMatriks[row.Nomor] = row;
+  }
+  matriksMap.value = petaMatriks;
   expandedRows.value = [];
   return master;
 };
@@ -158,6 +179,25 @@ const kolomResep: ExcelColumn[] = [
     header: "Jumlah (KG/LTR)",
     key: "Qty_Actual",
     width: 16,
+    align: "right",
+    numFmt: QTY4,
+  },
+];
+
+// Format panjang (satu baris per bahan per warna) supaya mudah di-pivot
+const kolomResepWarna: ExcelColumn[] = [
+  { header: "Nomor", key: "Nomor", width: 20 },
+  { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
+  { header: "Kode Pabrik", key: "Kode_Pabrik", width: 14 },
+  { header: "Nama Pabrik", key: "Nama_Pabrik", width: 28 },
+  { header: "Kode Bahan", key: "Kode", width: 12 },
+  { header: "Nama Bahan", key: "Nama", width: 34 },
+  { header: "Satuan", key: "Satuan", width: 10 },
+  { header: "Warna", key: "Warna", width: 22 },
+  {
+    header: "Jumlah",
+    key: "Jumlah",
+    width: 14,
     align: "right",
     numFmt: QTY4,
   },
@@ -369,6 +409,60 @@ const exportResep = async () => {
   }
 };
 
+// Resep (gram per warna; AIR liter) dari LHK yang sedang tampil di grid
+const exportResepWarna = async () => {
+  if (!canExport.value) {
+    return toast.error("Akses ditolak: Anda tidak memiliki izin untuk export.");
+  }
+
+  const master = dataTampil();
+  if (master.length === 0) {
+    return toast.warning("Tidak ada data untuk diexport.");
+  }
+
+  const rows: ExportResepWarnaRow[] = [];
+  for (const item of master) {
+    const m = matriksMap.value[item.Nomor];
+    if (!m) {
+      continue;
+    }
+    for (const b of m.Baris) {
+      b.Qty.forEach((q, i) => {
+        if (Number(q) > 0) {
+          rows.push({
+            Nomor: item.Nomor,
+            Tanggal: formatTanggal(item.Tanggal),
+            Kode_Pabrik: item.Kode_Pabrik ?? "",
+            Nama_Pabrik: item.Nama_Pabrik ?? "",
+            Kode: b.Kode,
+            Nama: b.Nama,
+            Satuan: b.Satuan,
+            Warna: m.Kolom[i] ?? "",
+            Jumlah: Number(q),
+          });
+        }
+      });
+    }
+  }
+
+  if (rows.length === 0) {
+    return toast.warning("Tidak ada resep pada LHK yang tampil.");
+  }
+
+  try {
+    await exportExcelSingle(
+      `Export_Resep_Warna_LHK_Proof_${today}.xlsx`,
+      "Resep Warna LHK Proof",
+      kolomResepWarna,
+      rows,
+    );
+    toast.success("Berhasil export resep LHK Proof.");
+  } catch (e) {
+    console.error(e);
+    toast.error("Terjadi kesalahan saat mengekspor resep LHK Proof.");
+  }
+};
+
 const numFmt = (v: number | null) =>
   v ? Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "0";
 </script>
@@ -456,6 +550,37 @@ const numFmt = (v: number | null) =>
           </tbody>
         </table>
 
+        <div v-if="matriksMap[item.Nomor]" class="mt-3">
+          <div class="expand-title mb-2">
+            Resep (gram per warna, AIR liter) - {{ item.Nomor }}
+          </div>
+          <table class="detail-table">
+            <thead>
+              <tr>
+                <th>Nama Bahan</th>
+                <th width="70">Satuan</th>
+                <th
+                  v-for="(k, i) in matriksMap[item.Nomor].Kolom"
+                  :key="i"
+                  width="90"
+                  class="tr"
+                >
+                  {{ k }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="b in matriksMap[item.Nomor].Baris" :key="b.Kode">
+                <td>{{ b.Nama }}</td>
+                <td>{{ b.Satuan }}</td>
+                <td v-for="(q, i) in b.Qty" :key="i" class="tr">
+                  {{ q > 0 ? fmtQty(q) : "" }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <div v-if="resepMap[item.Nomor]?.length" class="mt-3">
           <div class="expand-title mb-2">
             Pemakaian Obat (Actual) - {{ item.Nomor }}
@@ -493,6 +618,9 @@ const numFmt = (v: number | null) =>
         <template #prepend><IconFileExport :size="15" /></template>Export Detail
       </v-btn>
       <v-btn size="small" color="teal-darken-1" @click="exportResep">
+        <template #prepend><IconFileExport :size="15" /></template>Export Actual
+      </v-btn>
+      <v-btn size="small" color="cyan-darken-2" @click="exportResepWarna">
         <template #prepend><IconFileExport :size="15" /></template>Export Resep
       </v-btn>
     </template>

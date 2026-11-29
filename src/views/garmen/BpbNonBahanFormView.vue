@@ -69,6 +69,7 @@ const defaultData = {
     tglminta: "",
     tglpo: "",
     po_mb_daftar: "",
+    tujuanTurun: "",
     isTutupBuku: false,
     hasVoucher: false,
     pin_status: "",
@@ -87,6 +88,14 @@ const KECAB_ASET = "P04";
 const cabangTujuan = computed(() =>
   formJenis.value === "ASET" ? KECAB_ASET : authStore.user?.cabang || "",
 );
+const TUJUAN_TURUN_LABEL: Record<string, string> = {
+  P02: "P02 - KALIOSO",
+  P04: "P04 - JERON",
+};
+const tujuanTurunLabel = computed(() => {
+  const kode = String(formData.value.header.tujuanTurun || "");
+  return TUJUAN_TURUN_LABEL[kode] ?? kode;
+});
 const isSupLocked = computed(
   () =>
     !!formData.value.header.bpb_po_nomor ||
@@ -127,6 +136,7 @@ const {
       tglminta: "",
       tglpo: "",
       po_mb_daftar: "",
+      tujuanTurun: "",
       isTutupBuku: false,
       hasVoucher: false,
       pin_status: "",
@@ -197,6 +207,7 @@ const setPermintaan = async (v: any) => {
       formData.value.header.bpb_nomor,
     );
     formData.value.header.tglminta = res.data.data.header.tglminta;
+    formData.value.header.tujuanTurun = res.data.data.header.tujuanTurun || "";
     formData.value.detail = res.data.data.detail;
   } catch (e: any) {
     toast.error(
@@ -223,6 +234,7 @@ const setPo = async (v: any) => {
     formData.value.header.tglminta = hdr.tglminta;
     formData.value.header.tglpo = hdr.tglpo;
     formData.value.header.ketpo = hdr.ketpo;
+    formData.value.header.tujuanTurun = hdr.tujuanTurun || "";
     formData.value.header.po_mb_daftar = hdr.po_mb_daftar || "";
     formData.value.header.bpb_sup_kode = hdr.po_sup_kode;
     formData.value.header.sup_nama = hdr.sup_nama;
@@ -585,6 +597,10 @@ watch(
         <div class="fr mt-1">
           <label class="lbl">Ket. PO</label>
           <input :value="formData.header.ketpo" class="inp ro" readonly />
+        </div>
+        <div class="fr mt-1">
+          <label class="lbl">Tujuan Turun</label>
+          <input :value="tujuanTurunLabel" class="inp ro" readonly />
         </div>
 
         <div

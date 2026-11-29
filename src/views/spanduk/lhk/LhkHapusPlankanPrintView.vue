@@ -156,6 +156,28 @@ const totalPerUkuran = computed(() =>
         </tbody>
       </table>
 
+      <!-- Pemakaian bahan (catatan per LHK, tanpa potong stok) -->
+      <template v-if="data.Bahan.length > 0">
+        <div class="sub-title">Pemakaian Bahan</div>
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th v-for="b in data.Bahan" :key="b.Kode_Bahan">
+                {{ b.Nama_Bahan || b.Kode_Bahan }}
+                <template v-if="b.Satuan"><br />({{ b.Satuan }})</template>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td v-for="b in data.Bahan" :key="b.Kode_Bahan" class="tr">
+                {{ fmt(b.Qty) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+
       <div class="print-footer">
         <div class="sign">Mengetahui: 1 <span class="line"></span></div>
         <div class="sign">Mengetahui: 2 <span class="line"></span></div>

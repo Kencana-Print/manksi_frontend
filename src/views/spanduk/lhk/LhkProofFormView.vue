@@ -42,6 +42,22 @@ const MAKS_WARNA = 40;
 const FAKTOR_ONS = 0.1;
 const FAKTOR_GRAM = 0.001;
 const INDEKS_WARNA = Array.from({ length: JUMLAH_WARNA }, (_, i) => i);
+// Resep matriks: kolom warna dinamis sampai 10, nama diketik manual
+const JUMLAH_KOLOM_RESEP = 10;
+const KOLOM_RESEP_AWAL = 6;
+const INDEKS_KOLOM_RESEP = Array.from(
+  { length: JUMLAH_KOLOM_RESEP },
+  (_, i) => i,
+);
+const jumlahKolomResep = ref(KOLOM_RESEP_AWAL);
+const indeksKolomResepTampil = computed(() =>
+  INDEKS_KOLOM_RESEP.slice(0, jumlahKolomResep.value),
+);
+const tambahKolomResep = () => {
+  if (jumlahKolomResep.value < JUMLAH_KOLOM_RESEP) {
+    jumlahKolomResep.value += 1;
+  }
+};
 
 // Jumlah kolom warna yang tampil (bisa ditambah admin sampai JUMLAH_WARNA)
 const jumlahKolomWarna = ref(KOLOM_WARNA_AWAL);
@@ -89,6 +105,20 @@ interface FormRow {
   warna: string[]; // U1..U7
   plangkan: PlangkanItem[]; // 15 ukuran dari master
   terkunci: boolean; // qty plangkan berasal dari LHK Afdruk (read-only)
+  desain: string[]; // nomor LHK Desain dari MAP (hanya baca)
+}
+
+interface MatriksBaris {
+  kode: string;
+  nama: string;
+  satuan: string;
+  qty: number[]; // panjang JUMLAH_KOLOM_RESEP
+}
+
+interface MatriksState {
+  terkunci: boolean;
+  kolom: string[]; // panjang JUMLAH_KOLOM_RESEP
+  baris: MatriksBaris[];
 }
 
 interface FormState {
@@ -100,6 +130,7 @@ interface FormState {
   };
   items: FormRow[];
   resep: ResepRow[];
+  matriks: MatriksState;
 }
 
 const num = (v: unknown) => Number(v) || 0;
@@ -110,19 +141,43 @@ const ukuranList = ref<UkuranOption[]>([]);
 const resepOpts = ref<ResepOption[]>([]);
 
 const resepKosong = (): ResepRow[] =>
-  resepOpts.value.map((o) => ({
-    kode: o.Kode,
-    nama: o.Nama,
-    satuan: o.Satuan,
-    stok: o.Stok,
-    kg: 0,
-    ons: 0,
-    gram: 0,
-  }));
+  resepOpts.value
+    .filter((o) => o.Untuk_Actual)
+    .map((o) => ({
+      kode: o.Kode,
+      nama: o.Nama,
+      satuan: o.Satuan,
+      stok: o.Stok,
+      kg: 0,
+      ons: 0,
+      gram: 0,
+    }));
 
 const lengkapiResep = () => {
   if (formData.value.resep.length === 0) {
     formData.value.resep = resepKosong();
+  }
+};
+
+const kolomResepKosong = (): string[] => INDEKS_KOLOM_RESEP.map(() => "");
+
+const matriksKosong = (): MatriksState => ({
+  terkunci: false,
+  kolom: kolomResepKosong(),
+  baris: resepOpts.value
+    .filter((o) => o.Untuk_Resep)
+    .sort((a, b) => (a.Urut_Resep ?? 0) - (b.Urut_Resep ?? 0))
+    .map((o) => ({
+      kode: o.Kode,
+      nama: o.Nama,
+      satuan: o.Satuan_Resep,
+      qty: INDEKS_KOLOM_RESEP.map(() => 0),
+    })),
+});
+
+const lengkapiMatriks = () => {
+  if (formData.value.matriks.baris.length === 0) {
+    formData.value.matriks = matriksKosong();
   }
 };
 
@@ -140,12 +195,14 @@ const barisKosong = (): FormRow => ({
   warna: INDEKS_WARNA.map(() => ""),
   plangkan: plangkanKosong(),
   terkunci: false,
+  desain: [],
 });
 
 const defaultData = (): FormState => ({
   header: { nomor: "", tanggal: todayLocal, kodePabrik: "", namaPabrik: "" },
   items: [barisKosong()],
   resep: [],
+  matriks: { terkunci: false, kolom: kolomResepKosong(), baris: [] },
 });
 
 // J Plangkan (selain MT1) = jumlah Qty semua ukuran (dihitung juga oleh server)
@@ -199,6 +256,27 @@ const nomorTerakhir = ref("");
 const pabrikOpts = ref<PabrikOption[]>([]);
 const resepDimuat = ref(false);
 
+// Kolom dikirim sampai kolom terakhir yang bernama atau berisi angka
+const jumlahKolomKirim = (m: MatriksState): number => {
+  let n = 0;
+  m.kolom.forEach((nama, i) => {
+    if (nama.trim() !== "" || m.baris.some((b) => num(b.qty[i]) > 0)) {
+      n = i + 1;
+    }
+  });
+  return n;
+};
+
+const bangunMatriks = (m: MatriksState) => {
+  const n = jumlahKolomKirim(m);
+  return {
+    Kolom: m.kolom.slice(0, n).map((k) => k.trim()),
+    Baris: m.baris
+      .filter((b) => b.qty.slice(0, n).some((q) => num(q) > 0))
+      .map((b) => ({ Kode: b.kode, Qty: b.qty.slice(0, n).map(num) })),
+  };
+};
+
 const bangunPayload = (data: FormState): LhkProofPayload => {
   const manual = isManualLokasi(data.header.kodePabrik);
   return {
@@ -236,6 +314,9 @@ const bangunPayload = (data: FormState): LhkProofPayload => {
         Ons: num(r.ons),
         Gram: num(r.gram),
       })),
+    ...(data.matriks.terkunci
+      ? {}
+      : { Resep_Matriks: bangunMatriks(data.matriks) }),
   };
 };
 
@@ -271,6 +352,7 @@ const {
         qty: num(p.Qty),
       })),
       terkunci: false,
+      desain: r.Nomor_LHK_Desain ?? [],
     }));
     // Lebarkan kolom sampai warna terisi paling akhir (minimal 7)
     const terjauh = items.reduce((mx, r) => {
@@ -282,6 +364,8 @@ const {
       .getLookupResep(d.Kode_Pabrik ?? "", d.Nomor)
       .catch((): ResepOption[] => []);
     const petaStok = new Map(stokOpts.map((o) => [o.Kode, o.Stok]));
+    const mk = d.Resep_Matriks;
+    jumlahKolomResep.value = Math.max(KOLOM_RESEP_AWAL, mk.Kolom.length);
     return {
       header: {
         nomor: d.Nomor,
@@ -299,6 +383,16 @@ const {
         ons: 0,
         gram: 0,
       })),
+      matriks: {
+        terkunci: mk.Terkunci,
+        kolom: INDEKS_KOLOM_RESEP.map((i) => mk.Kolom[i] ?? ""),
+        baris: mk.Baris.map((b) => ({
+          kode: b.Kode,
+          nama: b.Nama,
+          satuan: b.Satuan,
+          qty: INDEKS_KOLOM_RESEP.map((i) => num(b.Qty[i])),
+        })),
+      },
     };
   },
   submitApi: async (data: FormState): Promise<SaveResponse> => {
@@ -317,6 +411,8 @@ const {
   onFormReset: () => {
     lengkapiPlangkan();
     lengkapiResep();
+    lengkapiMatriks();
+    jumlahKolomResep.value = KOLOM_RESEP_AWAL;
     fokusIdx.value = 0;
     jumlahKolomWarna.value = KOLOM_WARNA_AWAL;
     isiLokasiDefault();
@@ -339,6 +435,11 @@ const lengkapiPlangkan = () => {
 
 const rowAktif = computed<FormRow | undefined>(
   () => formData.value.items[fokusIdx.value],
+);
+
+// Semua nomor LHK Desain dari semua baris SPK/MAP, tanpa duplikat
+const nomorDesain = computed(() =>
+  [...new Set(formData.value.items.flatMap((r) => r.desain))].sort(),
 );
 
 // ── Lokasi (pabrik) ──
@@ -391,6 +492,7 @@ onMounted(async () => {
       formData.value.header.nomor,
     );
     lengkapiResep();
+    lengkapiMatriks();
   } catch (e) {
     toast.error(lhkForm.pesanError(e, "Gagal memuat data lookup."));
   } finally {
@@ -444,6 +546,7 @@ const isiBarisDariSpk = async (
     row.panjang = num(info.Panjang);
     row.lebar = num(info.Lebar);
     row.terkunci = info.Terkunci;
+    row.desain = info.Nomor_LHK_Desain ?? [];
     row.plangkan =
       info.Plangkan.length > 0
         ? info.Plangkan.map((p) => ({ ukuran: num(p.Ukuran), qty: num(p.Qty) }))
@@ -607,6 +710,32 @@ const validateSave = () => {
     }
   }
 
+  const mx = formData.value.matriks;
+  if (!mx.terkunci) {
+    const n = jumlahKolomKirim(mx);
+    const dipakai = new Set<string>();
+    for (let i = 0; i < n; i++) {
+      const nama = mx.kolom[i].trim();
+      if (nama === "") {
+        toast.warning(`Resep: kolom warna ${i + 1} belum diberi nama.`);
+        return;
+      }
+      if (dipakai.has(nama.toUpperCase())) {
+        toast.warning(`Resep: nama kolom "${nama}" muncul lebih dari sekali.`);
+        return;
+      }
+      dipakai.add(nama.toUpperCase());
+    }
+    for (const b of mx.baris) {
+      if (b.qty.some((q) => !desimalValid(q))) {
+        toast.warning(
+          `Resep ${b.nama}: jumlah harus angka tidak negatif (maks 4 desimal).`,
+        );
+        return;
+      }
+    }
+  }
+
   showSaveDialog.value = true;
 };
 
@@ -621,6 +750,8 @@ const resetBaru = () => {
   jumlahKolomWarna.value = KOLOM_WARNA_AWAL;
   lengkapiPlangkan();
   lengkapiResep();
+  lengkapiMatriks();
+  jumlahKolomResep.value = KOLOM_RESEP_AWAL;
   fokusIdx.value = 0;
   isiLokasiDefault();
   void muatStok();
@@ -669,6 +800,16 @@ const tutupSetelahSimpan = () => {
             class="idate"
             style="width: 150px"
           />
+        </div>
+
+        <div class="fr fr-top">
+          <label class="lbl">LHK Desain</label>
+          <div class="desain-box" :title="nomorDesain.join(', ')">
+            <span v-if="nomorDesain.length === 0" class="desain-kosong">-</span>
+            <span v-for="n in nomorDesain" :key="n" class="desain-tag">{{
+              n
+            }}</span>
+          </div>
         </div>
 
         <div class="sep" />
@@ -1004,6 +1145,94 @@ const tutupSetelahSimpan = () => {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+        <!-- Resep: matriks bahan x warna (gram per sel, AIR dalam liter) -->
+        <div class="mtx">
+          <div class="tbl-header tbl-header-sub">
+            <span class="tbl-title">Resep (gram per warna, AIR liter)</span>
+            <button
+              type="button"
+              class="btn-add"
+              :disabled="
+                formData.matriks.terkunci ||
+                jumlahKolomResep >= JUMLAH_KOLOM_RESEP
+              "
+              @click="tambahKolomResep"
+            >
+              + Warna ({{ jumlahKolomResep }}/{{ JUMLAH_KOLOM_RESEP }})
+            </button>
+          </div>
+          <div v-if="formData.matriks.terkunci" class="plg-info">
+            Resep sudah tersimpan dan terkunci.
+          </div>
+          <div class="tbl-wrap mtx-wrap">
+            <table
+              class="gt"
+              :style="{ minWidth: `${280 + jumlahKolomResep * 90}px` }"
+            >
+              <thead>
+                <tr>
+                  <th style="width: 30px" class="tc">No</th>
+                  <th style="width: 200px">Nama Bahan</th>
+                  <th style="width: 50px" class="tc">Sat</th>
+                  <th
+                    v-for="i in indeksKolomResepTampil"
+                    :key="i"
+                    style="width: 90px"
+                    class="p0 bg-yellow"
+                  >
+                    <input
+                      v-model="formData.matriks.kolom[i]"
+                      type="text"
+                      class="ci th-inp"
+                      :maxlength="MAKS_WARNA"
+                      :readonly="formData.matriks.terkunci"
+                      :placeholder="`Warna ${i + 1}`"
+                      autocomplete="off"
+                      v-select-on-focus
+                    />
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="formData.matriks.baris.length === 0">
+                  <td :colspan="3 + jumlahKolomResep" class="kosong">
+                    {{
+                      isLoading || !resepDimuat
+                        ? "Memuat daftar bahan..."
+                        : "Daftar bahan resep kosong."
+                    }}
+                  </td>
+                </tr>
+                <tr v-for="(b, bi) in formData.matriks.baris" :key="b.kode">
+                  <td class="tc gt-lbl">{{ bi + 1 }}</td>
+                  <td class="p0">
+                    <input
+                      :value="b.nama"
+                      class="ci ro"
+                      readonly
+                      :title="b.nama"
+                    />
+                  </td>
+                  <td class="tc gt-lbl">{{ b.satuan }}</td>
+                  <td v-for="i in indeksKolomResepTampil" :key="i" class="p0">
+                    <input
+                      v-model.number="b.qty[i]"
+                      type="number"
+                      min="0"
+                      step="0.0001"
+                      class="ci tr"
+                      :class="
+                        formData.matriks.terkunci ? 'ro' : 'bg-yellow-light'
+                      "
+                      :readonly="formData.matriks.terkunci"
+                      v-select-on-focus
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -1358,6 +1587,46 @@ const tutupSetelahSimpan = () => {
   background: #ffebee !important;
   color: #c62828 !important;
   font-weight: 700;
+}
+.mtx {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.mtx-wrap {
+  max-height: 360px;
+}
+.th-inp {
+  text-align: center;
+  font-weight: 700;
+  font-size: 10px;
+  background: #fff9c4 !important;
+}
+.fr-top {
+  align-items: flex-start;
+}
+.desain-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  flex: 1;
+  min-height: 24px;
+  padding: 2px 4px;
+  border: 1px solid #a0a0a0;
+  background: #dde8f0;
+  box-sizing: border-box;
+}
+.desain-tag {
+  background: #fff;
+  border: 1px solid #b0bec5;
+  border-radius: 2px;
+  padding: 0 4px;
+  line-height: 18px;
+  color: #37474f;
+}
+.desain-kosong {
+  line-height: 18px;
+  color: #757575;
 }
 .kosong {
   padding: 14px 10px !important;
