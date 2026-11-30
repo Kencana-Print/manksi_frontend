@@ -117,7 +117,9 @@ const teks = (row: object, k: LaporanKolom): string => {
     const s = String(v);
     return `${formatTanggal(s.slice(0, 10))} ${s.slice(11, 16)}`.trim();
   }
-  if (k.tipe === "number" || k.tipe === "currency") return fmtAngka(dua(Number(v) || 0));
+  if (k.tipe === "number" || k.tipe === "currency") {
+    return v === "-" ? "-" : fmtAngka(dua(Number(v) || 0));
+  }
   return String(v);
 };
 
@@ -483,7 +485,7 @@ const urutKolom = (key: string) => {
 const bandingkan = (a: unknown, b: unknown, k: LaporanKolom): number => {
   if (kosong(a) || kosong(b))
     return kosong(a) === kosong(b) ? 0 : kosong(a) ? 1 : -1;
-  if (k.tipe === "number") return Number(a) - Number(b);
+  if (k.tipe === "number") return (Number(a) || 0) - (Number(b) || 0);
   return String(a).localeCompare(String(b), "id", { numeric: true });
 };
 
@@ -796,7 +798,7 @@ type NilaiExcel = string | number | Date | null;
 
 const nilaiExcel = (row: object, k: LaporanKolom): NilaiExcel => {
   const v = baca(row, k.key);
-  if (k.tipe === "number") return dua(Number(v) || 0);
+  if (k.tipe === "number") return v === "-" ? "-" : dua(Number(v) || 0);
   if (k.tipe === "date") return toExcelDate(kosong(v) ? null : String(v));
   return teks(row, k);
 };

@@ -47,7 +47,8 @@ const waktuCetak = computed(() => {
   return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 });
 
-const fmtNum = (v: number | undefined, dec = 0) => {
+const fmtNum = (v: number | string | undefined, dec = 0) => {
+  if (v === "-") return "-";
   return new Intl.NumberFormat("id-ID", {
     minimumFractionDigits: dec,
     maximumFractionDigits: dec,
@@ -61,11 +62,28 @@ const totals = computed(() => {
       acc.kirim += Number(r.spk_jumlah_kirim || 0);
       acc.krgKirim += Number(r.krg_kirim || 0);
       acc.krgCetak += Number(r.krg_Cetak || 0);
+      acc.krgSeam += r.krg_Seaming === "-" ? 0 : Number(r.krg_Seaming || 0);
+      acc.krgMa += r.krg_mataayam === "-" ? 0 : Number(r.krg_mataayam || 0);
+      acc.krgJahit += r.krg_Jahit === "-" ? 0 : Number(r.krg_Jahit || 0);
+      acc.krgColy += Number(r.krg_coly || 0);
       acc.luar += Number(r.cetak_luarx || 0);
+      acc.finLuar += Number(r.finishing_luar || 0);
       acc.krgCetakMtr += Number(r.krg_Cetak_meter || 0);
       return acc;
     },
-    { order: 0, kirim: 0, krgKirim: 0, krgCetak: 0, luar: 0, krgCetakMtr: 0 },
+    {
+      order: 0,
+      kirim: 0,
+      krgKirim: 0,
+      krgCetak: 0,
+      krgSeam: 0,
+      krgMa: 0,
+      krgJahit: 0,
+      krgColy: 0,
+      luar: 0,
+      finLuar: 0,
+      krgCetakMtr: 0,
+    },
   );
 });
 
@@ -94,7 +112,12 @@ onMounted(async () => {
       spk_jumlah_kirim: Number(r.spk_jumlah_kirim || 0),
       krg_kirim: Number(r.krg_kirim || 0),
       krg_Cetak: Number(r.krg_Cetak || 0),
+      krg_Seaming: r.krg_Seaming === "-" ? "-" : Number(r.krg_Seaming || 0),
+      krg_mataayam: r.krg_mataayam === "-" ? "-" : Number(r.krg_mataayam || 0),
+      krg_Jahit: r.krg_Jahit === "-" ? "-" : Number(r.krg_Jahit || 0),
+      krg_coly: Number(r.krg_coly || 0),
       cetak_luarx: Number(r.cetak_luarx || 0),
+      finishing_luar: Number(r.finishing_luar || 0),
       krg_Cetak_meter: Number(r.krg_Cetak_meter || 0),
       status: r.status || "-",
     }));
@@ -153,7 +176,12 @@ onMounted(async () => {
             <th rowspan="2">Kirim</th>
             <th rowspan="2">Krg Kirim</th>
             <th rowspan="2">Krg Cetak</th>
+            <th rowspan="2">Krg Seam</th>
+            <th rowspan="2">Krg M.Ayam</th>
+            <th rowspan="2">Krg Jahit</th>
+            <th rowspan="2">Krg Coly</th>
             <th rowspan="2">Ctk Luar</th>
+            <th rowspan="2">Fin Luar</th>
             <th rowspan="2">Krg Cetak (Mtr)</th>
             <th rowspan="2">Status</th>
           </tr>
@@ -182,7 +210,32 @@ onMounted(async () => {
             >
               {{ fmtNum(r.krg_Cetak) }}
             </td>
+            <td
+              class="text-right"
+              :class="{ 'cell-kurang': r.krg_Seaming !== '-' && Number(r.krg_Seaming || 0) > 0 }"
+            >
+              {{ fmtNum(r.krg_Seaming) }}
+            </td>
+            <td
+              class="text-right"
+              :class="{ 'cell-kurang': r.krg_mataayam !== '-' && Number(r.krg_mataayam || 0) > 0 }"
+            >
+              {{ fmtNum(r.krg_mataayam) }}
+            </td>
+            <td
+              class="text-right"
+              :class="{ 'cell-kurang': r.krg_Jahit !== '-' && Number(r.krg_Jahit || 0) > 0 }"
+            >
+              {{ fmtNum(r.krg_Jahit) }}
+            </td>
+            <td
+              class="text-right"
+              :class="{ 'cell-kurang': (r.krg_coly || 0) > 0 }"
+            >
+              {{ fmtNum(r.krg_coly) }}
+            </td>
             <td class="text-right">{{ fmtNum(r.cetak_luarx) }}</td>
+            <td class="text-right">{{ fmtNum(r.finishing_luar) }}</td>
             <td class="text-right text-bold">{{ fmtNum(r.krg_Cetak_meter, 2) }}</td>
             <td class="text-center">{{ r.status }}</td>
           </tr>
@@ -194,7 +247,12 @@ onMounted(async () => {
             <td class="text-right text-bold">{{ fmtNum(totals.kirim) }}</td>
             <td class="text-right text-bold">{{ fmtNum(totals.krgKirim) }}</td>
             <td class="text-right text-bold cell-kurang">{{ fmtNum(totals.krgCetak) }}</td>
+            <td class="text-right text-bold">{{ fmtNum(totals.krgSeam) }}</td>
+            <td class="text-right text-bold">{{ fmtNum(totals.krgMa) }}</td>
+            <td class="text-right text-bold">{{ fmtNum(totals.krgJahit) }}</td>
+            <td class="text-right text-bold">{{ fmtNum(totals.krgColy) }}</td>
             <td class="text-right text-bold">{{ fmtNum(totals.luar) }}</td>
+            <td class="text-right text-bold">{{ fmtNum(totals.finLuar) }}</td>
             <td class="text-right text-bold">{{ fmtNum(totals.krgCetakMtr, 2) }}</td>
             <td></td>
           </tr>
