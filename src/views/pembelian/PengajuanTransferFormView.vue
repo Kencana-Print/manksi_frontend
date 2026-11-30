@@ -9,6 +9,7 @@ import CollapsiblePanel from "@/components/CollapsiblePanel.vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import BkkSearchModal from "@/components/lookups/BkkSearchModal.vue";
 import CostCenterSearchModal from "@/components/lookups/CostCenterSearchModal.vue";
+import CetakModeModal from "@/components/CetakModeModal.vue";
 import {
   IconTransfer,
   IconSearch,
@@ -38,6 +39,7 @@ const showSaveDialog = ref(false);
 const showCancelDialog = ref(false);
 const showCloseDialog = ref(false);
 const showPrintDialog = ref(false);
+const showModeDialog = ref(false);
 const savedNomor = ref("");
 
 const today = new Date().toISOString().slice(0, 10);
@@ -1157,8 +1159,11 @@ const executeClose = () => {
 };
 
 const pilihCetak = () => {
+  showModeDialog.value = true;
+};
+const konfirmasiCetak = (mode: "gabung" | "pisah") => {
   window.open(
-    `/pembelian/pengajuan-transfer/print/${encodeURIComponent(savedNomor.value)}`,
+    `/pembelian/pengajuan-transfer/print/${encodeURIComponent(savedNomor.value)}?mode=${mode}`,
     "_blank",
   );
   showPrintDialog.value = false;
@@ -2397,6 +2402,14 @@ const skipCetak = () => {
       </v-card-actions>
     </v-card>
   </v-dialog>
+
+  <CetakModeModal
+    v-model="showModeDialog"
+    judul="Cetak Pengajuan Transfer"
+    label-nomor="Pengajuan"
+    :nomor="savedNomor"
+    @confirm="konfirmasiCetak"
+  />
 </template>
 
 <style scoped>

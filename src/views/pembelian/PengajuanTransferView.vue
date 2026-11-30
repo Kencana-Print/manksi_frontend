@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-vue";
 import { formatTanggal } from "@/utils/dateFormat";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
+import CetakModeModal from "@/components/CetakModeModal.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -154,10 +155,16 @@ const onEdit = () => {
     `/pembelian/pengajuan-transfer/edit/${encodeURIComponent(selectedItem.value!.Nomor)}`,
   );
 };
+const showCetakDialog = ref(false);
+const nomorCetak = ref("");
 const onPrint = () => {
   if (!requireSelected()) return;
+  nomorCetak.value = selectedItem.value!.Nomor;
+  showCetakDialog.value = true;
+};
+const konfirmasiCetak = (mode: "gabung" | "pisah") => {
   window.open(
-    `/pembelian/pengajuan-transfer/print/${encodeURIComponent(selectedItem.value!.Nomor)}`,
+    `/pembelian/pengajuan-transfer/print/${encodeURIComponent(nomorCetak.value)}?mode=${mode}`,
     "_blank",
   );
 };
@@ -629,6 +636,13 @@ const onExcelPerNomor = async () => {
       </div>
     </template>
   </BaseBrowse>
+  <CetakModeModal
+    v-model="showCetakDialog"
+    judul="Cetak Pengajuan Transfer"
+    label-nomor="Pengajuan"
+    :nomor="nomorCetak"
+    @confirm="konfirmasiCetak"
+  />
 </template>
 
 <style scoped>

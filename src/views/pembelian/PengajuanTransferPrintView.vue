@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { useToast } from "vue-toastification";
 import { pengajuanTransferFormService } from "@/services/pembelian/pengajuanTransferFormService";
@@ -9,12 +9,14 @@ const route = useRoute();
 const toast = useToast();
 
 interface PrintDetail {
+  kodeSup: string;
   namaSupplier: string;
   bank: string;
   atasNama: string;
   rekening: string;
   nominal: number;
   keterangan: string;
+  noTransaksi: string;
   tglRealisasi: string;
 }
 
@@ -30,8 +32,23 @@ interface PrintData {
   detail: PrintDetail[];
 }
 
+interface BarisCetak {
+  namaSupplier: string;
+  bank: string;
+  atasNama: string;
+  rekening: string;
+  nominal: number;
+  keterangan: string;
+  noTransaksi: string;
+  tglRealisasi: string;
+}
+
 const data = ref<PrintData | null>(null);
 const isLoading = ref(true);
+
+// Tanpa parameter mode (link lama) = satu baris per transaksi, seperti sebelumnya
+const mode: "gabung" | "pisah" =
+  route.query.mode === "gabung" ? "gabung" : "pisah";
 
 onMounted(async () => {
   try {
@@ -47,6 +64,59 @@ onMounted(async () => {
 });
 
 const fmt = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
+const bulatkan = (v: number) => Math.round(v * 100) / 100;
+const normalRekening = (v: string) =>
+  (v || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+
+const keBaris = (r: PrintDetail): BarisCetak => ({
+  namaSupplier: r.namaSupplier,
+  bank: r.bank,
+  atasNama: r.atasNama,
+  rekening: r.rekening,
+  nominal: Number(r.nominal) || 0,
+  keterangan: (r.keterangan || "").trim(),
+  noTransaksi: r.noTransaksi || "",
+  tglRealisasi: r.tglRealisasi || "",
+});
+
+// Kunci: kode supplier + rekening + tgl realisasi. Baris tanpa kode supplier
+// atau tanpa rekening tidak digabung (kalau digabung, semuanya jadi satu baris).
+const gabungkan = (rows: PrintDetail[]): BarisCetak[] => {
+  const hasil: BarisCetak[] = [];
+  const peta = new Map<string, { baris: BarisCetak; ket: string[] }>();
+
+  for (const r of rows) {
+    const baris = keBaris(r);
+    const kode = (r.kodeSup || "").trim();
+    const rek = normalRekening(r.rekening);
+    const kunci = kode && rek ? `${kode}|${rek}|${baris.tglRealisasi}` : "";
+
+    const ada = kunci ? peta.get(kunci) : undefined;
+    if (ada) {
+      ada.baris.nominal = bulatkan(ada.baris.nominal + baris.nominal);
+      if (baris.keterangan && !ada.ket.includes(baris.keterangan)) {
+        ada.ket.push(baris.keterangan);
+        ada.baris.keterangan = ada.ket.join("; ");
+      }
+      continue;
+    }
+
+    baris.noTransaksi = "";
+    hasil.push(baris);
+    if (kunci) {
+      peta.set(kunci, {
+        baris,
+        ket: baris.keterangan ? [baris.keterangan] : [],
+      });
+    }
+  }
+  return hasil;
+};
+
+const barisCetak = computed<BarisCetak[]>(() => {
+  const detail = data.value?.detail ?? [];
+  return mode === "gabung" ? gabungkan(detail) : detail.map(keBaris);
+});
 </script>
 
 <template>
@@ -92,26 +162,30 @@ const fmt = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
           <th>Nama Bank</th>
           <th>Atas Nama</th>
           <th>No Rekening</th>
+          <th v-if="mode === 'pisah'">No Transaksi</th>
           <th>Nominal</th>
           <th>Keterangan</th>
           <th>Tgl Realisasi</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(d, idx) in data.detail" :key="idx">
+        <tr v-for="(d, idx) in barisCetak" :key="idx">
           <td class="tc">{{ idx + 1 }}</td>
           <td>{{ d.namaSupplier }}</td>
           <td>{{ d.bank }}</td>
           <td>{{ d.atasNama }}</td>
           <td>{{ d.rekening }}</td>
+          <td v-if="mode === 'pisah'">{{ d.noTransaksi }}</td>
           <td class="tr">{{ fmt(d.nominal) }}</td>
-          <td>{{ d.keterangan }}</td>
+          <td class="ket-wrap">{{ d.keterangan }}</td>
           <td class="tc">{{ d.tglRealisasi || "" }}</td>
         </tr>
       </tbody>
       <tfoot>
         <tr class="total-row">
-          <td colspan="5" class="tr total-label">Total</td>
+          <td :colspan="mode === 'pisah' ? 6 : 5" class="tr total-label">
+            Total
+          </td>
           <td class="tr total-val">{{ fmt(data.total) }}</td>
           <td colspan="2"></td>
         </tr>
@@ -223,6 +297,11 @@ body {
   padding: 2px 5px;
   vertical-align: middle;
   white-space: nowrap;
+}
+.detail-tbl tbody td.ket-wrap {
+  white-space: normal;
+  min-width: 40mm;
+  max-width: 80mm;
 }
 .detail-tbl tfoot td {
   border: 1px solid #000;

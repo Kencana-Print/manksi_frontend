@@ -38,8 +38,8 @@ const filterState = ref({
 const expandedRows = ref<any[]>([]);
 const detailsCache = ref<Record<string, any[]>>({});
 const loadingDetails = ref(new Set<string>());
-const mkbDetailCache = ref<Record<string, any[]>>({});
-const loadingMkbDetail = ref(new Set<string>());
+const soDetailCache = ref<Record<string, any[]>>({});
+const loadingSoDetail = ref(new Set<string>());
 
 // Dialog Update Keterangan
 const dialogKeterangan = ref(false);
@@ -59,8 +59,8 @@ const headers = [
   { title: "OUT", key: "Keluar_Out", width: "100px", align: "right" },
   { title: "STOK", key: "Stok", width: "100px", align: "right" },
   {
-    title: "MKB BELUM REALISASI",
-    key: "MkbBelumRealisasi",
+    title: "SO BELUM REALISASI",
+    key: "SoBelumRealisasi",
     width: "150px",
     align: "right",
   },
@@ -68,12 +68,6 @@ const headers = [
     title: "PO BELUM BPB (OPEN)",
     key: "PoBelumBpb",
     width: "150px",
-    align: "right",
-  },
-  {
-    title: "BAHAN BELUM PO",
-    key: "BahanBelumPo",
-    width: "140px",
     align: "right",
   },
 ];
@@ -109,9 +103,9 @@ const onUpdateExpanded = async (newExpanded: any[]) => {
   for (const item of newlyExpanded) {
     const kodeBahan = item.Kode;
     loadingDetails.value.add(kodeBahan);
-    loadingMkbDetail.value.add(kodeBahan);
+    loadingSoDetail.value.add(kodeBahan);
     try {
-      const [resBarcode, resMkb] = await Promise.all([
+      const [resBarcode, resSo] = await Promise.all([
         laporanStokBahanBarcodeService.getBrowseDetail(kodeBahan, {
           endDate: filterState.value.endDate,
           janganTampilkanKosongDetail:
@@ -120,12 +114,12 @@ const onUpdateExpanded = async (newExpanded: any[]) => {
         laporanStokBahanBarcodeService.getMkbBelumRealisasiDetail(kodeBahan),
       ]);
       detailsCache.value[kodeBahan] = resBarcode.data?.data || [];
-      mkbDetailCache.value[kodeBahan] = resMkb.data?.data || [];
+      soDetailCache.value[kodeBahan] = resSo.data?.data || [];
     } catch {
       toast.error(`Gagal memuat rincian untuk kode ${kodeBahan}`);
     } finally {
       loadingDetails.value.delete(kodeBahan);
-      loadingMkbDetail.value.delete(kodeBahan);
+      loadingSoDetail.value.delete(kodeBahan);
     }
   }
 };
@@ -218,8 +212,8 @@ const onExport = async () => {
         numFmt: "#,##0",
       },
       {
-        header: "MKB Belum Realisasi",
-        key: "MkbBelumRealisasi",
+        header: "SO Belum Realisasi",
+        key: "SoBelumRealisasi",
         width: 18,
         align: "right",
         numFmt: "#,##0",
@@ -228,13 +222,6 @@ const onExport = async () => {
         header: "PO Belum BPB (Open)",
         key: "PoBelumBpb",
         width: 18,
-        align: "right",
-        numFmt: "#,##0",
-      },
-      {
-        header: "Bahan Belum PO",
-        key: "BahanBelumPo",
-        width: 16,
         align: "right",
         numFmt: "#,##0",
       },
@@ -251,9 +238,8 @@ const onExport = async () => {
       Masuk_In: Number(it.Masuk_In) || 0,
       Keluar_Out: Number(it.Keluar_Out) || 0,
       Stok: Number(it.Stok) || 0,
-      MkbBelumRealisasi: Number(it.MkbBelumRealisasi) || 0,
+      SoBelumRealisasi: Number(it.SoBelumRealisasi) || 0,
       PoBelumBpb: Number(it.PoBelumBpb) || 0,
-      BahanBelumPo: Number(it.BahanBelumPo) || 0,
     }));
     await exportExcelSingle(
       `Laporan_Stok_Bahan_Barcode_${filterState.value.endDate}.xlsx`,
@@ -283,9 +269,8 @@ interface MasterRow {
   Masuk_In: number;
   Keluar_Out: number;
   Stok: number;
-  MkbBelumRealisasi: number;
+  SoBelumRealisasi: number;
   PoBelumBpb: number;
-  BahanBelumPo: number;
 }
 interface BarcodeRow {
   Kode?: string;
@@ -300,16 +285,16 @@ interface BarcodeRow {
   NomorSpk: string | null;
   Keterangan: string | null;
 }
-interface MkbRow {
-  NomorMkb: string;
-  TglMkb: string | null;
-  Spk: string;
-  NamaSpk: string;
-  Butuh: number;
-  Ready: number;
-  Terima: number;
-  Kurang: number;
+interface SoRow {
   Kode?: string;
+  NomorSo: string;
+  Spk: string;
+  NamaSpk: string | null;
+  NomorMinta: string;
+  TglMinta: string | null;
+  Minta: number;
+  Realisasi: number;
+  Kurang: number;
 }
 type SelExport = Record<string, string | number>;
 
@@ -350,7 +335,7 @@ const onExportDetail = async () => {
     const barcodePerKode = kelompokkan<BarcodeRow>(
       res.data?.data?.barcode ?? [],
     );
-    const mkbPerKode = kelompokkan<MkbRow>(res.data?.data?.mkb ?? []);
+    const soPerKode = kelompokkan<SoRow>(res.data?.data?.so ?? []);
     const tanpaKode = masters.filter((m) => !m.Kode).length;
 
     const kolomMaster: ExcelColumn[] = [
@@ -389,8 +374,8 @@ const onExportDetail = async () => {
         numFmt: "#,##0",
       },
       {
-        header: "MKB Belum Realisasi",
-        key: "MkbBelumRealisasi",
+        header: "SO Belum Realisasi",
+        key: "SoBelumRealisasi",
         width: 18,
         align: "right",
         numFmt: "#,##0",
@@ -399,13 +384,6 @@ const onExportDetail = async () => {
         header: "PO Belum BPB (Open)",
         key: "PoBelumBpb",
         width: 18,
-        align: "right",
-        numFmt: "#,##0",
-      },
-      {
-        header: "Bahan Belum PO",
-        key: "BahanBelumPo",
-        width: 16,
         align: "right",
         numFmt: "#,##0",
       },
@@ -423,9 +401,8 @@ const onExportDetail = async () => {
       Masuk_In: Number(m.Masuk_In) || 0,
       Keluar_Out: Number(m.Keluar_Out) || 0,
       Stok: Number(m.Stok) || 0,
-      MkbBelumRealisasi: Number(m.MkbBelumRealisasi) || 0,
+      SoBelumRealisasi: Number(m.SoBelumRealisasi) || 0,
       PoBelumBpb: Number(m.PoBelumBpb) || 0,
-      BahanBelumPo: Number(m.BahanBelumPo) || 0,
     });
     const kosongMaster: SelExport = Object.fromEntries(
       kolomMaster.map((c) => [c.key, ""]),
@@ -480,29 +457,23 @@ const onExportDetail = async () => {
       });
     }
 
-    // ── Sheet 2: MKB Belum Realisasi (hanya bahan yang punya MKB outstanding) ──
-    const kolomMkb: ExcelColumn[] = [
-      { header: "No. MKB", key: "NomorMkb", width: 20 },
-      { header: "Tgl MKB", key: "TglMkb", width: 12, align: "center" },
+    // ── Sheet 2: SO Belum Realisasi (hanya bahan yang punya sisa) ──
+    const kolomSo: ExcelColumn[] = [
+      { header: "No. SO", key: "NomorSo", width: 20 },
       { header: "SPK", key: "Spk", width: 20 },
       { header: "Nama SPK", key: "NamaSpk", width: 36 },
+      { header: "No. Permintaan", key: "NomorMinta", width: 22 },
+      { header: "Tgl", key: "TglMinta", width: 12, align: "center" },
       {
-        header: "Butuh",
-        key: "Butuh",
+        header: "Minta",
+        key: "Minta",
         width: 11,
         align: "right",
         numFmt: "#,##0",
       },
       {
-        header: "Ready",
-        key: "Ready",
-        width: 11,
-        align: "right",
-        numFmt: "#,##0",
-      },
-      {
-        header: "Terima",
-        key: "Terima",
+        header: "Realisasi",
+        key: "Realisasi",
         width: 11,
         align: "right",
         numFmt: "#,##0",
@@ -515,19 +486,19 @@ const onExportDetail = async () => {
         numFmt: "#,##0",
       },
     ];
-    const rowsMkb: SelExport[] = [];
+    const rowsSo: SelExport[] = [];
     for (const m of masters) {
-      const dtl = mkbPerKode.get(m.Kode) ?? [];
+      const dtl = soPerKode.get(m.Kode) ?? [];
       dtl.forEach((d, idx) => {
-        rowsMkb.push({
+        rowsSo.push({
           ...(idx === 0 ? selMaster(m) : kosongMaster),
-          NomorMkb: d.NomorMkb,
-          TglMkb: tglExport(d.TglMkb),
+          NomorSo: d.NomorSo || "",
           Spk: d.Spk,
-          NamaSpk: d.NamaSpk,
-          Butuh: Number(d.Butuh) || 0,
-          Ready: Number(d.Ready) || 0,
-          Terima: Number(d.Terima) || 0,
+          NamaSpk: d.NamaSpk || "",
+          NomorMinta: d.NomorMinta,
+          TglMinta: tglExport(d.TglMinta),
+          Minta: Number(d.Minta) || 0,
+          Realisasi: Number(d.Realisasi) || 0,
           Kurang: Number(d.Kurang) || 0,
         });
       });
@@ -542,12 +513,12 @@ const onExportDetail = async () => {
         rows: rowsBarcode,
       },
     ];
-    if (rowsMkb.length > 0) {
+    if (rowsSo.length > 0) {
       sheets.push({
-        sheetName: "MKB Belum Realisasi",
+        sheetName: "SO Belum Realisasi",
         title: judul,
-        columns: [...kolomMaster, ...kolomMkb],
-        rows: rowsMkb,
+        columns: [...kolomMaster, ...kolomSo],
+        rows: rowsSo,
       });
     }
 
@@ -636,10 +607,10 @@ const onExportDetail = async () => {
       fmtNum(item.Keluar_Out)
     }}</template>
     <template #item.Stok="{ item }">{{ fmtNum(item.Stok) }}</template>
-    <template #item.MkbBelumRealisasi="{ item }">
+    <template #item.SoBelumRealisasi="{ item }">
       <span
-        :class="{ 'text-mkb-outstanding': Number(item.MkbBelumRealisasi) > 0 }"
-        >{{ fmtNum(item.MkbBelumRealisasi) }}</span
+        :class="{ 'text-so-outstanding': Number(item.SoBelumRealisasi) > 0 }"
+        >{{ fmtNum(item.SoBelumRealisasi) }}</span
       >
     </template>
     <template #item.PoBelumBpb="{ item }">
@@ -647,20 +618,14 @@ const onExportDetail = async () => {
         fmtNum(item.PoBelumBpb)
       }}</span>
     </template>
-    <template #item.BahanBelumPo="{ item }">
-      <span
-        :class="{ 'text-belumpo-outstanding': Number(item.BahanBelumPo) > 0 }"
-        >{{ fmtNum(item.BahanBelumPo) }}</span
-      >
-    </template>
 
     <template #detail="{ item }">
       <div class="expand-container pa-3 bg-grey-lighten-4">
         <div class="detail-side-by-side">
-          <!-- ── MKB Belum Realisasi ── -->
-          <div v-if="item.MkbBelumRealisasi > 0" class="detail-col">
+          <!-- ── SO Belum Realisasi ── -->
+          <div v-if="item.SoBelumRealisasi > 0" class="detail-col">
             <v-progress-linear
-              v-if="loadingMkbDetail.has(item.Kode)"
+              v-if="loadingSoDetail.has(item.Kode)"
               indeterminate
               color="orange"
               height="2"
@@ -673,55 +638,55 @@ const onExportDetail = async () => {
               <div
                 class="detail-header px-3 py-1-5 bg-orange-darken-3 text-white font-weight-bold d-flex align-center gap-2"
               >
-                MKB Belum Realisasi: {{ item.Kode }} - {{ item.Nama }}
+                SO Belum Realisasi: {{ item.Kode }} - {{ item.Nama }}
               </div>
               <div class="overflow-x-auto">
                 <table class="detail-nested-table">
                   <thead>
                     <tr>
-                      <th>NO MKB</th>
-                      <th class="text-center">TGL MKB</th>
+                      <th>NO SO</th>
                       <th>SPK</th>
                       <th>NAMA SPK</th>
-                      <th class="text-right">BUTUH</th>
-                      <th class="text-right">READY</th>
-                      <th class="text-right">TERIMA</th>
+                      <th>NO PERMINTAAN</th>
+                      <th class="text-center">TGL</th>
+                      <th class="text-right">MINTA</th>
+                      <th class="text-right">REALISASI</th>
                       <th class="text-right">KURANG</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr
-                      v-for="row in mkbDetailCache[item.Kode]"
-                      :key="row.NomorMkb"
+                      v-for="(row, idx) in soDetailCache[item.Kode]"
+                      :key="`${row.NomorMinta}-${idx}`"
                     >
                       <td
                         class="font-monospace text-orange-darken-4 font-weight-medium"
                       >
-                        {{ row.NomorMkb }}
-                      </td>
-                      <td class="text-center">
-                        {{ formatTanggal(row.TglMkb) }}
+                        {{ row.NomorSo || "-" }}
                       </td>
                       <td>{{ row.Spk }}</td>
-                      <td>{{ row.NamaSpk }}</td>
-                      <td class="text-right">{{ fmtNum(row.Butuh) }}</td>
-                      <td class="text-right">{{ fmtNum(row.Ready) }}</td>
-                      <td class="text-right">{{ fmtNum(row.Terima) }}</td>
+                      <td>{{ row.NamaSpk || "-" }}</td>
+                      <td class="font-monospace">{{ row.NomorMinta }}</td>
+                      <td class="text-center">
+                        {{ formatTanggal(row.TglMinta) }}
+                      </td>
+                      <td class="text-right">{{ fmtNum(row.Minta) }}</td>
+                      <td class="text-right">{{ fmtNum(row.Realisasi) }}</td>
                       <td class="text-right font-weight-bold text-error">
                         {{ fmtNum(row.Kurang) }}
                       </td>
                     </tr>
                     <tr
                       v-if="
-                        !mkbDetailCache[item.Kode] ||
-                        mkbDetailCache[item.Kode].length === 0
+                        !soDetailCache[item.Kode] ||
+                        soDetailCache[item.Kode].length === 0
                       "
                     >
                       <td
                         colspan="8"
                         class="text-center text-grey pa-3 font-italic"
                       >
-                        Tidak ada MKB outstanding.
+                        Tidak ada SO outstanding.
                       </td>
                     </tr>
                   </tbody>
@@ -999,16 +964,12 @@ const onExportDetail = async () => {
 .gap-2 {
   gap: 8px;
 }
-.text-mkb-outstanding {
+.text-so-outstanding {
   color: #e65100;
   font-weight: 700;
 }
 .text-po-outstanding {
   color: #1565c0;
-  font-weight: 700;
-}
-.text-belumpo-outstanding {
-  color: #c62828;
   font-weight: 700;
 }
 
