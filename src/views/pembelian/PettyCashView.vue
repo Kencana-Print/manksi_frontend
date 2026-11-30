@@ -133,6 +133,7 @@ interface PdPenyelesaianRow {
   pjh?: string;
   pjh_link?: string;
   uraian: string;
+  sumber?: string;
   satuan: string;
   qty_minta: number;
   qty: number;
@@ -313,6 +314,9 @@ const headers = [
   { title: "Keterangan", key: "Keterangan", minWidth: "200px" },
   { title: "Alasan Tolak", key: "AlasanTolak", minWidth: "150px" },
   { title: "Nominal", key: "Nominal", width: "120px", align: "right" },
+  { title: "Kas", key: "NominalKas", width: "110px", align: "right" },
+  { title: "ATM", key: "NominalAtm", width: "110px", align: "right" },
+  { title: "Akun ATM", key: "RekAtmNama", width: "150px" },
   { title: "Laci Tujuan", key: "LaciNama", width: "130px" },
   { title: "Sumber Dana", key: "LaciAsal", width: "110px" },
   { title: "Direalisasi Oleh", key: "UserRealisasi", width: "120px" },
@@ -378,16 +382,30 @@ const onKonfirmasiTerima = async () => {
 const showAjukan = ref(false);
 const ajukanTanggal = ref(todayStr);
 const ajukanKeterangan = ref("");
-const ajukanNominal = ref(0);
+const ajukanKas = ref(0);
+const ajukanAtm = ref(0);
+const ajukanRekAtm = ref("");
 const infoLaci = ref<InfoLaci | null>(null);
 const isLoadingLaci = ref(false);
 const isSubmitting = ref(false);
 
-// Hanya informasi: batas 20 jt mengikat saat pengaju = perealisasi (dicek di Realisasi)
+const ajukanTotal = computed(() => ajukanKas.value + ajukanAtm.value);
+// Tanpa laci: hanya nominal ATM yang bisa diajukan
+const tanpaLaci = computed(() => !!infoLaci.value && !infoLaci.value.kode);
+const atmItems = computed(() =>
+  (infoLaci.value?.atm ?? []).map((a) => ({
+    title: `${a.kode} — ${a.nama} (saldo ${numFmt(a.saldo)})`,
+    value: a.kode,
+  })),
+);
+
+// Hanya informasi: batas 20 jt mengikat saat pengaju = perealisasi (dicek di
+// Realisasi) dan hanya untuk bagian Kas; bagian ATM tidak masuk laci.
 const melebihiBatasMandiri = computed(
   () =>
     !!infoLaci.value &&
-    infoLaci.value.saldo + ajukanNominal.value > infoLaci.value.batas,
+    ajukanKas.value > 0 &&
+    infoLaci.value.saldo + ajukanKas.value > infoLaci.value.batas,
 );
 
 const openAjukan = async () => {
@@ -395,26 +413,33 @@ const openAjukan = async () => {
   try {
     const res = await pettyCashService.getInfoLaci();
     infoLaci.value = res.data;
-    if (!res.data.kode) {
-      toast.warning("Anda belum punya laci kas. Hubungi Finance.");
-      isLoadingLaci.value = false;
-      return;
-    }
   } catch (e) {
     toast.error(errMsg(e, "Gagal memuat laci Anda."));
-    isLoadingLaci.value = false;
     return;
+  } finally {
+    isLoadingLaci.value = false;
   }
-  isLoadingLaci.value = false;
   ajukanTanggal.value = todayStr;
   ajukanKeterangan.value = "";
-  ajukanNominal.value = 0;
+  ajukanKas.value = 0;
+  ajukanAtm.value = 0;
+  ajukanRekAtm.value = "";
   showAjukan.value = true;
 };
 
 const submitAjukan = async () => {
-  if (!ajukanNominal.value || ajukanNominal.value <= 0) {
-    toast.warning("Nominal harus diisi.");
+  if (ajukanKas.value < 0 || ajukanAtm.value < 0 || ajukanTotal.value <= 0) {
+    toast.warning("Nominal Kas atau ATM harus diisi.");
+    return;
+  }
+  if (ajukanKas.value > 0 && tanpaLaci.value) {
+    toast.warning(
+      "Anda belum punya laci kas. Hubungi Finance, atau ajukan ATM saja.",
+    );
+    return;
+  }
+  if (ajukanAtm.value > 0 && !ajukanRekAtm.value) {
+    toast.warning("Pilih akun ATM.");
     return;
   }
   if (!ajukanKeterangan.value.trim()) {
@@ -426,7 +451,9 @@ const submitAjukan = async () => {
     const res = await pettyCashService.create({
       tanggal: ajukanTanggal.value,
       keterangan: ajukanKeterangan.value.trim(),
-      nominal: ajukanNominal.value,
+      nominalKas: ajukanKas.value,
+      nominalAtm: ajukanAtm.value,
+      rekAtm: ajukanAtm.value > 0 ? ajukanRekAtm.value : "",
     });
     toast.success(`Petty Cash ${res.data.nomor} berhasil diajukan.`);
     showAjukan.value = false;
@@ -767,6 +794,15 @@ const pdHeaders = [
       </template>
       <template #item.Tanggal="{ item }">{{ tglFmt(item.Tanggal) }}</template>
       <template #item.Nominal="{ item }">{{ numFmt(item.Nominal) }}</template>
+      <template #item.NominalKas="{ item }">
+        {{ numFmt(item.NominalKas) }}
+      </template>
+      <template #item.NominalAtm="{ item }">
+        {{ numFmt(item.NominalAtm) }}
+      </template>
+      <template #item.RekAtmNama="{ item }">
+        {{ item.RekAtmNama || item.RekAtm || "-" }}
+      </template>
       <template #item.Status="{ item }">
         <v-chip
           size="x-small"
@@ -1032,6 +1068,7 @@ const pdHeaders = [
                   <tr>
                     <th>No.Pengajuan</th>
                     <th>Uraian</th>
+                    <th>Sumber</th>
                     <th>Satuan</th>
                     <th class="tr">Qty Minta</th>
                     <th class="tr">Qty Beli</th>
@@ -1046,6 +1083,7 @@ const pdHeaders = [
                   >
                     <td class="mono">{{ d.pjh || d.pjh_link || "-" }}</td>
                     <td>{{ d.uraian }}</td>
+                    <td class="mono">{{ d.sumber || "-" }}</td>
                     <td>{{ d.satuan }}</td>
                     <td class="tr">{{ numFmt(d.qty_minta) }}</td>
                     <td class="tr fw">{{ numFmt(d.qty) }}</td>
@@ -1065,7 +1103,7 @@ const pdHeaders = [
   </div>
 
   <v-dialog v-model="showAjukan" max-width="460px" persistent>
-    <v-card class="rounded-lg">
+    <v-card class="rounded-lg ajukan-dlg">
       <v-card-title
         class="bg-primary text-white pa-3"
         style="font-size: 13px; font-weight: 700"
@@ -1074,13 +1112,20 @@ const pdHeaders = [
       </v-card-title>
       <v-card-text class="pa-4">
         <div v-if="infoLaci" class="laci-box mb-3">
-          <div>
-            Laci tujuan: <strong>{{ infoLaci.nama }}</strong>
-            <span class="mono"> ({{ infoLaci.kode }})</span>
-          </div>
-          <div>
-            Saldo laci: <strong>{{ numFmt(infoLaci.saldo) }}</strong> · Batas
-            realisasi mandiri: <strong>{{ numFmt(infoLaci.batas) }}</strong>
+          <template v-if="infoLaci.kode">
+            <div>
+              Laci tujuan (Kas): <strong>{{ infoLaci.nama }}</strong>
+              <span class="mono"> ({{ infoLaci.kode }})</span>
+            </div>
+            <div>
+              Saldo laci: <strong>{{ numFmt(infoLaci.saldo) }}</strong> · Batas
+              realisasi mandiri (Kas):
+              <strong>{{ numFmt(infoLaci.batas) }}</strong>
+            </div>
+          </template>
+          <div v-else class="text-error">
+            Anda belum punya laci kas. Hanya nominal ATM yang bisa diajukan;
+            hubungi Finance untuk laci.
           </div>
         </div>
         <v-text-field
@@ -1102,14 +1147,37 @@ const pdHeaders = [
           hide-details="auto"
           class="mb-3"
         />
-        <div class="d-flex align-center" style="gap: 8px">
-          <span class="text-caption font-weight-bold">Nominal:</span>
+        <div class="d-flex align-center mb-3" style="gap: 8px">
+          <span class="f-lbl">Nominal Kas:</span>
           <div class="nominal-wrap">
-            <NumberInputIDR v-model="ajukanNominal" cursor-to-end />
+            <NumberInputIDR v-model="ajukanKas" cursor-to-end />
           </div>
         </div>
+        <div class="d-flex align-center mb-3" style="gap: 8px">
+          <span class="f-lbl">Nominal ATM:</span>
+          <div class="nominal-wrap">
+            <NumberInputIDR v-model="ajukanAtm" cursor-to-end />
+          </div>
+        </div>
+        <v-select
+          v-if="ajukanAtm > 0"
+          v-model="ajukanRekAtm"
+          :items="atmItems"
+          item-title="title"
+          item-value="value"
+          label="Akun ATM"
+          variant="outlined"
+          density="compact"
+          hide-details
+          class="mb-3"
+          :menu-props="{ contentClass: 'ajukan-menu' }"
+        />
+        <div class="d-flex align-center" style="gap: 8px">
+          <span class="f-lbl">Total:</span>
+          <strong style="font-size: 13px">{{ numFmt(ajukanTotal) }}</strong>
+        </div>
         <div v-if="melebihiBatasMandiri" class="warn-box mt-3">
-          Saldo laci + nominal melebihi batas. Pengajuan ini tidak bisa
+          Saldo laci + nominal Kas melebihi batas. Pengajuan ini tidak bisa
           direalisasi oleh pengaju sendiri; harus direalisasi user lain dan
           melalui validasi.
         </div>
@@ -1149,10 +1217,19 @@ const pdHeaders = [
             <span class="mono"> ({{ infoLaci.kode }})</span>
           </div>
           <div>
-            Saldo laci: <strong>{{ numFmt(infoLaci.saldo) }}</strong> ·
-            Penyerahan belum selesai:
+            Saldo laci: <strong>{{ numFmt(infoLaci.saldo) }}</strong> · Saldo
+            ATM: <strong>{{ numFmt(infoLaci.saldoAtm) }}</strong> · Penyerahan
+            belum selesai:
             <strong>{{ numFmt(infoLaci.belumSelesai) }}</strong> · Dana
             tersedia: <strong>{{ numFmt(infoLaci.tersedia) }}</strong>
+          </div>
+          <div v-if="infoLaci.atmMilik.length">
+            ATM Anda:
+            <span v-for="(a, i) in infoLaci.atmMilik" :key="a.kode">
+              {{ a.nama }} ({{ numFmt(a.saldo) }}){{
+                i < infoLaci.atmMilik.length - 1 ? ", " : ""
+              }}
+            </span>
           </div>
         </div>
         <v-text-field
@@ -1207,7 +1284,7 @@ const pdHeaders = [
           </table>
         </div>
         <div v-if="melebihiTersedia" class="warn-box mt-3">
-          Nominal melebihi dana tersedia di laci. Kurangi nominal atau
+          Nominal melebihi dana tersedia (laci + ATM). Kurangi nominal atau
           selesaikan dulu penyerahan sebelumnya.
         </div>
       </v-card-text>
@@ -1363,15 +1440,32 @@ const pdHeaders = [
 }
 .nominal-wrap :deep(input) {
   width: 100%;
-  height: 34px;
+  height: 28px;
   border: 1.5px solid #1565c0;
   border-radius: 4px;
-  padding: 0 10px;
-  font-size: 13px;
+  padding: 0 8px;
+  font-size: 11px;
   font-weight: 700;
   text-align: right;
   background: white;
   outline: none;
+}
+.f-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: #555;
+  min-width: 80px;
+}
+.ajukan-dlg :deep(.v-field),
+.ajukan-dlg :deep(.v-field__input),
+.ajukan-dlg :deep(.v-label),
+.ajukan-dlg :deep(.v-select__selection-text),
+.ajukan-dlg :deep(textarea),
+.ajukan-dlg :deep(input[type="date"]) {
+  font-size: 11px;
+}
+:global(.ajukan-menu .v-list-item-title) {
+  font-size: 11px;
 }
 
 .pc-tabs-wrap {

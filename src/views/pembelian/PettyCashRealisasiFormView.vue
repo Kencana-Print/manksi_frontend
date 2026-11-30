@@ -16,6 +16,11 @@ interface PcRealisasiForm {
   pum_keterangan: string;
   pum_user_create: string;
   nominal: number;
+  nominal_kas: number;
+  nominal_atm: number;
+  rek_atm: string;
+  rek_atm_nama: string;
+  saldo_atm: number;
   mandiri: boolean;
   boleh_realisasi: boolean;
   validasi_ok: boolean;
@@ -42,6 +47,11 @@ const initialData: PcRealisasiForm = {
   pum_keterangan: "",
   pum_user_create: "",
   nominal: 0,
+  nominal_kas: 0,
+  nominal_atm: 0,
+  rek_atm: "",
+  rek_atm_nama: "",
+  saldo_atm: 0,
   mandiri: false,
   boleh_realisasi: false,
   validasi_ok: false,
@@ -80,6 +90,11 @@ const {
       pum_keterangan: d.pum_keterangan || "",
       pum_user_create: d.pum_user_create,
       nominal: d.nominal,
+      nominal_kas: d.nominal_kas,
+      nominal_atm: d.nominal_atm,
+      rek_atm: d.rek_atm,
+      rek_atm_nama: d.rek_atm_nama,
+      saldo_atm: d.saldo_atm,
       mandiri: d.mandiri,
       boleh_realisasi: d.boleh_realisasi,
       validasi_ok: d.validasi_ok,
@@ -106,8 +121,11 @@ const {
     if (hasil?.status === "DITOLAK") {
       toast.success("Petty Cash ditolak.");
     } else {
+      const nomorJurnal = [hasil?.transferJurNo, hasil?.transferJurNoAtm]
+        .filter(Boolean)
+        .join(", ");
       toast.success(
-        `Petty Cash direalisasi. No. BKK: ${hasil?.transferJurNo ?? "-"}`,
+        `Petty Cash direalisasi. No. Jurnal: ${nomorJurnal || "-"}`,
       );
     }
     goBack();
@@ -124,10 +142,17 @@ const sumberItems = computed(() =>
   })),
 );
 const saldoSetelah = computed(
-  () => formData.value.saldo_laci + formData.value.nominal,
+  () => formData.value.saldo_laci + formData.value.nominal_kas,
 );
+const saldoAtmSetelah = computed(
+  () => formData.value.saldo_atm + formData.value.nominal_atm,
+);
+// Batas realisasi mandiri hanya berlaku untuk bagian Kas (ATM tidak masuk laci)
 const melebihiBatas = computed(
-  () => formData.value.mandiri && saldoSetelah.value > formData.value.batas,
+  () =>
+    formData.value.mandiri &&
+    formData.value.nominal_kas > 0 &&
+    saldoSetelah.value > formData.value.batas,
 );
 
 const onValidateSave = () => {
@@ -191,8 +216,20 @@ const onValidateSave = () => {
           <span>Diajukan Oleh</span><b>{{ formData.pum_user_create }}</b>
         </div>
         <div class="info-row">
-          <span>Nominal</span
+          <span>Total Nominal</span
           ><b class="text-success">{{ numFmt(formData.nominal) }}</b>
+        </div>
+        <div class="info-row">
+          <span>Nominal Kas</span><b>{{ numFmt(formData.nominal_kas) }}</b>
+        </div>
+        <div class="info-row">
+          <span>Nominal ATM</span
+          ><b
+            >{{ numFmt(formData.nominal_atm) }}
+            <template v-if="formData.rek_atm"
+              >· {{ formData.rek_atm_nama || formData.rek_atm }}</template
+            ></b
+          >
         </div>
         <div class="info-row">
           <span>Keterangan</span><b>{{ formData.pum_keterangan || "-" }}</b>
@@ -225,7 +262,7 @@ const onValidateSave = () => {
             :items="sumberItems"
             item-title="title"
             item-value="value"
-            label="Account sumber dana (KAS)"
+            label="Account sumber dana (Kas Finance)"
             variant="outlined"
             density="compact"
             class="mb-3"
@@ -240,12 +277,24 @@ const onValidateSave = () => {
             class="mb-3"
             hide-details
           />
-          <div class="laci-info mb-2">
-            Laci tujuan:
+          <div v-if="formData.nominal_kas > 0" class="laci-info mb-2">
+            Laci tujuan (Kas):
             <b>{{ formData.laci_kode }} — {{ formData.laci_nama }}</b
             ><br />
             Saldo laci: <b>{{ numFmt(formData.saldo_laci) }}</b> → setelah
             realisasi: <b>{{ numFmt(saldoSetelah) }}</b>
+          </div>
+          <div v-if="formData.nominal_atm > 0" class="laci-info mb-2">
+            Akun ATM:
+            <b>{{ formData.rek_atm }} — {{ formData.rek_atm_nama }}</b
+            ><br />
+            Saldo ATM: <b>{{ numFmt(formData.saldo_atm) }}</b> → setelah
+            realisasi: <b>{{ numFmt(saldoAtmSetelah) }}</b>
+          </div>
+          <div class="laci-info mb-2">
+            Account sumber dana menanggung Kas + ATM =
+            <b>{{ numFmt(formData.nominal) }}</b
+            >. Jurnal: Kas lewat BKK/BKM, ATM lewat BBK/BBM.
           </div>
           <div v-if="formData.mandiri" class="laci-info mb-2">
             Realisasi mandiri: tanpa validasi dan tanpa konfirmasi terima. Saldo
@@ -257,7 +306,11 @@ const onValidateSave = () => {
             <b :class="formData.validasi_ok ? 'text-success' : 'text-error'">{{
               formData.validasi_ok ? "Sudah divalidasi" : "Belum divalidasi"
             }}</b
-            >. Pemilik laci perlu mengonfirmasi penerimaan setelah transfer.
+            >.
+            <template v-if="formData.nominal_kas > 0"
+              >Pemilik laci perlu mengonfirmasi penerimaan setelah
+              transfer.</template
+            >
           </div>
           <div v-if="melebihiBatas" class="warn-box">
             Saldo laci setelah realisasi melebihi batas

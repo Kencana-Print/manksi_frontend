@@ -12,6 +12,10 @@ export interface PettyCashRow {
   Cabang: string;
   Status: string;
   Nominal: number | string;
+  NominalKas: number | string;
+  NominalAtm: number | string;
+  RekAtm: string | null;
+  RekAtmNama: string | null;
   UserCreate: string;
   UserRealisasi: string | null;
   TglRealisasi: string | null;
@@ -20,18 +24,31 @@ export interface PettyCashRow {
   LaciAsal: string | null;
   AlasanTolak: string | null;
   TransferJurNo: string | null;
+  TransferJurNoAtm: string | null;
   KonfirmasiTgl: string | null;
   ValAksi: string | null;
   KonfirmasiStatus: "" | "SUDAH" | "BELUM";
+}
+
+export interface AtmOption {
+  kode: string;
+  nama: string;
+  pemilik: string | null;
+  saldo: number;
+  // true = ATM dari Petty Cash user yang sudah direalisasi (ikut dana tersedia Penyerahan)
+  milik: boolean;
 }
 
 export interface InfoLaci {
   kode: string;
   nama: string;
   saldo: number;
+  saldoAtm: number;
   batas: number;
   belumSelesai: number;
   tersedia: number;
+  atm: AtmOption[];
+  atmMilik: AtmOption[];
 }
 
 export interface SumberDana {
@@ -46,6 +63,11 @@ export interface RealisasiPettyCashDetail {
   pum_cabang: string;
   pum_user_create: string;
   nominal: number;
+  nominal_kas: number;
+  nominal_atm: number;
+  rek_atm: string;
+  rek_atm_nama: string;
+  saldo_atm: number;
   mandiri: boolean;
   boleh_realisasi: boolean;
   validasi_ok: boolean;
@@ -70,7 +92,9 @@ export interface RealisasiPettyCashResult {
   status: "REALISASI" | "DITOLAK";
   totalNominal: number;
   transferJurNo: string;
+  transferJurNoAtm: string;
   laciTujuan?: string;
+  rekAtm?: string;
   laciAsal?: string;
 }
 
@@ -83,7 +107,10 @@ export interface PettyCashBrowseParams {
 export interface PettyCashCreatePayload {
   tanggal: string;
   keterangan: string;
-  nominal: number;
+  nominalKas: number;
+  nominalAtm: number;
+  // Wajib bila nominalAtm > 0; kosongkan bila ATM 0
+  rekAtm: string;
 }
 
 export interface PenyerahanItem {
@@ -120,7 +147,10 @@ export const pettyCashService = {
     return api.post<{
       nomor: string;
       totalNominal: number;
+      nominalKas: number;
+      nominalAtm: number;
       laciTujuan: string;
+      rekAtm: string;
     }>(`${BASE}/petty-cash`, payload);
   },
   createPenyerahan: (payload: PenyerahanPayload) =>

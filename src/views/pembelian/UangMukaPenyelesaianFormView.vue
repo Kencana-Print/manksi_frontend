@@ -50,6 +50,14 @@ interface PenyelesaianDetail {
   jenis_item: string;
   cab_item: string;
   bpb: string;
+  sumber?: string;
+}
+
+interface SumberOption {
+  kode: string;
+  nama: string;
+  jenis: "KAS" | "ATM";
+  saldo: number;
 }
 
 interface RealisasiFormState {
@@ -74,6 +82,8 @@ interface RealisasiFormState {
   mode_pd: boolean;
   pum_user_create: string;
   laci_asal: string;
+  no_bbk_atm: string;
+  sumber_options: SumberOption[];
   detail: PenyelesaianDetail[];
   sisa: {
     wajib: boolean;
@@ -143,6 +153,8 @@ const form = ref<RealisasiFormState>({
   mode_pd: false,
   pum_user_create: "",
   laci_asal: "",
+  no_bbk_atm: "",
+  sumber_options: [],
   detail: [],
   sisa: { wajib: false, ambang: 100, rek_kode: "", nominal: 0, jur_no: "" },
 });
@@ -157,6 +169,7 @@ const columns = [
   { key: "qty", label: "Qty Beli" },
   { key: "harga", label: "Nominal Satuan" },
   { key: "total", label: "Total" },
+  { key: "sumber", label: "Sumber Dana" },
   // { key: "verified", label: "Ver" },
   { key: "status", label: "Status Realisasi" },
   { key: "rekkode", label: "Account" },
@@ -175,6 +188,11 @@ const columns = [
   { key: "bpb", label: "No. BPB" },
   { key: "aksi", label: "" },
 ];
+
+// Kolom Sumber Dana hanya untuk Penyerahan Dana Belanja
+const kolomTampil = computed(() =>
+  columns.filter((c) => c.key !== "sumber" || form.value.mode_pd),
+);
 
 // ── Lookup ─────────────────────────────────────────────────────────────
 const accountOptions = ref<{ kode: string; nama: string; cabang: string }[]>(
@@ -243,6 +261,27 @@ const totalTerpakai = computed(() =>
   ),
 );
 const totalSisa = computed(() => totalKasbon.value - totalTerpakai.value);
+
+// Ringkasan pemakaian per sumber dana (Kas laci / ATM) untuk Penyerahan Dana Belanja
+const ringkasSumber = computed(() =>
+  form.value.sumber_options.map((o) => ({
+    ...o,
+    terpakai: form.value.detail.reduce(
+      (s: number, d: PenyelesaianDetail) =>
+        s +
+        (d.verified &&
+        d.total > 0 &&
+        (d.sumber || form.value.rek_kode) === o.kode
+          ? d.total
+          : 0),
+      0,
+    ),
+  })),
+);
+
+const onSumberChange = (d: PenyelesaianDetail, e: Event) => {
+  d.sumber = (e.target as HTMLSelectElement).value;
+};
 
 const perluSisa = computed(
   () => form.value.sisa.wajib && totalSisa.value >= form.value.sisa.ambang,
@@ -785,6 +824,17 @@ const validateSave = () => {
     return;
   }
 
+  if (form.value.mode_pd) {
+    const sumberValid = new Set(form.value.sumber_options.map((o) => o.kode));
+    const salah = verifiedItems.find(
+      (d) => d.sumber && !sumberValid.has(d.sumber),
+    );
+    if (salah) {
+      toast.warning(`Sumber dana tidak valid pada item: ${salah.uraian}`);
+      return;
+    }
+  }
+
   const totalQty = verifiedItems.reduce((s, d) => s + d.qty, 0);
   if (totalQty === 0) {
     toast.warning("Total Qty yang diverifikasi kosong. Tidak bisa disimpan.");
@@ -1024,8 +1074,33 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <span>Kas</span><b class="mono">{{ form.rek_kode }}</b>
         </div>
         <div v-if="form.mode_pd" class="laci-info">
-          Dana berasal dari laci {{ form.rek_kode }} - {{ form.rek_nama }}. Sisa
-          yang tidak terpakai tetap di laci, tidak dikembalikan lewat transfer.
+          Dana berasal dari laci {{ form.rek_kode }} - {{ form.rek_nama }}
+          dan/atau ATM milik pembuat dana belanja. Sisa yang tidak terpakai
+          tidak dikembalikan lewat transfer.
+        </div>
+      </div>
+
+      <div
+        v-if="form.mode_pd && form.sumber_options.length"
+        class="desktop-form-section"
+      >
+        <div class="section-label">Sumber Dana</div>
+        <div v-for="o in ringkasSumber" :key="o.kode" class="info-row">
+          <span>{{ o.jenis === "ATM" ? o.nama : "Kas (laci)" }}</span>
+          <b>
+            {{ fmt(o.terpakai) }}
+            <span style="font-weight: normal; color: #78909c">
+              (saldo {{ fmt(o.saldo) }})
+            </span>
+          </b>
+        </div>
+        <div v-if="form.no_bbk_atm" class="info-row">
+          <span>No. BBK ATM</span><b class="mono">{{ form.no_bbk_atm }}</b>
+        </div>
+        <div class="laci-info">
+          Pilih sumber dana per baris di kolom Sumber Dana. Bagian Kas keluar
+          lewat BKK dan tidak boleh melebihi saldo laci. Bagian ATM keluar lewat
+          BBK dan boleh minus.
         </div>
       </div>
 
@@ -1150,8 +1225,8 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <span>Nama account</span><b>{{ form.rek_nama }}</b>
         </div>
         <div class="laci-info">
-          Sisa tidak dibukukan ulang. Uangnya tetap berada di laci
-          {{ form.rek_kode }}.
+          Sisa tidak dibukukan ulang. Uangnya tetap berada di laci atau ATM asal
+          dana.
         </div>
       </div>
 
@@ -1195,7 +1270,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <table class="rl-table">
             <thead>
               <tr>
-                <th v-for="c in columns" :key="c.key">{{ c.label }}</th>
+                <th v-for="c in kolomTampil" :key="c.key">{{ c.label }}</th>
               </tr>
             </thead>
             <tbody>
@@ -1270,6 +1345,25 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                 </td>
 
                 <td class="tr fw">{{ fmt(d.total) }}</td>
+
+                <!-- Sumber dana (khusus Penyerahan Dana Belanja): laci Kas atau ATM -->
+                <td v-if="form.mode_pd">
+                  <select
+                    v-if="d.ga !== 1"
+                    class="cell-inp"
+                    :value="d.sumber || form.rek_kode"
+                    @change="onSumberChange(d, $event)"
+                  >
+                    <option
+                      v-for="o in form.sumber_options"
+                      :key="o.kode"
+                      :value="o.kode"
+                    >
+                      {{ o.jenis === "ATM" ? o.nama : "Kas" }}
+                    </option>
+                  </select>
+                  <span v-else class="cell-text">Kas</span>
+                </td>
 
                 <!-- <td class="tc">
                   <input
@@ -1430,7 +1524,9 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                 </td>
               </tr>
               <tr v-if="!form.detail.length">
-                <td colspan="25" class="empty-td">Belum ada item.</td>
+                <td :colspan="kolomTampil.length" class="empty-td">
+                  Belum ada item.
+                </td>
               </tr>
             </tbody>
           </table>

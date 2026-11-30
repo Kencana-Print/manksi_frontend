@@ -123,6 +123,35 @@ const totalTerpakai = computed(() => {
 const kasbonNominal = computed(() => data.value?.nominal || 0);
 const sisaKasbon = computed(() => kasbonNominal.value - totalTerpakai.value);
 
+// Sumber dana per baris (Penyerahan Dana Belanja): laci = "Kas", ATM = nama akun
+interface SumberOpt {
+  kode: string;
+  nama: string;
+  jenis: string;
+}
+const sumberOpts = computed<SumberOpt[]>(
+  () => data.value?.sumber_options ?? [],
+);
+const namaSumber = (kode: string) => {
+  const o = sumberOpts.value.find((x) => x.kode === kode);
+  return o && o.jenis === "ATM" ? o.nama : "Kas";
+};
+const rekapSumber = computed(() =>
+  sumberOpts.value
+    .map((o) => ({
+      kode: o.kode,
+      jenis: o.jenis,
+      label: o.jenis === "ATM" ? o.nama : "Kas",
+      total: printDetails.value.reduce(
+        (s: number, d: any) =>
+          s + ((d.sumber || data.value.rek_kode) === o.kode ? d.total : 0),
+        0,
+      ),
+    }))
+    .filter((r) => r.total > 0),
+);
+const adaAtm = computed(() => rekapSumber.value.some((r) => r.jenis === "ATM"));
+
 const fmt = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
 
 const fmtDate = (v: string) => {
@@ -298,9 +327,11 @@ const terbilang = (n: number): string => {
       </div>
       <div class="info-col">
         <div class="info-row">
-          <span class="lbl">No.BKK</span>
+          <span class="lbl">No.BKK/BBK</span>
           <span class="sep">:</span>
-          <span class="val">{{ data.no_bkk || "-" }}</span>
+          <span class="val">{{
+            [data.no_bkk, data.no_bbk_atm].filter(Boolean).join(", ") || "-"
+          }}</span>
         </div>
         <div class="info-row" style="display: flex">
           <div style="flex: 1; display: flex">
@@ -324,6 +355,7 @@ const terbilang = (n: number): string => {
           <th style="width: 25px">No</th>
           <th style="width: 100px">No.Pengajuan</th>
           <th>Uraian</th>
+          <th v-if="adaAtm" style="width: 70px">Sumber</th>
           <th style="width: 90px; text-align: right">Qty</th>
           <th style="width: 90px; text-align: right">Nominal</th>
           <th style="width: 100px; text-align: right">Total</th>
@@ -334,12 +366,17 @@ const terbilang = (n: number): string => {
           <td class="tc">{{ Number(i) + 1 }}</td>
           <td>{{ d.pjh || d.pmt || "-" }}</td>
           <td>{{ d.uraian }}{{ d.spesifikasi ? " " + d.spesifikasi : "" }}</td>
+          <td v-if="adaAtm">{{ namaSumber(d.sumber || data.rek_kode) }}</td>
           <td class="tr">{{ d.qty }} {{ d.satuan }}</td>
           <td class="tr">{{ fmt(d.harga) }}</td>
           <td class="tr">{{ fmt(d.total) }}</td>
         </tr>
         <tr v-if="!printDetails.length">
-          <td colspan="6" class="tc" style="color: #999; font-style: italic">
+          <td
+            :colspan="adaAtm ? 7 : 6"
+            class="tc"
+            style="color: #999; font-style: italic"
+          >
             Tidak ada detail
           </td>
         </tr>
@@ -348,13 +385,24 @@ const terbilang = (n: number): string => {
 
     <table class="footer-table">
       <tr>
-        <td class="terbilang-col" rowspan="2" valign="top">
+        <td
+          class="terbilang-col"
+          :rowspan="adaAtm ? 1 + rekapSumber.length : 1"
+          valign="top"
+        >
           Terbilang: {{ terbilang(totalTerpakai).toUpperCase() }}
         </td>
         <td class="tot-lbl">Total</td>
         <td class="tot-sep">:</td>
         <td class="tot-val">{{ fmt(totalTerpakai) }}</td>
       </tr>
+      <template v-if="adaAtm">
+        <tr v-for="r in rekapSumber" :key="r.kode">
+          <td class="tot-lbl">{{ r.label }}</td>
+          <td class="tot-sep">:</td>
+          <td class="tot-val">{{ fmt(r.total) }}</td>
+        </tr>
+      </template>
     </table>
 
     <div class="bottom-section">

@@ -83,6 +83,9 @@ interface DetailRow {
   buka?: boolean;
   items?: ItemRow[];
   rekapBatas?: number;
+  bisaBebas?: boolean;
+  nilaiMaxBebas?: number;
+  nilaiMaxCeklis?: number;
 }
 interface ItemRow {
   nourut: number;
@@ -240,6 +243,23 @@ const toggleSemuaItem = (d: DetailRow) => {
   const semua = semuaTercentang(d);
   itemBisa(d).forEach((i) => (i.checked = !semua));
   hitungBreakdown(d);
+};
+// Ganti mode bayar baris PO: per bahan (ceklis) ⇄ nilai bebas (DP / sebagian)
+const ubahModeBayar = (d: DetailRow) => {
+  if (!d.bisaBebas) return;
+  if (d.breakdown) {
+    d.nilaiMaxCeklis = d.nilaiMax;
+    (d.items ?? []).forEach((i) => (i.checked = false));
+    d.breakdown = false;
+    d.buka = false;
+    d.nilaiMax = d.nilaiMaxBebas ?? 0;
+  } else {
+    d.breakdown = true;
+    d.buka = true;
+    d.nilaiMax = d.nilaiMaxCeklis ?? 0;
+  }
+  d.nilai = 0;
+  recalcDetail(d);
 };
 
 const onNilaiFocus = (d: DetailRow, e: Event) => {
@@ -801,7 +821,9 @@ const validateSave = () => {
     (d) => d.breakdown && !itemDipilih(d).length,
   );
   if (belumCentang) {
-    toast.warning(`PO ${belumCentang.nomor}: centang minimal satu bahan.`);
+    toast.warning(
+      `PO ${belumCentang.nomor}: centang minimal satu bahan, atau ganti ke nilai bebas.`,
+    );
     return;
   }
   showSaveDialog.value = true;
@@ -1175,17 +1197,20 @@ const executeClose = () => {
                         >{{ d.tipe }}</span
                       >
                     </td>
-                    <td
-                      class="td-inp"
-                      style="
-                        font-size: 10px;
-                        max-width: 160px;
-                        overflow: hidden;
-                        text-overflow: ellipsis;
-                        white-space: nowrap;
-                      "
-                    >
-                      {{ d.keterangan || "-" }}
+                    <td class="td-inp td-ket">
+                      <span>{{ d.keterangan || "-" }}</span>
+                      <button
+                        v-if="d.bisaBebas"
+                        type="button"
+                        class="btn-mode"
+                        @click="ubahModeBayar(d)"
+                      >
+                        {{
+                          d.breakdown
+                            ? "Ganti ke nilai bebas"
+                            : "Ganti ke per bahan"
+                        }}
+                      </button>
                     </td>
                     <td class="td-inp">
                       <input
@@ -2379,5 +2404,22 @@ const executeClose = () => {
 .btn-add:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+.td-ket {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.btn-mode {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  border: 1px solid #1565c0;
+  border-radius: 3px;
+  background: #fff;
+  color: #1565c0;
+  cursor: pointer;
+}
+.btn-mode:hover {
+  background: #e3f2fd;
 }
 </style>
