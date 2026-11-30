@@ -645,7 +645,6 @@ const onBarangEnter = async (index: number) => {
       formData.value.jenis,
       targetCabang.value,
       authStore.user?.bagian || "",
-      true,
     );
     const item = res.data.data;
     const isDuplicate = formData.value.details.some(
@@ -1167,7 +1166,6 @@ const numFormat = (val: any) =>
     v-model="showBarangModal"
     :jenis="formData.jenis"
     :cabang="targetCabang"
-    filter-by-cabang
     multiple
     @selected="onBarangSelected"
     @selected-multiple="onBarangMultiSelected"
