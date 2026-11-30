@@ -167,7 +167,7 @@ const grandTotal = computed(
       </table>
 
       <div v-if="bahanList.length" class="bahan-block">
-        <div class="bahan-title">Bahan Tambahan</div>
+        <div class="bahan-title">Biaya Tambahan</div>
         <table class="detail-tbl">
           <thead>
             <tr>
@@ -231,7 +231,7 @@ const grandTotal = computed(
             ><span class="footer-val">{{ fmt(grandNet) }}</span>
           </div>
           <div v-if="bahanTambahan" class="footer-row">
-            <span>Bahan Tambahan</span
+            <span>Biaya Tambahan</span
             ><span class="footer-val">{{ fmtBahan(bahanTambahan) }}</span>
           </div>
           <div v-if="disc" class="footer-row">

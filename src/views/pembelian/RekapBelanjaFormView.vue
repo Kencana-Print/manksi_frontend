@@ -36,6 +36,9 @@ interface BarisForm {
   jenis: string;
   jumlah: number;
   harga: number;
+  hargaInc: number;
+  hargaMaster: number;
+  hargaManual: boolean;
   diskon: number;
   ppn: number;
   spk: string;
@@ -81,6 +84,7 @@ interface RekapItemRaw {
   jenis: string;
   jumlah: number | string;
   harga: number | string;
+  hargaInc: number | string;
   diskon: number | string;
   ppn: number | string;
   spk: string;
@@ -105,6 +109,7 @@ interface RekapDeliveryRaw {
 
 interface RekapGrupRaw {
   grup: string;
+  modeInc: boolean;
   header: {
     po_tanggal: string;
     po_keterangan: string;
@@ -167,6 +172,7 @@ interface MkbDetailItem {
 interface BarisHitung {
   jumlah?: number;
   harga?: number;
+  hargaInc?: number;
   diskon?: number;
   ppn?: number;
 }
@@ -220,6 +226,7 @@ const defaultData = {
   items: [] as BarisForm[],
   delivery: [] as DeliveryForm[],
   pos: [] as PoInfo[],
+  modeInc: true,
 };
 type FormState = typeof defaultData;
 
@@ -236,6 +243,9 @@ const barisKosong = (): BarisForm => ({
   jenis: "",
   jumlah: 0,
   harga: 0,
+  hargaInc: 0,
+  hargaMaster: 0,
+  hargaManual: false,
   diskon: 0,
   ppn: 0,
   spk: "",
@@ -296,6 +306,9 @@ const {
           jenis: r.jenis || "",
           jumlah: Number(r.jumlah) || 0,
           harga: Number(r.harga) || 0,
+          hargaInc: Number(r.hargaInc) || 0,
+          hargaMaster: 0,
+          hargaManual: true,
           diskon: Number(r.diskon) || 0,
           ppn: Number(r.ppn) || 0,
           spk: r.spk || "",
@@ -320,6 +333,7 @@ const {
         }),
       ),
       pos: d.pos,
+      modeInc: !!d.modeInc,
     };
   },
   submitApi: async (data: FormState) => {
@@ -335,6 +349,7 @@ const {
         setting: r.setting,
         jumlah: Number(r.jumlah) || 0,
         harga: Number(r.harga) || 0,
+        hargaInc: Number(r.hargaInc) || 0,
         diskon: Number(r.diskon) || 0,
         ppn: Number(r.ppn) || 0,
         spk: r.spk.trim(),
@@ -401,16 +416,61 @@ const alasanPo = (nomor: string) =>
   formData.value.pos.find((p) => p.nomor === nomor)?.alasanKunci || "";
 const deliveryTerkunci = (d: DeliveryForm) => lockedSup.value.has(d.supKode);
 
+// ── Mode harga ──
+// Grup baru: input harga include PPN. Grup lama: input DPP seperti sebelumnya.
+const modeInc = computed(() => formData.value.modeInc);
+const pembulatan2 = (n: number) => Math.round(n * 100) / 100;
+const hargaDppRow = (r: BarisHitung) =>
+  (Number(r.hargaInc) || 0) / (1 + (Number(r.ppn) || 0) / 100);
+
+// Harga master/MKB/permintaan dianggap harga exclude (DPP).
+const isiHarga = (row: BarisForm, hargaExcl: number) => {
+  row.harga = hargaExcl;
+  row.hargaMaster = hargaExcl;
+  row.hargaManual = false;
+  row.hargaInc = modeInc.value
+    ? pembulatan2(hargaExcl * (1 + (Number(row.ppn) || 0) / 100))
+    : 0;
+};
+// PPN baris berubah: harga include yang berasal dari master ikut dihitung ulang
+const sinkronHarga = (row: BarisForm) => {
+  if (modeInc.value && !row.hargaManual && row.hargaMaster > 0)
+    row.hargaInc = pembulatan2(
+      row.hargaMaster * (1 + (Number(row.ppn) || 0) / 100),
+    );
+};
+
+const totalBaris = (r: BarisHitung): number =>
+  modeInc.value
+    ? (Number(r.jumlah) || 0) *
+      (Number(r.hargaInc) || 0) *
+      (1 - (Number(r.diskon) || 0) / 100)
+    : hitungTotal(r);
+
+// Mode include: Sub Total = jumlah harga include; Harga DPP = per baris
+// total / (1+PPN baris); PPN = selisihnya; Grand Total = Sub Total.
 const subTotal = computed(() =>
-  formData.value.items.reduce((s, r) => s + hitungTotal(r), 0),
+  formData.value.items.reduce((s, r) => s + totalBaris(r), 0),
+);
+const totalDpp = computed(() =>
+  modeInc.value
+    ? formData.value.items.reduce(
+        (s, r) => s + totalBaris(r) / (1 + (Number(r.ppn) || 0) / 100),
+        0,
+      )
+    : subTotal.value,
 );
 const ppnValue = computed(() =>
-  formData.value.items.reduce(
-    (s, r) => s + hitungTotal(r) * ((Number(r.ppn) || 0) / 100),
-    0,
-  ),
+  modeInc.value
+    ? subTotal.value - totalDpp.value
+    : formData.value.items.reduce(
+        (s, r) => s + hitungTotal(r) * ((Number(r.ppn) || 0) / 100),
+        0,
+      ),
 );
-const grandTotal = computed(() => subTotal.value + ppnValue.value);
+const grandTotal = computed(() =>
+  modeInc.value ? subTotal.value : subTotal.value + ppnValue.value,
+);
 const fmt = (n: number) => n.toLocaleString("id-ID");
 
 // ── Baris trailing kosong (pola MKB) ──
@@ -456,6 +516,7 @@ const setBahan = (v: BahanPick) => {
   r.setting = v.Setting || "";
   r.jenis = v.Jenis || "";
   r.harga = Number(v.Harga || v.bhn_hargabeli) || 0;
+  isiHarga(r, Number(v.Harga || v.bhn_hargabeli) || 0);
 };
 
 // Supplier yang memesan bahan ini di baris rekap (untuk dropdown Delivery)
@@ -499,6 +560,7 @@ const setSupRow = (v: SupplierPick) => {
     (x, j) => j !== i && x.kode && x.supKode === kode,
   );
   if (acuan) r.ppn = Number(acuan.ppn) || 0;
+  sinkronHarga(r);
   activeSupIdx.value = -1;
 };
 
@@ -555,6 +617,7 @@ const setMkb = async (v: MkbPick) => {
       row.jenis = item.jenis;
       row.jumlah = Number(item.jumlah) || 0;
       row.harga = Number(item.harga) || 0;
+      isiHarga(row, Number(item.harga) || 0);
       row.diskon = 0;
       row.spk = item.spk || "";
       row.mkb = mkbNomor;
@@ -637,6 +700,7 @@ const onMbbSelected = (rows: MbbOutstandingRow[]) => {
     row.setting = m.setting;
     row.jenis = m.jenis;
     row.harga = Number(m.harga) || 0;
+    isiHarga(row, Number(m.harga) || 0);
     row.jumlah = Number(m.sisa) || 0;
     row.spk = m.spk || "";
     return row;
@@ -703,8 +767,10 @@ const validateSave = () => {
       return toast.warning(`${no}: Isi Nomor SPK/MAP, atau isi Nomor MPPB.`);
     if ((Number(r.jumlah) || 0) <= 0)
       return toast.warning(`${no}: Jumlah PO harus diisi.`);
-    if ((Number(r.harga) || 0) <= 0)
-      return toast.warning(`${no}: Harga Beli harus diisi.`);
+    if ((modeInc.value ? Number(r.hargaInc) : Number(r.harga)) <= 0)
+      return toast.warning(
+        `${no}: ${modeInc.value ? "Harga Incl. PPN" : "Harga Beli"} harus diisi.`,
+      );
     const disc = Number(r.diskon) || 0;
     if (disc < 0 || disc > 100)
       return toast.warning(`${no}: Disc harus antara 0 dan 100.`);
@@ -874,7 +940,10 @@ const validateSave = () => {
           class="tbl-wrap"
           style="flex: 1; min-height: 180px; max-height: 40vh; overflow-y: auto"
         >
-          <table class="gt" style="min-width: 1780px">
+          <table
+            class="gt"
+            :style="{ minWidth: modeInc ? '1860px' : '1780px' }"
+          >
             <thead>
               <tr>
                 <th style="width: 35px" class="tc">No</th>
@@ -888,9 +957,14 @@ const validateSave = () => {
                 <th style="width: 50px">Setting</th>
                 <th style="width: 80px">Jenis Bahan</th>
                 <th style="width: 75px" class="tr bg-yellow">Jumlah</th>
-                <th style="width: 80px" class="tr bg-yellow">Harga Beli</th>
+                <th style="width: 80px" class="tr bg-yellow">
+                  {{ modeInc ? "Harga Incl." : "Harga Beli" }}
+                </th>
                 <th style="width: 50px" class="tr bg-yellow">Disc(%)</th>
                 <th style="width: 60px" class="tr bg-yellow">PPN(%)</th>
+                <th v-if="modeInc" style="width: 80px" class="tr bg-blue">
+                  Harga DPP
+                </th>
                 <th style="width: 100px" class="tr bg-blue">Total</th>
                 <th
                   style="width: 90px"
@@ -1004,6 +1078,16 @@ const validateSave = () => {
                 </td>
                 <td class="p0">
                   <input
+                    v-if="modeInc"
+                    v-model.number="row.hargaInc"
+                    type="number"
+                    class="ci tr bg-yellow-light"
+                    :readonly="row.terkunci"
+                    @input="row.hargaManual = true"
+                    v-select-on-focus
+                  />
+                  <input
+                    v-else
                     v-model.number="row.harga"
                     type="number"
                     class="ci tr bg-yellow-light"
@@ -1029,12 +1113,20 @@ const validateSave = () => {
                     max="100"
                     step="0.01"
                     :readonly="row.terkunci"
+                    @blur="sinkronHarga(row)"
                     v-select-on-focus
+                  />
+                </td>
+                <td v-if="modeInc" class="p0">
+                  <input
+                    :value="fmt(hargaDppRow(row))"
+                    readonly
+                    class="ci tr ro"
                   />
                 </td>
                 <td class="p0">
                   <input
-                    :value="fmt(hitungTotal(row))"
+                    :value="fmt(totalBaris(row))"
                     readonly
                     class="ci tr fw ro"
                   />
@@ -1249,6 +1341,14 @@ const validateSave = () => {
                 <span>Sub Total</span>
                 <input
                   :value="fmt(subTotal)"
+                  readonly
+                  class="inp ro text-right fw"
+                />
+              </div>
+              <div v-if="modeInc" class="total-row">
+                <span>Harga DPP</span>
+                <input
+                  :value="fmt(totalDpp)"
                   readonly
                   class="inp ro text-right fw"
                 />

@@ -38,6 +38,7 @@ export interface RekapItemPayload {
   setting: string;
   jumlah: number;
   harga: number;
+  hargaInc: number;
   diskon: number;
   ppn: number;
   spk: string;

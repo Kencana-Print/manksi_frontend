@@ -136,6 +136,7 @@ const groupIdenticalItems = (items: any[], poJenis: number) => {
       groupedItems[key].qty_print += item.qty_print;
       groupedItems[key].total_print += item.total_print;
       groupedItems[key].ppn_nilai_print += item.ppn_nilai_print;
+      groupedItems[key].total_dpp_print += item.total_dpp_print;
     }
   });
   return Object.values(groupedItems);
@@ -152,22 +153,31 @@ onMounted(async () => {
       Number(d.header?.po_status_ppn) === 1 ? Number(d.header?.po_ppn) || 0 : 0;
 
     const isSpandukPO = Number(d.header?.po_jenis) === 5;
+    const modeInc = Number(d.header?.po_harga_inc) === 1;
 
     let itemsConverted = (d.items || []).map((row: any) => {
-      let isMtr = row.pod_bhn_satuan === "MTR";
+      const isMtr = row.pod_bhn_satuan === "MTR";
       let qty = Number(row.pod_Jumlah) || 0;
       let hargaDpp = Number(row.pod_hargabeli) || 0;
+      let hargaInc = Number(row.pod_harga_inc) || 0;
       let sat = row.pod_bhn_satuan;
 
       if (!isSpandukPO && isMtr && satuanPilihan === "YARD") {
         sat = "YARD";
         qty = qty * 1.09361;
         hargaDpp = hargaDpp / 1.09361;
+        hargaInc = hargaInc / 1.09361;
       }
 
       const ppnPersen = isLain ? Number(row.pod_ppn) || 0 : ppnHeader;
-      const hargaSetelahPpn = hargaDpp * (1 + ppnPersen / 100);
-      const total = qty * hargaDpp * (1 - (Number(row.pod_disc) || 0) / 100);
+      const faktorDisc = 1 - (Number(row.pod_disc) || 0) / 100;
+      // PO mode include: harga include dipakai apa adanya (yang diketik user),
+      // DPP adalah turunannya. PO lama: DPP dasar, harga setelah PPN dihitung.
+      const hargaSetelahPpn = modeInc
+        ? hargaInc
+        : hargaDpp * (1 + ppnPersen / 100);
+      const total = qty * (modeInc ? hargaInc : hargaDpp) * faktorDisc;
+      const totalDpp = modeInc ? total / (1 + ppnPersen / 100) : total;
 
       return {
         ...row,
@@ -177,7 +187,8 @@ onMounted(async () => {
         harga_setelah_ppn_print: hargaSetelahPpn,
         ppn_persen_print: ppnPersen,
         total_print: total,
-        ppn_nilai_print: total * (ppnPersen / 100),
+        total_dpp_print: totalDpp,
+        ppn_nilai_print: modeInc ? total - totalDpp : total * (ppnPersen / 100),
       };
     });
 
@@ -259,6 +270,9 @@ const isBahan = computed(
 );
 const isLainLain = computed(() => dataPO.value?.header?.po_jenis === 4);
 const isSpanduk = computed(() => Number(dataPO.value?.header?.po_jenis) === 5);
+const isModeInc = computed(
+  () => Number(dataPO.value?.header?.po_harga_inc) === 1,
+);
 
 // Rekap Belanja satu supplier → tampil seperti PO biasa; multi supplier (PL lama) → per baris
 const tampilKolomSupplier = computed(() => isLainLain.value && !supLain.value);
@@ -288,6 +302,13 @@ const subTotal = computed(
     dataPO.value?.items.reduce((s: number, r: any) => s + r.total_print, 0) ||
     0,
 );
+const totalDpp = computed(
+  () =>
+    dataPO.value?.items.reduce(
+      (s: number, r: any) => s + r.total_dpp_print,
+      0,
+    ) || 0,
+);
 const ppnValue = computed(
   () =>
     dataPO.value?.items.reduce(
@@ -295,7 +316,10 @@ const ppnValue = computed(
       0,
     ) || 0,
 );
-const grandTotal = computed(() => subTotal.value + ppnValue.value);
+// Mode include: Total sudah termasuk PPN, jadi Grand Total = Total.
+const grandTotal = computed(() =>
+  isModeInc.value ? subTotal.value : subTotal.value + ppnValue.value,
+);
 
 const totalColumns = computed(() => {
   // Spanduk: No, Kode, Nama, Satuan, Qty, Keterangan, Harga Dpp, Harga, Disc, Total
@@ -388,7 +412,7 @@ const totalColumns = computed(() => {
             </th>
             <th width="45" v-if="!isSpanduk">Setting</th>
             <th width="65">Harga Dpp</th>
-            <th width="65">Harga</th>
+            <th width="65">{{ isModeInc ? "Harga Incl." : "Harga" }}</th>
             <th width="30">Disc</th>
             <th width="80">Total</th>
           </tr>
@@ -419,6 +443,10 @@ const totalColumns = computed(() => {
           <tr>
             <td :colspan="totalColumns - 1" class="tr">Total</td>
             <td class="tr fw">{{ formatNum(subTotal) }}</td>
+          </tr>
+          <tr v-if="isModeInc && ppnValue > 0">
+            <td :colspan="totalColumns - 1" class="tr">Harga DPP</td>
+            <td class="tr fw">{{ formatNum(totalDpp) }}</td>
           </tr>
           <tr v-if="ppnValue > 0">
             <td :colspan="totalColumns - 1" class="tr">Ppn</td>

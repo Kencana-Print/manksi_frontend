@@ -128,16 +128,8 @@ const pin5Config = computed(() => {
   return map[form.value.pin5Status] ?? null;
 });
 
-const adaBpj = computed(() =>
-  detail.value.some((d) => ["BPJ", "POJ"].includes(d.tipe) && d.nomor),
-);
 // Baris bahan yang benar-benar terisi (hanya ini yang ikut tersimpan)
 const bahanTerisi = computed(() => bahanTambahan.value.filter((b) => b.nama));
-// Seksi tampil bila ada nota BPB Jasa, atau masih ada isi (data lama / sisa input),
-// supaya isi yang tidak sah tidak tersembunyi lalu ikut tersimpan.
-const tampilBahan = computed(
-  () => adaBpj.value || bahanTerisi.value.length > 0,
-);
 
 const xpotonganBahan = computed(() =>
   bahanTerisi.value.reduce(
@@ -793,12 +785,7 @@ const validateSave = () => {
     toast.warning("Detail nota harus diisi minimal satu baris.");
     return;
   }
-  if (bahanTerisi.value.length && !adaBpj.value) {
-    toast.warning(
-      "Bahan tambahan hanya untuk nota BPB Jasa. Hapus bahan tambahan, atau tambahkan nota BPB Jasa.",
-    );
-    return;
-  }
+
   const potBelumLengkap = potonganTerisi.value.find(
     (p) => !p.rekKode || !(nilaiPotongan(p) > 0),
   );
@@ -1361,21 +1348,14 @@ const executeClose = () => {
           </div>
         </div>
 
-        <!-- Bahan Tambahan -->
-        <div
-          v-if="tampilBahan"
-          class="vp-detail-section vp-detail-section--compact"
-        >
+        <!-- Biaya Tambahan -->
+        <div class="vp-detail-section vp-detail-section--compact">
           <div class="vp-sec-header">
-            <span class="vp-sec-title">Bahan Tambahan</span>
-            <span v-if="!adaBpj" class="bahan-warn">
-              Tidak ada nota BPB Jasa. Hapus bahan tambahan ini.
-            </span>
+            <span class="vp-sec-title">Biaya Tambahan</span>
             <button
               type="button"
               class="btn-add"
               style="background: #00695c"
-              :disabled="!adaBpj"
               @click="addBahanRow"
             >
               <IconPlus :size="14" class="mr-1" /> Tambah
@@ -1402,7 +1382,7 @@ const executeClose = () => {
                     <input
                       v-model="b.nama"
                       class="cell"
-                      placeholder="Nama bahan..."
+                      placeholder="Nama biaya (materai, selisih ecer...)"
                     />
                   </td>
                   <td class="td-inp">
@@ -1445,7 +1425,7 @@ const executeClose = () => {
                       type="checkbox"
                       v-model="b.tambah"
                       class="tambah-check"
-                      title="Centang bila bahan ini menambah tagihan"
+                      title="Centang bila biaya ini menambah tagihan; kosongkan bila mengurangi"
                     />
                   </td>
                   <td class="td-ctr">
@@ -1463,14 +1443,14 @@ const executeClose = () => {
                     colspan="8"
                     class="text-center text-grey py-4 font-italic"
                   >
-                    Belum ada bahan tambahan.
+                    Belum ada biaya tambahan.
                   </td>
                 </tr>
               </tbody>
               <tfoot v-if="bahanTambahan.length">
                 <tr>
                   <td colspan="5" class="foot-lbl">
-                    Total Bahan (net pengurang)
+                    Total Biaya Tambahan (net pengurang)
                   </td>
                   <td class="foot-val tr">{{ numFmt(xpotonganBahan) }}</td>
                   <td colspan="2"></td>
@@ -1678,7 +1658,9 @@ const executeClose = () => {
                 <th v-if="!['POE', 'BPE', 'POJ'].includes(notaModalType)">
                   Keterangan
                 </th>
-                <th v-if="['POE', 'BPE', 'POJ'].includes(notaModalType)">SPK</th>
+                <th v-if="['POE', 'BPE', 'POJ'].includes(notaModalType)">
+                  SPK
+                </th>
                 <th v-if="['POE', 'POJ'].includes(notaModalType)">Nama SPK</th>
                 <th>
                   {{ notaModalType === "RES" ? "Ekspedisi" : "Supplier" }}
@@ -1714,7 +1696,9 @@ const executeClose = () => {
                 <td v-if="['POE', 'BPE', 'POJ'].includes(notaModalType)">
                   {{ n.Spk }}
                 </td>
-                <td v-if="['POE', 'POJ'].includes(notaModalType)">{{ n.NamaSpk }}</td>
+                <td v-if="['POE', 'POJ'].includes(notaModalType)">
+                  {{ n.NamaSpk }}
+                </td>
                 <td>{{ n.Supplier }}</td>
               </tr>
               <tr v-if="!notaOptions.length">
@@ -2393,13 +2377,6 @@ const executeClose = () => {
 .item-tbl input[type="checkbox"] {
   accent-color: #1565c0;
   cursor: pointer;
-}
-.bahan-warn {
-  font-size: 11px;
-  font-weight: 600;
-  color: #c62828;
-  margin-left: auto;
-  margin-right: 8px;
 }
 .btn-add:disabled {
   opacity: 0.4;

@@ -67,7 +67,15 @@ const filteredHeaderAccOptions = computed(() => {
       a.kode.toLowerCase().includes(q) || a.nama.toLowerCase().includes(q),
   );
 });
+// BKK yang sudah diklaim (KKK): akun kas dan total dikunci.
+const terkunci = computed(() => !!formData.value.Klaim);
 const openHeaderAccModal = async () => {
+  if (terkunci.value) {
+    toast.warning(
+      `BKK sudah diklaim di ${formData.value.Klaim}. Akun kas tidak bisa diganti.`,
+    );
+    return;
+  }
   if (headerAccOptions.value.length === 0) {
     try {
       const res = await bkkFormService.getAccountKasHeaderOptions();
@@ -203,6 +211,8 @@ const initialData = {
   Penerima: "",
   Nota: "",
   Keterangan: "",
+  Klaim: "",
+  KlaimNominal: 0,
   Detail: [] as any[],
 };
 
@@ -233,6 +243,8 @@ const {
       Penerima: d.penerima,
       Nota: d.nota,
       Keterangan: d.keterangan,
+      Klaim: d.klaim || "",
+      KlaimNominal: Number(d.klaim_nominal) || 0,
       Detail: d.detail || [],
     };
   },
@@ -465,6 +477,12 @@ const totalNominal = computed(() =>
   ),
 );
 
+const totalBeda = computed(
+  () =>
+    terkunci.value &&
+    Math.abs(totalNominal.value - formData.value.KlaimNominal) > 0.005,
+);
+
 const recalcRowTotal = (row: any) => {
   row.total = (Number(row.qty) || 0) * (Number(row.harga) || 0);
 };
@@ -633,6 +651,12 @@ const validateSave = () => {
     toast.warning("Account (Header) wajib dipilih.");
     return;
   }
+  if (totalBeda.value) {
+    toast.warning(
+      `BKK sudah diklaim di ${formData.value.Klaim}. Total harus tetap ${numFmt(formData.value.KlaimNominal)} (sekarang ${numFmt(totalNominal.value)}).`,
+    );
+    return;
+  }
   if (!formData.value.Detail || formData.value.Detail.length === 0) {
     toast.warning("Minimal harus ada 1 baris detail.");
     return;
@@ -747,9 +771,21 @@ const pilihCetak = () => {
                   class="f-inp-in f-ro"
                   style="flex: 1"
                 />
-                <button type="button" class="blkp" @click="openHeaderAccModal">
+                <button
+                  type="button"
+                  class="blkp"
+                  :disabled="terkunci"
+                  @click="openHeaderAccModal"
+                >
                   <IconSearch :size="13" color="#1565c0" />
                 </button>
+              </div>
+
+              <div v-if="terkunci" class="klaim-note">
+                Sudah diklaim di <b>{{ formData.Klaim }}</b
+                >. Akun kas dan total BKK dikunci ({{
+                  numFmt(formData.KlaimNominal)
+                }}).
               </div>
             </div>
 
@@ -790,7 +826,7 @@ const pilihCetak = () => {
             </div>
           </div>
 
-          <div class="total-box">
+          <div class="total-box" :class="{ 'total-beda': totalBeda }">
             <span>Total BKK</span>
             <span>{{ numFmt(totalNominal) }}</span>
           </div>
@@ -1463,6 +1499,18 @@ const pilihCetak = () => {
 }
 .blkp:hover {
   background: #bbdefb;
+}
+.blkp:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.klaim-note {
+  margin-top: 4px;
+  font-size: 10px;
+  color: #e65100;
+}
+.total-box.total-beda {
+  background: #c62828;
 }
 
 .total-box {

@@ -97,6 +97,7 @@ const defaultData = {
     sup_kota: "",
     po_status_ppn: 0,
     po_ppn: 0,
+    po_harga_inc: 0,
     po_note: "",
     no_bpb: "",
   },
@@ -112,8 +113,16 @@ const defaultData = {
 interface BarisHitung {
   jumlah?: number;
   harga?: number;
+  hargaInc?: number;
   diskon?: number;
   ppn?: number;
+}
+
+interface BarisHarga {
+  harga?: number;
+  hargaInc?: number;
+  hargaMaster?: number;
+  hargaManual?: boolean;
 }
 
 function hitungTotal(r: BarisHitung): number {
@@ -163,6 +172,9 @@ const {
         roll: Number(row.pod_roll) || 0,
         jumlah: Number(row.pod_Jumlah) || 0,
         harga: Number(row.pod_hargabeli) || 0,
+        hargaInc: Number(row.pod_harga_inc) || 0,
+        hargaMaster: 0,
+        hargaManual: true,
         diskon: Number(row.pod_disc) || 0,
         spk: row.pod_spk_nomor || "",
         mkb: row.pod_mkb_nomor || "",
@@ -228,6 +240,49 @@ const isBahanLike = computed(() => isBahan.value || isLainLain.value);
 const showSupCol = computed(() => isLainLain.value && canLihatSup.value);
 // PPN per baris: hanya Rekap Belanja, dan hanya untuk user yang boleh lihat harga
 const showPpnCol = computed(() => isLainLain.value && canLihatBeli.value);
+// ── Mode harga ──
+// PO baru Greige/Bahan/Spanduk: input harga include PPN. PO lama (flag 0) dan
+// PO Celup: input harga DPP seperti sebelumnya.
+const MODE_INCLUDE = [1, 3, 5];
+const modeInc = computed(() =>
+  isEditMode.value
+    ? Number(formData.value.header.po_harga_inc) === 1
+    : MODE_INCLUDE.includes(formData.value.header.po_jenis),
+);
+const ppnPersenHdr = computed(() =>
+  formData.value.header.po_status_ppn === 1
+    ? Number(formData.value.header.po_ppn) || 0
+    : 0,
+);
+const hargaInclDari = (hargaExcl: number) =>
+  Math.round(hargaExcl * (1 + ppnPersenHdr.value / 100) * 100) / 100;
+const hargaDppRow = (r: BarisHitung) =>
+  (Number(r.hargaInc) || 0) / (1 + ppnPersenHdr.value / 100);
+
+// Harga dari master bahan/MKB/permintaan dianggap harga exclude (DPP).
+const isiHarga = (row: BarisHarga, hargaExcl: number) => {
+  row.harga = hargaExcl;
+  row.hargaMaster = hargaExcl;
+  row.hargaManual = false;
+  row.hargaInc = modeInc.value ? hargaInclDari(hargaExcl) : 0;
+};
+
+// PPN diubah setelah bahan dipilih: harga include yang berasal dari master
+// (belum diketik manual) ikut dihitung ulang.
+watch(ppnPersenHdr, () => {
+  if (!modeInc.value) return;
+  for (const r of formData.value.items as BarisHarga[]) {
+    if (!r.hargaManual && Number(r.hargaMaster) > 0)
+      r.hargaInc = hargaInclDari(Number(r.hargaMaster));
+  }
+});
+
+const totalBaris = (r: BarisHitung): number =>
+  modeInc.value
+    ? (Number(r.jumlah) || 0) *
+      (Number(r.hargaInc) || 0) *
+      (1 - (Number(r.diskon) || 0) / 100)
+    : hitungTotal(r);
 
 watch(
   () => formData.value.header.po_jenis,
@@ -274,11 +329,18 @@ watch(
 );
 
 // ── Totals ──
+// Mode include: Sub Total = jumlah harga include; Harga DPP = Sub Total / (1+PPN);
+// PPN = selisihnya; Grand Total = Sub Total. Mode lama: seperti sebelumnya.
 const subTotal = computed(() =>
   formData.value.items.reduce(
-    (s: number, r: BarisHitung) => s + hitungTotal(r),
+    (s: number, r: BarisHitung) => s + totalBaris(r),
     0,
   ),
+);
+const totalDpp = computed(() =>
+  modeInc.value
+    ? subTotal.value / (1 + ppnPersenHdr.value / 100)
+    : subTotal.value,
 );
 const ppnValue = computed(() => {
   // Rekap Belanja: PPN per baris (beda supplier beda ketentuan)
@@ -289,30 +351,35 @@ const ppnValue = computed(() => {
       0,
     );
   }
+  if (modeInc.value) return subTotal.value - totalDpp.value;
   return formData.value.header.po_status_ppn === 1
     ? subTotal.value * (Number(formData.value.header.po_ppn) / 100)
     : 0;
 });
-const grandTotal = computed(() => subTotal.value + ppnValue.value);
+const grandTotal = computed(() =>
+  modeInc.value ? subTotal.value : subTotal.value + ppnValue.value,
+);
 const fmt = (n: number) => n.toLocaleString("id-ID");
 // Hitung colspan dinamis buat baris "Tidak ada data" — base fixed
 // columns + kolom kondisional (Gramasi Awal, Roll, Harga/Disc/Total)
 const colSpanCount = computed(() => {
+  const dpp = canLihatBeli.value && modeInc.value ? 1 : 0; // kolom Harga DPP
   // Spanduk: No, Kode, Nama, Nama External, Sat, Qty, SPK/MAP, Keterangan, Aksi
   // + MPPB, Jml MPPB
-  if (isSpanduk.value) return 11 + (canLihatBeli.value ? 2 : 0);
+  if (isSpanduk.value) return 11 + (canLihatBeli.value ? 2 : 0) + dpp;
   let n = 15; // 13 kolom dasar + MPPB, Jml MPPB
   if (isCelup.value) n += 1; // Roll
   if (showSupCol.value) n += 1; // Supplier per baris
   if (canLihatBeli.value) n += 3; // Harga Beli, Disc, Total
   if (showPpnCol.value) n += 1; // PPN per baris
-  return n;
+  return n + dpp;
 });
-const tblMinWidth = computed(() =>
-  isSpanduk.value
-    ? 1260
-    : 1600 + (showSupCol.value ? 170 : 0) + (showPpnCol.value ? 60 : 0),
-);
+const tblMinWidth = computed(() => {
+  const dpp = canLihatBeli.value && modeInc.value ? 80 : 0;
+  return isSpanduk.value
+    ? 1260 + dpp
+    : 1600 + (showSupCol.value ? 170 : 0) + (showPpnCol.value ? 60 : 0) + dpp;
+});
 
 // ── Header lookups ──
 const setSup = (v: any) => {
@@ -411,6 +478,9 @@ const barisKosong = () => ({
   roll: 0,
   jumlah: 0,
   harga: 0,
+  hargaInc: 0,
+  hargaMaster: 0,
+  hargaManual: false,
   diskon: 0,
   spk: "",
   mkb: "",
@@ -481,7 +551,7 @@ const setBahan = (v: any) => {
     : "";
   formData.value.items[i].setting = v.Setting || "";
   formData.value.items[i].jenis = v.Jenis || "";
-  formData.value.items[i].harga = Number(v.Harga || v.bhn_hargabeli) || 0;
+  isiHarga(formData.value.items[i], Number(v.Harga || v.bhn_hargabeli) || 0);
   recalcRow(i);
 };
 const openLookupSpk = (i: number) => {
@@ -539,7 +609,7 @@ const setMkb = async (v: any) => {
       row.setting = item.setting;
       row.jenis = item.jenis;
       row.jumlah = Number(item.jumlah) || 0;
-      row.harga = Number(item.harga) || 0;
+      isiHarga(row, Number(item.harga) || 0);
       row.diskon = 0;
       row.spk = item.spk || "";
       row.mkb = mkbNomor;
@@ -647,7 +717,7 @@ const onMbbSelected = (rows: MbbOutstandingRow[]) => {
     row.gramasi = m.gramasi;
     row.setting = m.setting;
     row.jenis = m.jenis;
-    row.harga = Number(m.harga) || 0;
+    isiHarga(row, Number(m.harga) || 0);
     row.jumlah = Number(m.sisa) || 0;
     row.spk = m.spk || "";
     return row;
@@ -764,16 +834,13 @@ const validateSave = () => {
       return toast.warning(
         `Baris ${idx + 1}: Jumlah PO harus diisi, tidak dapat disimpan.`,
       );
-    if (isLainLain.value) {
-      if ((Number(r.harga) || 0) <= 0)
-        return toast.warning(
-          `Baris ${idx + 1}: Harga Beli harus diisi, tidak dapat disimpan.`,
-        );
-    } else if ((Number(r.harga) || 0) <= 0) {
+    const hargaIsi = modeInc.value
+      ? Number(r.hargaInc) || 0
+      : Number(r.harga) || 0;
+    if (hargaIsi <= 0)
       return toast.warning(
-        `Baris ${idx + 1}: Harga Beli harus diisi, tidak dapat disimpan.`,
+        `Baris ${idx + 1}: ${modeInc.value ? "Harga Incl. PPN" : "Harga Beli"} harus diisi, tidak dapat disimpan.`,
       );
-    }
     if (isLainLain.value) {
       const p = Number(r.ppn) || 0;
       if (p < 0 || p > 100)
@@ -1096,7 +1163,14 @@ const validateSave = () => {
                   style="width: 80px"
                   class="tr bg-yellow"
                 >
-                  Harga Beli
+                  {{ modeInc ? "Harga Incl." : "Harga Beli" }}
+                </th>
+                <th
+                  v-if="canLihatBeli && modeInc"
+                  style="width: 80px"
+                  class="tr bg-blue"
+                >
+                  Harga DPP
                 </th>
                 <th
                   v-if="canLihatBeli"
@@ -1190,11 +1264,28 @@ const validateSave = () => {
                 </td>
                 <td v-if="canLihatBeli" class="p0">
                   <input
+                    v-if="modeInc"
+                    v-model.number="row.hargaInc"
+                    type="number"
+                    class="ci tr bg-yellow-light"
+                    @input="row.hargaManual = true"
+                    @blur="recalcRow(Number(idx))"
+                    v-select-on-focus
+                  />
+                  <input
+                    v-else
                     v-model.number="row.harga"
                     type="number"
                     class="ci tr bg-yellow-light"
                     @blur="recalcRow(Number(idx))"
                     v-select-on-focus
+                  />
+                </td>
+                <td v-if="canLihatBeli && modeInc" class="p0">
+                  <input
+                    :value="fmt(hargaDppRow(row))"
+                    readonly
+                    class="ci tr ro"
                   />
                 </td>
                 <td v-if="canLihatBeli" class="p0">
@@ -1219,7 +1310,7 @@ const validateSave = () => {
                 </td>
                 <td v-if="canLihatBeli && !isSpanduk" class="p0">
                   <input
-                    :value="fmt(hitungTotal(row))"
+                    :value="fmt(totalBaris(row))"
                     readonly
                     class="ci tr fw ro"
                   />
@@ -1468,6 +1559,14 @@ const validateSave = () => {
                 <span>Sub Total</span>
                 <input
                   :value="fmt(subTotal)"
+                  readonly
+                  class="inp ro text-right fw"
+                />
+              </div>
+              <div v-if="modeInc" class="total-row">
+                <span>Harga DPP</span>
+                <input
+                  :value="fmt(totalDpp)"
                   readonly
                   class="inp ro text-right fw"
                 />

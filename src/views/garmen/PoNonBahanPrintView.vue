@@ -72,6 +72,7 @@ const fetchData = async () => {
       return {
         kode: item.pod_brg_kode || item.Kode,
         nama: item.namaExt || item.Nama,
+        spesifikasi: String(item.ket || "").trim(),
         satuan: item.Satuan,
         qty,
         harga,
@@ -138,6 +139,7 @@ onMounted(fetchData);
         <tr>
           <th style="width: 70px">Code</th>
           <th>Product Name/Description</th>
+          <th style="width: 140px">Spesifikasi</th>
           <th style="width: 110px">Quantity</th>
           <th style="width: 110px">Unit Price</th>
           <th style="width: 120px">Total</th>
@@ -150,6 +152,7 @@ onMounted(fetchData);
             <td>
               <div class="nm">{{ it.nama }}</div>
             </td>
+            <td class="spek">{{ it.spesifikasi }}</td>
             <td class="qty">
               <span class="qty-n">{{ fmt(it.qty) }}</span>
               <span class="qty-u">{{ it.satuan }}</span>
@@ -166,21 +169,22 @@ onMounted(fetchData);
           <td></td>
           <td></td>
           <td></td>
+          <td></td>
         </tr>
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="3" class="no-b"></td>
+          <td colspan="4" class="no-b"></td>
           <td class="total-lbl">SUBTOTAL</td>
           <td class="tr total-val">{{ fmt(totalSub) }}</td>
         </tr>
         <tr v-if="totalPpn > 0">
-          <td colspan="3" class="no-b"></td>
+          <td colspan="4" class="no-b"></td>
           <td class="total-lbl">PPN {{ master.ppn }}%</td>
           <td class="tr total-val">{{ fmt(totalPpn) }}</td>
         </tr>
         <tr>
-          <td colspan="3" class="no-b"></td>
+          <td colspan="4" class="no-b"></td>
           <td class="total-lbl">TOTAL</td>
           <td class="tr total-val">{{ fmt(grandTotal) }}</td>
         </tr>
@@ -316,6 +320,11 @@ onMounted(fetchData);
 }
 .nm {
   text-transform: uppercase;
+}
+.spek {
+  font-size: 10px;
+  white-space: pre-line;
+  word-break: break-word;
 }
 .ppn-line {
   padding-left: 6px;
