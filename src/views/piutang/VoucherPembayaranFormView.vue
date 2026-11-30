@@ -801,9 +801,7 @@ const validateSave = () => {
     (d) => d.breakdown && !itemDipilih(d).length,
   );
   if (belumCentang) {
-    toast.warning(
-      `PO Celup ${belumCentang.nomor}: centang minimal satu bahan.`,
-    );
+    toast.warning(`PO ${belumCentang.nomor}: centang minimal satu bahan.`);
     return;
   }
   showSaveDialog.value = true;

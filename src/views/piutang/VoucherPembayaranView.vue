@@ -104,6 +104,11 @@ const headers = [
   },
   { title: "Potongan", key: "Potongan", width: "120px", align: "end" },
   { title: "Net", key: "Net", width: "140px", align: "end" },
+  {
+    title: "Ket. Sisa Kekurangan Pembayaran",
+    key: "KetSisaKekurangan",
+    width: "260px",
+  },
   { title: "Disc", key: "Disc", width: "60px", align: "end" },
   { title: "Status", key: "Status", width: "80px", align: "center" },
   {
