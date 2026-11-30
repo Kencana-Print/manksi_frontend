@@ -62,7 +62,8 @@ const pilih = async (o: RekapOption) => {
   try {
     const rows = await props.fetchRows(o.nomor);
     if (!rows.length) {
-      errMsg.value = "Rekap ini tidak punya voucher yang bisa dibayar.";
+      errMsg.value =
+        "Rekap ini tidak punya voucher atau petty cash yang bisa dibayar.";
       return;
     }
     emit("pilih", rows);
@@ -113,7 +114,7 @@ const numFmt = (v: number) => Number(v || 0).toLocaleString("id-ID");
                 <th style="width: 150px">Nomor</th>
                 <th style="width: 90px">Tanggal</th>
                 <th>Keterangan</th>
-                <th style="width: 60px" class="tr">Voucher</th>
+                <th style="width: 60px" class="tr">Transaksi</th>
                 <th style="width: 110px" class="tr">Total</th>
               </tr>
             </thead>
@@ -139,8 +140,8 @@ const numFmt = (v: number) => Number(v || 0).toLocaleString("id-ID");
           </table>
         </div>
         <div class="rk-hint">
-          Hanya baris rekap yang sudah berupa voucher. Nominal mengikuti sisa
-          voucher dan tidak bisa diubah.
+          Voucher: nominal mengikuti sisa voucher dan tidak bisa diubah. Petty
+          cash: Account diisi manual setelah dipanggil.
         </div>
       </v-card-text>
     </v-card>
