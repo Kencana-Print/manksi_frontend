@@ -15,6 +15,7 @@ import {
   IconPrinter,
 } from "@tabler/icons-vue";
 import { uangMukaPenyelesaianFormService as uangMukaPenyelesaianApi } from "@/services/pembelian/uangMukaPenyelesaianFormService";
+import { useTabsStore } from "@/stores/tabsStore";
 
 interface PenyelesaianDetail {
   pumd_id?: number;
@@ -98,6 +99,9 @@ const route = useRoute();
 const router = useRouter();
 const toast = useToast();
 const authStore = useAuthStore();
+const tabsStore = useTabsStore();
+// Path tab form ini disimpan saat setup, sebab route.path berubah setelah router.push
+const currentPath = route.path;
 
 // Mode PD dari nama route (dikenali sebelum data dimuat); hak menu ikut route
 const isPd = computed(() => route.name === "PettyCashPenyelesaian");
@@ -901,8 +905,10 @@ const confirmSave = async () => {
   }
 };
 
-const kembaliKe = () =>
+const kembaliKe = () => {
+  tabsStore.closeTab(currentPath);
   router.push({ name: isPd.value ? "PettyCash" : "UangMuka" });
+};
 const cetakSelesai = () => {
   window.open(
     `/pembelian/${isPd.value ? "petty-cash" : "uang-muka"}/print-penyelesaian/${encodeURIComponent(form.value.nomor)}`,
