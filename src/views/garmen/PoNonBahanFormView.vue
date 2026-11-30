@@ -102,11 +102,38 @@ const formatCurrency = (val: number) =>
 const bulat = (n: number, desimal: number) =>
   Math.round(n * 10 ** desimal) / 10 ** desimal;
 
+// Titik dan koma sama-sama diterima sebagai pemisah desimal.
+// - Ada dua-duanya: yang paling kanan = desimal, satunya = ribuan ("1.234,56" / "1,234.56")
+// - Hanya koma: satu koma = desimal, beberapa koma = ribuan
+// - Hanya titik: beberapa titik = ribuan ("1.234.567"); satu titik = desimal,
+//   KECUALI polanya jelas ribuan (1-3 digit tanpa awalan 0 + tepat 3 digit di
+//   belakang titik, mis. "1.500" = 1500, sama seperti tampilan hasil format)
+// Teks tidak valid → null (harga dianggap belum diisi), bukan 0 / "barang gratis".
 const parseAngka = (raw: string): number | null => {
-  const s = raw.replace(/\./g, "").replace(",", ".").trim();
-  if (s === "") return null;
+  const t = raw.replace(/\s/g, "");
+  if (t === "") return null;
+
+  const iKoma = t.lastIndexOf(",");
+  const iTitik = t.lastIndexOf(".");
+  let s = t;
+
+  if (iKoma >= 0 && iTitik >= 0) {
+    s =
+      iKoma > iTitik
+        ? t.replace(/\./g, "").replace(",", ".")
+        : t.replace(/,/g, "");
+  } else if (iKoma >= 0) {
+    s = t.split(",").length > 2 ? t.replace(/,/g, "") : t.replace(",", ".");
+  } else if (iTitik >= 0) {
+    const bagian = t.split(".");
+    const ribuan =
+      bagian.length > 2 ||
+      (/^[1-9]\d{0,2}$/.test(bagian[0]) && bagian[1].length === 3);
+    s = ribuan ? t.replace(/\./g, "") : t;
+  }
+
   const n = Number(s);
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) ? n : null;
 };
 
 const toEditText = (v: number | null | undefined) =>
@@ -170,7 +197,7 @@ const onTotalFocus = (e: Event, idx: number) => {
 
 const onTotalBlur = (e: Event, idx: number) => {
   const row = formData.value.items[idx];
-  const kosong = !String(row.totalEdit ?? "").trim();
+  const kosong = parseAngka(String(row.totalEdit ?? "")) === null; // kosong atau tidak valid
   row.totalEdit = null;
   if (kosong) recalcTotal(idx); // total dikosongkan → kembali dari harga × qty
   (e.target as HTMLInputElement).value = formatCurrency(Number(row.total) || 0);
