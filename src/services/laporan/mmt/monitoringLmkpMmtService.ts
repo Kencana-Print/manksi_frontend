@@ -33,14 +33,16 @@ export interface MonitoringLmkpMmtRow {
   spk_jumlah?: number;
   spk_jumlah_kirim?: number;
   krg_kirim?: number;
-  krg_Seaming?: number;
-  krg_mataayam?: number;
+  krg_Seaming?: number | string;
+  krg_mataayam?: number | string;
+  krg_Jahit?: number | string;
   krg_coly?: number;
   krg_Cetak?: number;
   krg_mutasi_p04?: number;
   krg_kirim_meter?: number;
   krg_Cetak_meter?: number;
   krg_coly_meter?: number;
+  finishing_luar?: number;
   mt01?: number;
   mt02?: number;
   mt03?: number;
