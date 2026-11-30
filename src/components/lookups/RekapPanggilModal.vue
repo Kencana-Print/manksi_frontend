@@ -16,6 +16,9 @@ export interface RekapRow {
   nominal: number;
   rekapNomor: string;
   cekRekening: string;
+  jenis?: "VOU" | "PCK";
+  ket?: string;
+  namaStore?: string;
 }
 </script>
 

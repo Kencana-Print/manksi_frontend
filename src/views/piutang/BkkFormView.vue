@@ -276,22 +276,29 @@ const fetchRekapRows = async (nomor: string): Promise<RekapRow[]> => {
   return res.data.data || [];
 };
 const pilihRekapRows = (rows: RekapRow[]) => {
-  const sudah = new Set(
+  const sudahVou = new Set(
     formData.value.Detail.map((d: any) => d.vou).filter(Boolean),
+  );
+  const sudahPck = new Set(
+    formData.value.Detail.map((d: any) => d.pck).filter(Boolean),
   );
   const emptyIdx = formData.value.Detail.findIndex(
     (d: any) => !d.uraian && !d.mb && !d.pck && !d.vou && !d.pgj,
   );
   if (emptyIdx !== -1) formData.value.Detail.splice(emptyIdx, 1);
 
-  let tambah = 0;
+  let tambahVou = 0;
+  let tambahPck = 0;
 
   rows.forEach((r) => {
-    if (sudah.has(r.trs)) return;
+    const adalahPck = r.jenis === "PCK";
+    if (adalahPck ? sudahPck.has(r.trs) : sudahVou.has(r.trs)) return;
 
     formData.value.Detail.push({
       no: formData.value.Detail.length + 1,
-      uraian: `Pembayaran voucher ${r.trs}`,
+      uraian: adalahPck
+        ? r.ket || `Petty Cash ${r.trs}`
+        : `Pembayaran voucher ${r.trs}`,
       satuan: "",
       qty: 1,
       harga: r.nominal,
@@ -301,23 +308,29 @@ const pilihRekapRows = (rows: RekapRow[]) => {
       cckode: 0,
       ccnama: "",
       dcnama: "",
-      supkode: r.kode,
-      supnama: r.nama,
-      bank: r.bank,
-      rekening: r.rekening,
-      atasnama: r.atasnama,
+      supkode: adalahPck ? "" : r.kode,
+      supnama: adalahPck ? "" : r.nama,
+      bank: adalahPck ? "" : r.bank,
+      rekening: adalahPck ? "" : r.rekening,
+      atasnama: adalahPck ? "" : r.atasnama,
       mb: "",
-      pck: "",
-      pckStore: "",
-      vou: r.trs,
+      pck: adalahPck ? r.trs : "",
+      pckStore: adalahPck ? r.namaStore || "" : "",
+      vou: adalahPck ? "" : r.trs,
       pgj: "",
       kdbrg: "",
       jenis_item: "",
       cab_item: "",
     });
-    tambah++;
+    if (adalahPck) tambahPck++;
+    else tambahVou++;
   });
-  toast.success(`${tambah} voucher dari rekap ditambahkan.`);
+
+  const info: string[] = [];
+  if (tambahVou) info.push(`${tambahVou} voucher`);
+  if (tambahPck) info.push(`${tambahPck} petty cash`);
+  if (info.length)
+    toast.success(`${info.join(" dan ")} dari rekap ditambahkan.`);
 };
 
 // ── Panggil Voucher langsung (tanpa Rekap) ──

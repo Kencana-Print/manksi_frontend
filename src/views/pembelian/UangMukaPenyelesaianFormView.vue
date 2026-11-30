@@ -766,12 +766,6 @@ const validateSave = () => {
       );
       return;
     }
-    if (totalSisa.value < 0) {
-      toast.warning(
-        `Total terpakai melebihi dana yang diserahkan (${fmt(totalKasbon.value)}). Kelebihan diproses lewat Penyerahan Dana Belanja baru.`,
-      );
-      return;
-    }
   }
 
   // Verified sekarang otomatis mengikuti qty — baris dengan qty > 0
