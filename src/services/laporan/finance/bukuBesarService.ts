@@ -14,6 +14,8 @@ export interface BukuBesarRow {
   Account: string;
   NamaAccount: string;
   TglTransfer: string | null;
+  Tipe: "header" | "saldo_awal" | "trx" | "saldo_akhir";
+  Laci: string;
 }
 
 export interface AccountItem {

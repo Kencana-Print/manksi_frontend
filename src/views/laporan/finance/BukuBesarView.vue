@@ -47,8 +47,11 @@ watch([startDate, endDate], () => {
 const items = ref<BukuBesarRow[]>([]);
 const isLoading = ref(false);
 
-const headers = [
+const isInduk = computed(() => items.value.some((r) => r.Tipe === "header"));
+
+const headers = computed(() => [
   { title: "Tanggal", key: "Tanggal", width: "100px", align: "center" },
+  ...(isInduk.value ? [{ title: "Laci", key: "Laci", width: "90px" }] : []),
   { title: "Nomor", key: "Nomor", width: "190px", fixed: true },
   { title: "Trs", key: "Trs", width: "55px", align: "center" },
   { title: "Nota", key: "Nota", width: "110px" },
@@ -65,7 +68,7 @@ const headers = [
     width: "110px",
     align: "center",
   },
-];
+]);
 
 const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "");
 
@@ -172,41 +175,47 @@ const onRekkodeBlur = async () => {
 // ── Row coloring: baris "Saldo Awal" ditandai kuning ──
 const rowPropsFn = (data: any) => {
   const item = data.item?.raw || data.item;
-  if (item?.Keterangan === "Saldo Awal")
-    return { style: "background:#fffde7;font-weight:600;color:#f57f17" };
-  return {};
+  switch (item?.Tipe) {
+    case "header":
+      return { style: "background:#e3f2fd;font-weight:700;color:#0d47a1" };
+    case "saldo_awal":
+      return { style: "background:#fffde7;font-weight:600;color:#f57f17" };
+    case "saldo_akhir":
+      return { style: "background:#e8f5e9;font-weight:700;color:#2e7d32" };
+    default:
+      return {};
+  }
 };
 
 // ── Summary footer — sticky bawaan BaseBrowse ──
+const hanyaTrx = (rows: BukuBesarRow[]) => rows.filter((r) => r.Tipe === "trx");
+
 const summaryFormatters = {
-  Keterangan: (filteredItems: any[]) => {
-    const noSaldoAwal = filteredItems.filter(
-      (r) => r.Keterangan !== "Saldo Awal",
-    );
-    return `TOTAL (${noSaldoAwal.length} transaksi) :`;
-  },
-  Debet: (filteredItems: any[]) =>
+  Keterangan: (filteredItems: BukuBesarRow[]) =>
+    `TOTAL (${hanyaTrx(filteredItems).length} transaksi) :`,
+  Debet: (filteredItems: BukuBesarRow[]) =>
     numFmt(
       Math.round(
-        filteredItems
-          .filter((r) => r.Keterangan !== "Saldo Awal")
-          .reduce((s, r) => s + (Number(r.Debet) || 0), 0),
+        hanyaTrx(filteredItems).reduce((s, r) => s + (Number(r.Debet) || 0), 0),
       ),
     ),
-  Kredit: (filteredItems: any[]) =>
+  Kredit: (filteredItems: BukuBesarRow[]) =>
     numFmt(
       Math.round(
-        filteredItems
-          .filter((r) => r.Keterangan !== "Saldo Awal")
-          .reduce((s, r) => s + (Number(r.Kredit) || 0), 0),
+        hanyaTrx(filteredItems).reduce(
+          (s, r) => s + (Number(r.Kredit) || 0),
+          0,
+        ),
       ),
     ),
-  Saldo: (filteredItems: any[]) =>
-    filteredItems.length
+  Saldo: (filteredItems: BukuBesarRow[]) => {
+    if (isInduk.value) return "";
+    return filteredItems.length
       ? numFmt(
           Math.round(Number(filteredItems[filteredItems.length - 1].Saldo)),
         )
-      : "0",
+      : "0";
+  },
 };
 
 // ── Export ──
@@ -223,7 +232,7 @@ const onExport = async () => {
 
   isExporting.value = true;
   try {
-    const columns: ExcelColumn[] = headers.map((h: any) => ({
+    const columns: ExcelColumn[] = headers.value.map((h: any) => ({
       header: h.title,
       key: h.key,
       width: h.width ? Math.max(10, Math.round(parseInt(h.width) / 7)) : 16,
