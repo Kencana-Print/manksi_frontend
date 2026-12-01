@@ -13,7 +13,6 @@ import {
   IconFileExport,
   IconDotsVertical,
   IconShieldLock,
-  IconSearch,
 } from "@tabler/icons-vue";
 import { formatTanggal } from "@/utils/dateFormat";
 
@@ -62,7 +61,6 @@ const filterState = ref({
   dtAwal: firstDay,
   dtAkhir: today,
   gudang: gudangUser,
-  search: "",
 });
 
 // ⚠️ Kolom Supplier digated flag lihatSup (user_lihat_sup) — replikasi
@@ -92,7 +90,7 @@ const {
     const res = await bpbBahanService.getBrowse({
       startDate: filterState.value.dtAwal,
       endDate: filterState.value.dtAkhir,
-      isPo: true,
+      isPo: "all",
       gudang: filterState.value.gudang,
     });
     return res.data.data;
@@ -172,12 +170,6 @@ watch(() => filterState.value.dtAwal, fetchData);
 watch(() => filterState.value.dtAkhir, fetchData);
 watch(() => filterState.value.gudang, fetchData);
 
-let searchTimeout: any;
-const onSearchInput = () => {
-  clearTimeout(searchTimeout);
-  searchTimeout = setTimeout(() => fetchData(), 500);
-};
-
 const addDialog = ref(false);
 
 const goAdd = (type: "PO" | "QC") => {
@@ -188,8 +180,14 @@ const goAdd = (type: "PO" | "QC") => {
 const onAdd = () => {
   addDialog.value = true;
 };
+const isNonPo = (item: any) => !item.Nomor_PO || item.Nomor_PO === "";
+
 const onEdit = (item: any) => {
   if (!item || !item.Nomor) return;
+
+  if (isNonPo(item)) {
+    return toast.warning("Transaksi BPB Non PO tidak bisa diubah dari sini.");
+  }
 
   // --- VALIDASI GUDANG CELUP (Sesuai Delphi) ---
   if (item.Gudang === "GC001") {
@@ -204,6 +202,10 @@ const onEdit = (item: any) => {
 };
 
 const onDelete = async (item: any) => {
+  if (isNonPo(item)) {
+    return toast.warning("Transaksi BPB Non PO tidak bisa dihapus dari sini.");
+  }
+
   // --- TAMBAHAN VALIDASI GUDANG CELUP (Sesuai cxButton4Click Delphi) ---
   if (item.Gudang === "GC001") {
     return toast.warning(
@@ -399,19 +401,6 @@ const isSpanduk = (item: { PoJenis?: number | string }) =>
       </div>
 
       <div class="f-divider" />
-
-      <div class="f-group">
-        <div class="search-box">
-          <IconSearch :size="14" class="text-grey" />
-          <input
-            type="text"
-            v-model="filterState.search"
-            @input="onSearchInput"
-            placeholder="Cari Data..."
-            class="f-search-inp"
-          />
-        </div>
-      </div>
     </template>
 
     <template #item.Nomor="{ item }">
@@ -621,24 +610,6 @@ const isSpanduk = (item: { PoJenis?: number | string }) =>
   height: 20px;
   background: #ddd;
   margin: 0 8px;
-}
-
-.search-box {
-  display: flex;
-  align-items: center;
-  background: white;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  padding: 0 8px;
-  height: 28px;
-  width: 180px;
-}
-.f-search-inp {
-  border: none;
-  outline: none;
-  font-size: 11px;
-  padding-left: 6px;
-  width: 100%;
 }
 
 /* --- Keterangan Warna (Legend) --- */
