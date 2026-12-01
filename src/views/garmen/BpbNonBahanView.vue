@@ -13,21 +13,7 @@ import { formatTanggal, formatTanggalJam } from "@/utils/dateFormat";
 const router = useRouter();
 const toast = useToast();
 const authStore = useAuthStore();
-const userBagian = computed(() => authStore.user?.bagian?.toUpperCase() || "");
-// Bagian yang boleh melihat BPB Aset; samakan dengan backend. [KONFIRMASI]
-const showFilterAset = computed(() =>
-  [
-    "GA",
-    "EDP",
-    "FINANCE",
-    "AUDIT",
-    "DIREKSI",
-    "PEMBELIAN",
-    "PURCHASING",
-    "IT",
-    "TEKNISI",
-  ].includes(userBagian.value),
-);
+const userBagian = computed(() => (authStore.user?.bagian || "").toUpperCase());
 // Jenis yang memakai kolom Spesifikasi dan Kegunaan
 const JENIS_RINCI = ["SPAREPART", "ATK/RTK", "ASET"];
 
@@ -85,6 +71,7 @@ const headers = computed(() => {
   }
   h.push(
     { title: "Keterangan", key: "Keterangan", minWidth: "200px" },
+    { title: "Bagian", key: "Bagian", width: "100px" },
     { title: "User", key: "Usr", width: "100px" },
     { title: "Created", key: "Created", width: "150px", align: "center" },
   );
@@ -161,12 +148,25 @@ const onAdd = () =>
     `/garmen/barang/bpb-nonbahan/create/${encodeURIComponent(filterState.value.jenis)}`,
   );
 
+const isBedaBagian = (item: any) =>
+  item.Bagian && item.Bagian.toUpperCase() !== userBagian.value;
+
 const onEdit = (item: any) => {
+  if (isBedaBagian(item)) {
+    return toast.warning(
+      `Tidak bisa ubah data BPB bagian ${item.Bagian}. Hanya bagian Anda (${userBagian.value}) yang boleh mengubah.`,
+    );
+  }
   const safeNomor = encodeURIComponent(encodeURIComponent(item.Nomor));
   router.push(`/garmen/barang/bpb-nonbahan/edit/${safeNomor}`);
 };
 
 const onDelete = async (item: any) => {
+  if (isBedaBagian(item)) {
+    return toast.warning(
+      `Tidak bisa hapus data BPB bagian ${item.Bagian}. Hanya bagian Anda (${userBagian.value}) yang boleh menghapus.`,
+    );
+  }
   try {
     await bpbNonBahanService.deleteData(item.Nomor);
     toast.success("BPB Non Bahan berhasil dihapus.");
@@ -361,7 +361,7 @@ const formatQty = (val: any) => {
             />
             ATK
           </label>
-          <label class="radio-label" v-if="showFilterAset">
+          <label class="radio-label">
             <input
               type="radio"
               v-model="filterState.jenis"
