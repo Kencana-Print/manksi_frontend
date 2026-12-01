@@ -142,7 +142,9 @@ export function useForm<
       }
     } catch (e: unknown) {
       const err = e as AxiosError<any>;
-      toast.error(err.response?.data?.message || "Gagal menyimpan data.");
+      toast.error(
+        err.response?.data?.message || err.message || "Gagal menyimpan data.",
+      );
     } finally {
       isSaving.value = false;
     }
