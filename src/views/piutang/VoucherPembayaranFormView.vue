@@ -95,6 +95,11 @@ interface ItemRow {
   jumlah: number;
   harga: number;
   disc: number;
+  faktor: number;
+  jumlahSisa: number;
+  jumlahLain: number;
+  jumlahBayar: number;
+  nilaiSisa: number;
   nilai: number;
   vouLain: string;
   milikIni: boolean;
@@ -218,16 +223,30 @@ const recalcDetail = (d: DetailRow) => {
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const itemDipilih = (d: DetailRow): ItemRow[] =>
   (d.items ?? []).filter((i) => i.checked);
+const EPS_JML = 0.0001;
+const itemLunas = (i: ItemRow) => i.jumlahSisa <= EPS_JML;
 const itemBisa = (d: DetailRow): ItemRow[] =>
-  (d.items ?? []).filter((i) => !i.vouLain);
+  (d.items ?? []).filter((i) => !itemLunas(i));
+// Rumus sama dengan server (nilaiBayarItem)
+const nilaiItem = (i: ItemRow): number =>
+  i.jumlahBayar >= i.jumlahSisa - EPS_JML
+    ? i.nilaiSisa
+    : round2(((i.jumlahBayar * i.harga * (100 - i.disc)) / 100) * i.faktor);
+const statusItem = (i: ItemRow): string => {
+  if (itemLunas(i)) return `Lunas (${i.vouLain})`;
+  if (i.jumlahLain > 0)
+    return `Sudah dibayar ${numFmt(i.jumlahLain)} (${i.vouLain})`;
+  return "";
+};
 const hitungBreakdown = (d: DetailRow) => {
+  (d.items ?? []).forEach((i) => (i.nilai = nilaiItem(i)));
   d.nilai = round2(itemDipilih(d).reduce((s, i) => s + i.nilai, 0));
   recalcDetail(d);
 };
 const toggleItem = (d: DetailRow, i: ItemRow) => {
-  if (i.vouLain) return;
+  if (itemLunas(i)) return;
   if (!i.checked && d.rekapBatas != null) {
-    if (round2(d.nilai + i.nilai) > d.rekapBatas + 0.005) {
+    if (round2(d.nilai + nilaiItem(i)) > d.rekapBatas + 0.005) {
       toast.warning(
         `Melebihi nominal rencana di rekap (${numFmt(d.rekapBatas)}).`,
       );
@@ -235,14 +254,42 @@ const toggleItem = (d: DetailRow, i: ItemRow) => {
     }
   }
   i.checked = !i.checked;
+  if (!i.checked) i.jumlahBayar = i.jumlahSisa;
   hitungBreakdown(d);
 };
 const semuaTercentang = (d: DetailRow): boolean =>
   itemBisa(d).length > 0 && itemBisa(d).every((i) => i.checked);
 const toggleSemuaItem = (d: DetailRow) => {
   const semua = semuaTercentang(d);
-  itemBisa(d).forEach((i) => (i.checked = !semua));
+  itemBisa(d).forEach((i) => {
+    i.checked = !semua;
+    i.jumlahBayar = i.jumlahSisa;
+  });
   hitungBreakdown(d);
+};
+const onItemJmlFocus = (i: ItemRow, e: Event) => {
+  (e.target as HTMLInputElement).value = rawNum(i.jumlahBayar);
+};
+const onItemJmlInput = (i: ItemRow, e: Event) => {
+  i.jumlahBayar = parseNum((e.target as HTMLInputElement).value);
+};
+const onItemJmlBlur = (d: DetailRow, i: ItemRow, e: Event) => {
+  if (!(i.jumlahBayar > 0)) {
+    toast.warning("Jumlah harus lebih dari 0.");
+    i.jumlahBayar = i.jumlahSisa;
+  } else if (i.jumlahBayar > i.jumlahSisa) {
+    toast.warning(`Jumlah melebihi sisa (${numFmt(i.jumlahSisa)}).`);
+    i.jumlahBayar = i.jumlahSisa;
+  }
+  hitungBreakdown(d);
+  if (d.rekapBatas != null && d.nilai > d.rekapBatas + 0.005) {
+    toast.warning(
+      `Melebihi nominal rencana di rekap (${numFmt(d.rekapBatas)}).`,
+    );
+    i.jumlahBayar = i.jumlahSisa;
+    hitungBreakdown(d);
+  }
+  (e.target as HTMLInputElement).value = numFmt(i.jumlahBayar);
 };
 // Ganti mode bayar baris PO: per bahan (ceklis) ⇄ nilai bebas (DP / sebagian)
 const ubahModeBayar = (d: DetailRow) => {
@@ -1284,8 +1331,12 @@ const executeClose = () => {
                             <th style="width: 90px">Kode</th>
                             <th>Nama Bahan</th>
                             <th style="width: 50px">Sat</th>
-                            <th style="width: 80px" class="text-right">
-                              Jumlah
+                            <th style="width: 75px" class="text-right">
+                              Jml PO
+                            </th>
+                            <th style="width: 75px" class="text-right">Sisa</th>
+                            <th style="width: 85px" class="text-right">
+                              Jml Bayar
                             </th>
                             <th style="width: 100px" class="text-right">
                               Harga
@@ -1296,21 +1347,21 @@ const executeClose = () => {
                             <th style="width: 110px" class="text-right">
                               Nilai
                             </th>
-                            <th style="width: 170px">Status</th>
+                            <th style="width: 220px">Status</th>
                           </tr>
                         </thead>
                         <tbody>
                           <tr
                             v-for="i in d.items"
                             :key="i.nourut"
-                            :class="{ 'item-lunas': !!i.vouLain }"
+                            :class="{ 'item-lunas': itemLunas(i) }"
                             @click="toggleItem(d, i)"
                           >
                             <td class="text-center">
                               <input
                                 type="checkbox"
                                 :checked="i.checked"
-                                :disabled="!!i.vouLain"
+                                :disabled="itemLunas(i)"
                                 style="pointer-events: none"
                               />
                             </td>
@@ -1318,20 +1369,34 @@ const executeClose = () => {
                             <td>{{ i.nama }}</td>
                             <td>{{ i.satuan }}</td>
                             <td class="tr">{{ numFmt(i.jumlah) }}</td>
+                            <td class="tr">{{ numFmt(i.jumlahSisa) }}</td>
+                            <td class="td-inp">
+                              <input
+                                :value="numFmt(i.jumlahBayar)"
+                                type="text"
+                                inputmode="decimal"
+                                class="cell tr"
+                                :disabled="!i.checked"
+                                @click.stop
+                                @focus="onItemJmlFocus(i, $event)"
+                                @input="onItemJmlInput(i, $event)"
+                                @blur="onItemJmlBlur(d, i, $event)"
+                              />
+                            </td>
                             <td class="tr">{{ numFmt(i.harga) }}</td>
                             <td class="tr">{{ numFmt(i.disc) }}</td>
                             <td class="tr">{{ numFmt(i.nilai) }}</td>
-                            <td>
-                              {{ i.vouLain ? `Dibayar ${i.vouLain}` : "" }}
-                            </td>
+                            <td>{{ statusItem(i) }}</td>
                           </tr>
                         </tbody>
                         <tfoot>
                           <tr>
-                            <td colspan="9" class="item-ket">
+                            <td colspan="11" class="item-ket">
                               Terpilih {{ itemDipilih(d).length }} dari
                               {{ itemBisa(d).length }} bahan yang tersedia.
-                              Nilai sudah termasuk diskon dan PPN PO.
+                              Jumlah bayar bisa dikurangi dari sisa; sisanya
+                              bisa divoucherkan lagi. Nilai sudah termasuk
+                              diskon dan PPN PO.
                               <span v-if="d.rekapBatas != null">
                                 Batas rekap: {{ numFmt(d.rekapBatas) }}.
                               </span>
@@ -2386,6 +2451,13 @@ const executeClose = () => {
 }
 .item-tbl .tr {
   text-align: right;
+}
+.item-tbl .td-inp {
+  padding: 0;
+}
+.item-tbl .cell:disabled {
+  color: #9e9e9e;
+  cursor: default;
 }
 .item-lunas td {
   opacity: 0.5;

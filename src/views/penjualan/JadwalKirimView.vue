@@ -84,11 +84,16 @@ const goNew = () =>
     name: modeSpanduk.value ? "SpandukJadwalKirimCreate" : "JadwalKirimCreate",
   });
 
-const goEdit = (item: { Nomor: string }) =>
+const goEdit = (item: { Nomor: string }) => {
+  if (hanyaLihat.value) {
+    toast.warning("Jadwal gudang ini hanya bisa dilihat.");
+    return;
+  }
   router.push({
     name: modeSpanduk.value ? "SpandukJadwalKirimEdit" : "JadwalKirimEdit",
     params: { nomor: item.Nomor },
   });
+};
 const toast = useToast();
 
 const canInsertJK = computed(
@@ -143,6 +148,43 @@ const loadGudang = async () => {
     gudangLoading.value = false;
   }
 };
+
+// ── Lihat gudang cabang lain (HANYA LIHAT) ─────────────────────────────
+// Map kode user → gudang cabang lain yang boleh dilihat (tanpa Tambah/Ubah/Hapus/Tunda)
+const LIHAT_GUDANG_LAIN: Record<string, GudangTetap[]> = {
+  HERU: [{ kode: "WH-010", nama: "GUDANG JADI MMT" }], // P05
+};
+
+const userKode = computed(() => (authStore.user?.kode || "").toUpperCase());
+const gudangLain = computed(() => LIHAT_GUDANG_LAIN[userKode.value] ?? []);
+
+// Mode Spanduk mengunci gudang; hanya boleh ganti kalau user punya gudang lain
+const gudangBolehGanti = computed(
+  () => !modeSpanduk.value || gudangLain.value.length > 0,
+);
+
+const gudangBolehDipilih = (kode: string) =>
+  kode === gudangTetap.value?.kode ||
+  gudangLain.value.some((g) => g.kode === kode);
+
+// Sedang melihat gudang cabang lain → semua aksi ubah data dimatikan
+const hanyaLihat = computed(
+  () =>
+    !!filterState.value.gudang &&
+    gudangLain.value.some((g) => g.kode === filterState.value.gudang),
+);
+
+// Daftar pilihan di modal gudang: mode Spanduk dibatasi ke gudang tetap + gudang lain
+const daftarGudangModal = computed(() => {
+  if (!modeSpanduk.value) return gudangList.value;
+  const tetap = gudangTetap.value
+    ? [{ Kode: gudangTetap.value.kode, Nama: gudangTetap.value.nama }]
+    : [];
+  return [
+    ...tetap,
+    ...gudangLain.value.map((g) => ({ Kode: g.kode, Nama: g.nama })),
+  ];
+});
 
 // ── useBrowse ──────────────────────────────────────────────────────────
 const {
@@ -281,6 +323,10 @@ const rowPropsFn = (data: any) => {
 
 // ── Delete ─────────────────────────────────────────────────────────────
 const onDelete = async (item: JadwalKirimRow) => {
+  if (hanyaLihat.value) {
+    toast.warning("Jadwal gudang ini hanya bisa dilihat.");
+    return;
+  }
   try {
     await jadwalKirimService.deleteData(item.Nomor);
     toast.success(`Data ${item.Nomor} berhasil dihapus.`);
@@ -549,8 +595,9 @@ const gudangSearch = ref("");
 
 const filteredGudangList = computed(() => {
   const q = gudangSearch.value.toLowerCase();
-  if (!q) return gudangList.value;
-  return gudangList.value.filter(
+  const sumber = daftarGudangModal.value;
+  if (!q) return sumber;
+  return sumber.filter(
     (g) => g.Kode.toLowerCase().includes(q) || g.Nama.toLowerCase().includes(q),
   );
 });
@@ -574,7 +621,9 @@ const isTundaSaving = ref(false);
 // ⚠️ KONFIRMASI: field role yang benar dari authStore.user — asumsi
 // "bagian", sesuaikan kalau nama field aslinya beda (mis. "jabatan")
 const canTunda = computed(
-  () => (authStore.user?.bagian || "").toUpperCase() === "KIRIM",
+  () =>
+    (authStore.user?.bagian || "").toUpperCase() === "KIRIM" &&
+    !hanyaLihat.value,
 );
 
 const openTundaDialog = () => {
@@ -620,12 +669,12 @@ let gudangRestored = false;
 const onFilterStateRestored = (saved: Record<string, any>) => {
   if (saved.tglAwal) filterState.value.tglAwal = saved.tglAwal;
   if (saved.tglAkhir) filterState.value.tglAkhir = saved.tglAkhir;
-  if (modeSpanduk.value) return;
-  if (saved.gudang !== undefined) {
-    filterState.value.gudang = saved.gudang;
-    filterState.value.gudangNama = saved.gudangNama || "";
-    gudangRestored = true;
-  }
+  if (saved.gudang === undefined) return;
+  // Mode Spanduk: hanya boleh pulih ke gudang tetap / gudang lain yang diizinkan
+  if (modeSpanduk.value && !gudangBolehDipilih(String(saved.gudang))) return;
+  filterState.value.gudang = saved.gudang;
+  filterState.value.gudangNama = saved.gudangNama || "";
+  gudangRestored = true;
 };
 
 // ── Lifecycle ──────────────────────────────────────────────────────────
@@ -643,7 +692,7 @@ const terapkanGudangAwal = () => {
 onMounted(async () => {
   await loadGudang();
 
-  if (modeSpanduk.value || !gudangRestored) {
+  if (!gudangRestored) {
     terapkanGudangAwal();
   }
 
@@ -693,8 +742,8 @@ watch(
     :is-loading="isLoading"
     item-value="Nomor"
     :can-insert="canInsertJK"
-    :can-edit="canEdit"
-    :can-delete="canDelete"
+    :can-edit="canEdit && !hanyaLihat"
+    :can-delete="canDelete && !hanyaLihat"
     :can-export="canExport"
     :show-expand="true"
     :expanded="expanded"
@@ -766,7 +815,7 @@ watch(
             class="f-inp"
             style="width: 60px; cursor: pointer"
             placeholder="Semua"
-            @click="!modeSpanduk && (showGudangModal = true)"
+            @click="gudangBolehGanti && (showGudangModal = true)"
           />
           <input
             :value="filterState.gudangNama"
@@ -775,7 +824,7 @@ watch(
             style="width: 220px"
           />
           <button
-            v-if="!modeSpanduk"
+            v-if="gudangBolehGanti"
             class="f-btn-icon"
             title="Cari Gudang"
             @click="showGudangModal = true"
@@ -791,6 +840,7 @@ watch(
             ✕
           </button>
         </div>
+        <span v-if="hanyaLihat" class="f-lihat">Hanya lihat</span>
       </div>
     </template>
 
@@ -935,6 +985,7 @@ watch(
         <div class="gudang-list">
           <!-- Opsi semua gudang -->
           <div
+            v-if="!modeSpanduk"
             class="gudang-item"
             :class="{ active: !filterState.gudang }"
             @click="
@@ -1088,6 +1139,16 @@ watch(
 }
 .f-btn-icon:hover {
   background: #bbdefb;
+}
+.f-lihat {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e65100;
+  background: #fff3e0;
+  border: 1px solid #ffcc80;
+  border-radius: 10px;
+  padding: 2px 8px;
+  white-space: nowrap;
 }
 
 /* ── Detail tabel ── */
