@@ -13,6 +13,7 @@ import MemoInternalDialog from "@/components/dialogs/MemoInternalDialog.vue";
 import MegaMenuPanel from "@/components/MegaMenuPanel.vue";
 import NavDrawerNode from "@/components/NavDrawerNode.vue";
 import { useMemoInternal } from "@/composables/useMemoInternal";
+import { useNotifRealisasi } from "@/composables/useNotifRealisasi";
 import { disconnectAppSocket } from "@/composables/useAppSocket";
 
 import {
@@ -182,6 +183,9 @@ const {
   resetMemoInternal,
 } = useMemoInternal();
 
+const { jumlahMenuRealisasi, initNotifRealisasi, resetNotifRealisasi } =
+  useNotifRealisasi();
+
 interface MenuUtama {
   menu: NavItem;
   bagian: NavItem[]; // bagian yang sudah dipangkas sesuai hak user
@@ -215,12 +219,25 @@ const menuTampil = computed<MenuUtama[]>(() =>
     .filter((x) => x.bagian.length > 0),
 );
 
+const jumlahDaftar = (items: NavItem[] = []): number =>
+  items.reduce((n, c) => (c.divider ? n : n + badgeItem(c)), 0);
+
 const badgeItem = (it: NavItem): number => {
+  const anak = it.subItems ?? it.items;
+  if (anak?.length) return jumlahDaftar(anak);
   if (it.to === "/tools/approval" && authStore.canSeeApproval)
     return authStore.approvalPendingTotal;
   if (it.title === "Memo Internal") return unreadJumlah.value;
-  return 0;
+  return jumlahMenuRealisasi(it.menuId);
 };
+
+// Angka di tombol menu utama: Tools tetap memakai memo belum dibaca, menu lain
+// menjumlahkan seluruh isinya.
+const angkaMenuUtama = (e: MenuUtama): number =>
+  e.menu.title === "Tools" ? unreadJumlah.value : jumlahDaftar(e.bagian);
+
+const labelAngka = (n: number): string | number | undefined =>
+  n <= 0 ? undefined : n > 99 ? "99+" : n;
 
 // Titik merah SPK urgent: dulu di tombol Garmen, sekarang di Transaksi dan
 // pada modul Garmen di rail, dan hanya bila user memang punya modul Garmen.
@@ -274,6 +291,7 @@ watch(
     if (!ok) {
       disconnectAppSocket();
       resetMemoInternal();
+      resetNotifRealisasi();
     }
   },
 );
@@ -299,6 +317,7 @@ onMounted(() => {
   if (toolbar) resizeObserver.observe(toolbar);
   availableNavWidth.value = window.innerWidth;
   void initMemoInternal();
+  void initNotifRealisasi();
 });
 
 onUnmounted(() => {
@@ -352,20 +371,14 @@ onUnmounted(() => {
           <template #activator="{ props }">
             <v-badge
               color="error"
-              :dot="!(entri.menu.title === 'Tools' && unreadJumlah > 0)"
-              :content="
-                entri.menu.title === 'Tools' && unreadJumlah > 0
-                  ? unreadJumlah > 99
-                    ? '99+'
-                    : unreadJumlah
-                  : undefined
-              "
+              :dot="angkaMenuUtama(entri) <= 0"
+              :content="labelAngka(angkaMenuUtama(entri))"
               :model-value="
+                angkaMenuUtama(entri) > 0 ||
                 (entri.menu.title === 'Transaksi' && titikTransaksi) ||
                 (entri.menu.title === 'Tools' &&
-                  (unreadJumlah > 0 ||
-                    (authStore.canSeeApproval &&
-                      authStore.approvalPendingTotal > 0)))
+                  authStore.canSeeApproval &&
+                  authStore.approvalPendingTotal > 0)
               "
               offset-x="10"
               offset-y="10"
@@ -492,7 +505,9 @@ onUnmounted(() => {
                   class="mr-2"
                 />
               </template>
-              <v-list-item-title class="nav-item-title">Logout</v-list-item-title>
+              <v-list-item-title class="nav-item-title"
+                >Logout</v-list-item-title
+              >
             </v-list-item>
           </v-list>
         </v-card>
@@ -522,7 +537,10 @@ onUnmounted(() => {
       <button
         class="nav-search-btn w-100"
         title="Cari menu"
-        @click="drawer = false; cariOpen = true"
+        @click="
+          drawer = false;
+          cariOpen = true;
+        "
       >
         <IconSearch :size="15" :stroke-width="1.8" class="search-pill-icon" />
         <span class="search-pill-text">Cari menu...</span>
@@ -545,6 +563,11 @@ onUnmounted(() => {
               </template>
               <v-list-item-title>{{ entri.menu.title }}</v-list-item-title>
               <template #append>
+                <span
+                  v-if="angkaMenuUtama(entri) > 0"
+                  class="approval-count-badge mr-1"
+                  >{{ labelAngka(angkaMenuUtama(entri)) }}</span
+                >
                 <IconChevronDown
                   :size="13"
                   :stroke-width="2"

@@ -16,6 +16,9 @@ export interface LhkTintaRow {
   Tanggal: string | null;
   Kode_Pabrik: string | null;
   Nama_Pabrik: string | null;
+  Jenis: "PROOF" | "CETAK";
+  Nomor_Proof: string | null;
+  Tanggal_Proof: string | null;
   Nomor_Cetak: string | null;
   Tanggal_Cetak: string | null;
   Jml_SPK: number | null;
@@ -28,6 +31,7 @@ export interface LhkTintaRow {
 export interface LhkTintaDetailRow {
   Nomor: string;
   Tanggal: string;
+  Nomor_Proof: string | null;
   Nomor_Cetak: string | null;
   Kode_Bahan: string;
   Nama_Bahan: string | null;

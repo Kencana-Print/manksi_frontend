@@ -40,6 +40,17 @@ const fmtInt = (v: number | null | undefined): string =>
 
 const rows = computed(() => data.value?.Detail ?? []);
 const bahan = computed(() => data.value?.Bahan ?? []);
+const resep = computed(() => data.value?.Resep_Matriks ?? null);
+
+// Hanya obat yang punya isi di salah satu warna
+const resepBaris = computed(() =>
+  (resep.value?.Baris ?? []).filter((b) => b.Qty.some((q) => q > 0)),
+);
+
+const fmtGram = (v: number | null | undefined): string =>
+  Number(v ?? 0) > 0
+    ? Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 })
+    : "";
 
 const fmtQty = (v: number | null | undefined): string =>
   Number(v ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 4 });
@@ -58,14 +69,20 @@ const satuanTampil = (s: string | null | undefined): string =>
 
       <table class="info">
         <tr>
-          <td width="60">Tanggal</td>
+          <td width="70">Tanggal</td>
           <td>: {{ fmtTgl(data.Tanggal) }}</td>
         </tr>
         <tr>
           <td>Nomor</td>
           <td>: {{ data.Nomor }}</td>
         </tr>
-        <tr>
+        <tr v-if="data.Jenis === 'PROOF'">
+          <td>LHK Proof</td>
+          <td>
+            : {{ data.Nomor_Proof || "-" }} ({{ fmtTgl(data.Tanggal_Proof) }})
+          </td>
+        </tr>
+        <tr v-else>
           <td>LHK Cetak</td>
           <td>
             : {{ data.Nomor_Cetak || "-" }} ({{ fmtTgl(data.Tanggal_Cetak) }})
@@ -122,6 +139,26 @@ const satuanTampil = (s: string | null | undefined): string =>
           </tr>
         </tbody>
       </table>
+
+      <template v-if="resep && resepBaris.length > 0">
+        <div class="sub-title">Resep Warna (gram)</div>
+        <table class="detail-table resep">
+          <thead>
+            <tr>
+              <th>Obat</th>
+              <th v-for="(w, k) in resep.Kolom" :key="`${k}-${w}`">{{ w }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="b in resepBaris" :key="b.Kode">
+              <td>{{ b.Nama }}</td>
+              <td v-for="(w, k) in resep.Kolom" :key="`${k}-${w}`" class="tr">
+                {{ fmtGram(b.Qty[k]) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
 
       <div class="print-footer">
         <div class="sign">Mengetahui: 1 <span class="line"></span></div>
@@ -202,6 +239,13 @@ const satuanTampil = (s: string | null | undefined): string =>
 }
 .pemakaian {
   width: 70%;
+}
+.resep {
+  width: 100%;
+}
+.resep th {
+  font-size: 7pt;
+  word-break: break-word;
 }
 
 .tc {

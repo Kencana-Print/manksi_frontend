@@ -20,6 +20,8 @@ const props = defineProps<{
     | "all"
     | "stbj-spanduk"
     | "lhk-design"
+    | "lhk-afdruk"
+    | "lhk-hapus-plankan"
     | "permintaan-driver";
   cusKode?: string;
   perushKode?: string;
@@ -30,6 +32,10 @@ const emit = defineEmits(["update:modelValue", "selected"]);
 const search = ref("");
 const items = ref<any[]>([]);
 const isLoading = ref(false);
+const MODE_DENGAN_JENIS = ["lhk-design", "lhk-afdruk", "lhk-hapus-plankan"];
+const tampilJenis = computed(() =>
+  MODE_DENGAN_JENIS.includes(props.filterMode ?? ""),
+);
 
 // Pagination
 const currentPage = ref(1);
@@ -176,12 +182,13 @@ const selectItem = (item: any) => {
               <th style="width: 88px">TANGGAL</th>
               <th style="width: 72px; text-align: right">JUMLAH</th>
               <th style="width: 90px">UKURAN</th>
-              <th v-if="props.filterMode === 'permintaan-driver'" style="width: 70px; text-align: center">
+              <th
+                v-if="props.filterMode === 'permintaan-driver'"
+                style="width: 70px; text-align: center"
+              >
                 TIPE
               </th>
-              <th v-if="props.filterMode === 'lhk-design'" style="width: 60px">
-                JENIS
-              </th>
+              <th v-if="tampilJenis" style="width: 60px">JENIS</th>
             </tr>
           </thead>
           <tbody>
@@ -199,7 +206,10 @@ const selectItem = (item: any) => {
                 {{ Number(item.Jumlah).toLocaleString("id-ID") }}
               </td>
               <td>{{ item.Ukuran }}</td>
-              <td v-if="props.filterMode === 'permintaan-driver'" style="text-align: center">
+              <td
+                v-if="props.filterMode === 'permintaan-driver'"
+                style="text-align: center"
+              >
                 <span
                   class="badge-tipe"
                   :class="{
@@ -211,7 +221,7 @@ const selectItem = (item: any) => {
                   {{ item.Tipe }}
                 </span>
               </td>
-              <td v-if="props.filterMode === 'lhk-design'">{{ item.Jenis }}</td>
+              <td v-if="tampilJenis">{{ item.Jenis }}</td>
             </tr>
           </tbody>
         </table>

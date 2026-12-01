@@ -11,7 +11,10 @@ interface ApiResponse<T> {
   message?: string;
 }
 
-// SPK/MAP di dalam LHK Cetak (read-only di form Tinta)
+// PROOF = sampel/MAP (merujuk LHK Proof), CETAK = produksi massal (merujuk LHK Cetak)
+export type JenisRujukan = "PROOF" | "CETAK";
+
+// SPK/MAP di dalam rujukan (read-only di form Tinta)
 export interface LhkTintaSpk {
   Nomor_SPK: string;
   Nama_SPK: string | null;
@@ -27,15 +30,36 @@ export interface LhkTintaBahan {
   Qty: number; // total dalam satuan master
 }
 
+// Baris resep tanpa isi (form baru)
+export interface ResepBarisKosong {
+  Kode: string;
+  Nama: string;
+  Satuan: string;
+}
+
+export interface ResepBaris extends ResepBarisKosong {
+  Qty: number[]; // gram per kolom warna
+}
+
+export interface ResepMatriks {
+  Kolom: string[]; // nama warna (salinan dari LHK Proof)
+  Baris: ResepBaris[];
+  Terkunci: boolean; // sudah ada isi: tidak bisa diubah lagi
+}
+
 export interface LhkTintaForm {
   Nomor: string;
   Tanggal: string;
   Kode_Pabrik: string | null;
   Nama_Pabrik: string | null;
+  Jenis: JenisRujukan;
   Nomor_Cetak: string | null;
   Tanggal_Cetak: string | null;
+  Nomor_Proof: string | null;
+  Tanggal_Proof: string | null;
   Detail: LhkTintaSpk[];
   Bahan: LhkTintaBahan[];
+  Resep_Matriks: ResepMatriks | null; // hanya mode PROOF
 }
 
 export interface LhkTintaPayloadBahan {
@@ -45,11 +69,19 @@ export interface LhkTintaPayloadBahan {
   Gram: string;
 }
 
+export interface LhkTintaPayloadResepBaris {
+  Kode: string;
+  Qty: string[];
+}
+
+// Tepat satu dari Nomor_Proof / Nomor_Cetak
 export interface LhkTintaPayload {
   Tanggal: string;
   Kode_Pabrik: string;
-  Nomor_Cetak: string;
+  Nomor_Proof?: string;
+  Nomor_Cetak?: string;
   Bahan: LhkTintaPayloadBahan[];
+  Resep_Matriks?: { Baris: LhkTintaPayloadResepBaris[] };
 }
 
 export interface CetakInfo {
@@ -72,6 +104,30 @@ export interface CetakOption {
 
 export interface CetakPage {
   items: CetakOption[];
+  total: number;
+}
+
+export interface ProofInfo {
+  Nomor: string;
+  Tanggal: string;
+  Kode_Pabrik: string | null;
+  Nama_Pabrik: string | null;
+  Nomor_Tinta: string | null; // terisi = Proof ini sudah dipakai LHK Tinta lain
+  Detail: LhkTintaSpk[];
+  Kolom_Warna: string[]; // warna unik Proof = kolom matriks resep
+  Resep_Baris: ResepBarisKosong[];
+}
+
+export interface ProofOption {
+  Nomor: string;
+  Tanggal: string;
+  Kode_Pabrik: string | null;
+  Jml_SPK: number;
+  Daftar_SPK: string | null;
+}
+
+export interface ProofPage {
+  items: ProofOption[];
   total: number;
 }
 
@@ -105,6 +161,25 @@ export const getLookupCetak = async (
   limit: number,
 ): Promise<CetakPage> => {
   const res = await api.get<ApiResponse<CetakPage>>(`${BASE}/lookups/cetak`, {
+    params: { q, page, limit },
+  });
+  return res.data.data;
+};
+
+export const getInfoProof = async (nomor: string): Promise<ProofInfo> => {
+  const res = await api.get<ApiResponse<ProofInfo>>(
+    `${BASE}/proof/${encodeURIComponent(nomor)}`,
+  );
+  return res.data.data;
+};
+
+// Hanya LHK Proof yang belum dipakai LHK Tinta
+export const getLookupProof = async (
+  q: string,
+  page: number,
+  limit: number,
+): Promise<ProofPage> => {
+  const res = await api.get<ApiResponse<ProofPage>>(`${BASE}/lookups/proof`, {
     params: { q, page, limit },
   });
   return res.data.data;

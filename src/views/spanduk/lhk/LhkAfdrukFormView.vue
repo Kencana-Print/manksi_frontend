@@ -18,6 +18,8 @@ import type {
 } from "@/services/spanduk/lhk/lhkAfdrukFormService";
 import {
   SLOT_BAHAN,
+  SLOT_BAHAN_AFDRUK,
+  SLOT_BAHAN_HP,
   type SlotBahan,
 } from "@/services/spanduk/lhk/lhkAfdrukBahan";
 
@@ -46,7 +48,9 @@ const todayLocal = formatDateLocal(new Date());
 // ── Model data ──
 interface PlangkanItem {
   ukuran: number;
-  qty: number;
+  qty: number; // Baik (diisi manual; baris terkunci HP dihitung dari qtyHp - qtyBs)
+  qtyBs: number;
+  qtyHp: number; // Qty dari LHK Hapus Plankan, hanya terpakai di baris terkunci
 }
 
 interface FormRow {
@@ -105,7 +109,12 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const ukuranList = ref<UkuranOption[]>([]);
 
 const plangkanKosong = (): PlangkanItem[] =>
-  ukuranList.value.map((u) => ({ ukuran: u.Ukuran, qty: 0 }));
+  ukuranList.value.map((u) => ({
+    ukuran: u.Ukuran,
+    qty: 0,
+    qtyBs: 0,
+    qtyHp: 0,
+  }));
 
 const barisKosong = (): FormRow => ({
   spk: "",
@@ -129,14 +138,31 @@ const defaultData = (): FormState => ({
   bahan: qtyBahanKosong(),
 });
 
-// J Plangkan = jumlah Qty semua ukuran (dihitung juga oleh server)
-const jumlahPlangkan = (row: FormRow) =>
-  row.plangkan.reduce((a, p) => a + num(p.qty), 0);
+// Qty Baik per ukuran. Baris terkunci HP: HP - BS, tidak negatif (BS boleh
+// melebihi HP, tidak dilock). Selain itu Baik diisi manual. Server menghitung
+// hal yang sama.
+const qtyBaik = (row: FormRow, p: PlangkanItem): number =>
+  row.terkunci ? Math.max(0, num(p.qtyHp) - num(p.qtyBs)) : num(p.qty);
 
-// J Meter = jumlah (ukuran x Qty) semua ukuran pada Detail Plangkan.
-// Dipakai di grid dan footer Detail Plangkan; server menghitung hal yang sama.
+const setQty = (p: PlangkanItem, e: Event) => {
+  p.qty = num((e.target as HTMLInputElement).value);
+};
+
+const jumlahHp = (row: FormRow) =>
+  row.plangkan.reduce((a, p) => a + num(p.qtyHp), 0);
+
+const jumlahPlangkan = (row: FormRow) =>
+  row.plangkan.reduce((a, p) => a + qtyBaik(row, p), 0);
+
+const jumlahPlangkanBs = (row: FormRow) =>
+  row.plangkan.reduce((a, p) => a + num(p.qtyBs), 0);
+
+// J Meter = jumlah (ukuran x Qty), dipisah Baik dan BS
 const jumlahMeter = (row: FormRow) =>
-  round2(row.plangkan.reduce((a, p) => a + num(p.ukuran) * num(p.qty), 0));
+  round2(row.plangkan.reduce((a, p) => a + num(p.ukuran) * qtyBaik(row, p), 0));
+
+const jumlahMeterBs = (row: FormRow) =>
+  round2(row.plangkan.reduce((a, p) => a + num(p.ukuran) * num(p.qtyBs), 0));
 
 // ── State UI ──
 const showSpkModal = ref(false);
@@ -146,11 +172,18 @@ const showSelesai = ref(false);
 const nomorTerakhir = ref("");
 const pabrikOpts = ref<PabrikOption[]>([]);
 const bahanOpts = ref<BahanOption[]>([]);
+// LHK lama yang sudah memuat bahan HP tetap menampilkan kelima slot itu supaya
+// tidak terhapus diam-diam saat disimpan ulang (simpan = hapus lalu isi ulang,
+// dan penghapusan membalik stok). LHK baru hanya menampilkan bahan Afdruk.
+const bahanHpLama = ref(false);
+const slotTampil = computed<readonly SlotBahan[]>(() =>
+  bahanHpLama.value ? SLOT_BAHAN : SLOT_BAHAN_AFDRUK,
+);
 
 const bangunPayload = (data: FormState): LhkAfdrukPayload => ({
   Tanggal: data.header.tanggal,
   Kode_Pabrik: data.header.kodePabrik,
-  Bahan: SLOT_BAHAN.flatMap((s) =>
+  Bahan: slotTampil.value.flatMap((s) =>
     s.kode !== null && num(data.bahan[s.key]) > 0
       ? [{ Kode_Bahan: s.kode, Qty: num(data.bahan[s.key]) }]
       : [],
@@ -162,8 +195,12 @@ const bangunPayload = (data: FormState): LhkAfdrukPayload => ({
       Nomor_SPK: r.spk.trim(),
       Keterangan: r.keterangan.trim(),
       Plangkan: r.plangkan
-        .filter((p) => num(p.qty) > 0)
-        .map((p) => ({ Ukuran: p.ukuran, Qty: num(p.qty) })),
+        .filter((p) => qtyBaik(r, p) > 0 || num(p.qtyBs) > 0)
+        .map((p) => ({
+          Ukuran: p.ukuran,
+          Qty: qtyBaik(r, p),
+          Qty_BS: num(p.qtyBs),
+        })),
     })),
 });
 
@@ -187,6 +224,8 @@ const {
       const plangkan = r.Plangkan.map((p) => ({
         ukuran: num(p.Ukuran),
         qty: num(p.Qty),
+        qtyBs: num(p.Qty_BS),
+        qtyHp: 0,
       }));
       return {
         spk: r.Nomor_SPK,
@@ -199,6 +238,9 @@ const {
         terkunci: false,
       };
     });
+    bahanHpLama.value = d.Bahan.some((b) =>
+      SLOT_BAHAN_HP.some((s) => s.kode === b.Kode_Bahan),
+    );
     return {
       header: {
         nomor: d.Nomor,
@@ -397,9 +439,14 @@ const isiBarisDariSpk = async (
     row.panjang = num(info.Panjang);
     row.lebar = num(info.Lebar);
     row.terkunci = info.Terkunci;
-    // Terkunci: plangkan dari LHK Hapus Plankan. Selain itu diisi manual dari 0.
+    // Terkunci: Qty HP dari LHK Hapus Plankan (Baik = HP - BS). Selain itu diisi manual.
     row.plangkan = info.Terkunci
-      ? info.Plangkan.map((p) => ({ ukuran: num(p.Ukuran), qty: num(p.Qty) }))
+      ? info.Plangkan.map((p) => ({
+          ukuran: num(p.Ukuran),
+          qty: 0,
+          qtyBs: 0,
+          qtyHp: num(p.Qty),
+        }))
       : plangkanKosong();
     fokusIdx.value = idx;
     return true;
@@ -429,10 +476,20 @@ const fokusKunci = async (kunci: string) => {
   }
 };
 
-const onEnterQty = async (i: number) => {
-  const total = rowAktif.value?.plangkan.length ?? 0;
+// Baris terkunci HP: kolom Baik hanya baca, mulai dari kolom BS
+const kunciQtyAwal = (idx: number): string =>
+  formData.value.items[idx]?.terkunci ? "b_0" : "q_0";
+
+// Baik (q) -> BS (b) pada ukuran yang sama -> Baik ukuran berikutnya
+const onEnterQty = async (i: number, kolom: "q" | "b") => {
+  if (kolom === "q") {
+    await fokusKunci(`b_${i}`);
+    return;
+  }
+  const row = rowAktif.value;
+  const total = row?.plangkan.length ?? 0;
   if (i < total - 1) {
-    await fokusKunci(`q_${i + 1}`);
+    await fokusKunci(row?.terkunci ? `b_${i + 1}` : `q_${i + 1}`);
   } else {
     await fokusKunci(`${fokusIdx.value}_ket`);
   }
@@ -450,7 +507,7 @@ const onEnterKet = async (idx: number) => {
 const onSpkSelected = async (v: { Nomor?: string }) => {
   const idx = activeIdx.value;
   if (await isiBarisDariSpk(idx, String(v?.Nomor ?? ""))) {
-    await fokusKunci("q_0");
+    await fokusKunci(kunciQtyAwal(idx));
   }
 };
 
@@ -461,7 +518,7 @@ const onEnterSpk = async (e: KeyboardEvent, idx: number) => {
     return;
   }
   if (await isiBarisDariSpk(idx, el.value)) {
-    await fokusKunci("q_0");
+    await fokusKunci(kunciQtyAwal(idx));
   } else {
     el.value = formData.value.items[idx].spk; // balikkan ke nilai terakhir yang valid
     el.select();
@@ -484,14 +541,16 @@ const validateSave = () => {
     toast.warning("Lokasi belum dipilih.");
     return;
   }
-  const salahBahan = SLOT_BAHAN.find(
+  const salahBahan = slotTampil.value.find(
     (s) => num(formData.value.bahan[s.key]) < 0,
   );
   if (salahBahan) {
     toast.warning(`${salahBahan.label} tidak boleh negatif.`);
     return;
   }
-  const kurang = SLOT_BAHAN.filter((s) => s.kode !== null && kurangStok(s));
+  const kurang = slotTampil.value.filter(
+    (s) => s.kode !== null && kurangStok(s),
+  );
   if (kurang.length > 0) {
     toast.warning(
       `Qty melebihi stok: ${kurang.map((s) => s.label).join(", ")}. Tetap bisa disimpan.`,
@@ -518,7 +577,8 @@ const validateSave = () => {
 
     for (const p of r.plangkan) {
       const q = num(p.qty);
-      if (!Number.isInteger(q) || q < 0) {
+      const bs = num(p.qtyBs);
+      if (!Number.isInteger(q) || q < 0 || !Number.isInteger(bs) || bs < 0) {
         toast.warning(
           `Baris ${no}: Qty ukuran ${p.ukuran} harus bilangan bulat tidak negatif.`,
         );
@@ -532,6 +592,7 @@ const validateSave = () => {
 
 // ── Setelah simpan: tutup, atau input baru (pengganti Save & New) ──
 const resetBaru = () => {
+  bahanHpLama.value = false;
   showSelesai.value = false;
   if (isEditMode.value) {
     router.replace({ name: "SpandukLhkAfdrukCreate" });
@@ -615,7 +676,11 @@ const tutupSetelahSimpan = () => {
         <div class="sep" />
 
         <div class="grp-title">Pemakaian Bahan</div>
-        <div v-for="s in SLOT_BAHAN" :key="s.key" class="bhn-row">
+        <div v-if="bahanHpLama" class="bhn-catatan">
+          LHK lama: Rinso, Porstek, M-46, Kaporit, Caustik masih ditampilkan
+          agar tidak terhapus. LHK baru mencatatnya di Hapus Plankan.
+        </div>
+        <div v-for="s in slotTampil" :key="s.key" class="bhn-row">
           <span class="bhn-nama" :title="namaSlot(s)">
             {{ namaSlot(s) }}
             <small
@@ -651,7 +716,7 @@ const tutupSetelahSimpan = () => {
           </button>
         </div>
         <div class="tbl-wrap" style="flex: 1; min-height: 160px">
-          <table class="gt" style="min-width: 1100px">
+          <table class="gt" style="min-width: 1280px">
             <thead>
               <tr>
                 <th style="width: 32px" class="tc">No</th>
@@ -661,7 +726,9 @@ const tutupSetelahSimpan = () => {
                 <th style="width: 70px" class="tr">Panjang</th>
                 <th style="width: 70px" class="tr">Lebar</th>
                 <th style="width: 85px" class="tr">J Plangkan</th>
+                <th style="width: 85px" class="tr">J Plangkan BS</th>
                 <th style="width: 90px" class="tr">J Meter</th>
+                <th style="width: 90px" class="tr">J Meter BS</th>
                 <th style="width: 260px" class="bg-yellow">Keterangan</th>
                 <th style="width: 32px" class="tc"></th>
               </tr>
@@ -718,7 +785,15 @@ const tutupSetelahSimpan = () => {
                     :value="jumlahPlangkan(row)"
                     class="ci tr ro fw"
                     readonly
-                    title="Jumlah Qty semua ukuran (isi di Detail Plangkan)"
+                    title="Jumlah Qty Baik semua ukuran"
+                  />
+                </td>
+                <td class="p0">
+                  <input
+                    :value="jumlahPlangkanBs(row)"
+                    class="ci tr ro"
+                    readonly
+                    title="Jumlah Qty BS semua ukuran"
                   />
                 </td>
                 <td class="p0">
@@ -726,7 +801,15 @@ const tutupSetelahSimpan = () => {
                     :value="jumlahMeter(row)"
                     class="ci tr ro"
                     readonly
-                    title="Jumlah (ukuran x Qty) pada Detail Plangkan"
+                    title="Jumlah (ukuran x Qty Baik)"
+                  />
+                </td>
+                <td class="p0">
+                  <input
+                    :value="jumlahMeterBs(row)"
+                    class="ci tr ro"
+                    readonly
+                    title="Jumlah (ukuran x Qty BS)"
                   />
                 </td>
                 <td class="p0">
@@ -760,7 +843,7 @@ const tutupSetelahSimpan = () => {
             <span
               v-if="rowAktif?.terkunci"
               class="plg-lock"
-              title="Qty dijumlahkan dari LHK Hapus Plankan MAP ini dan tidak bisa diubah di sini"
+              title="Qty HP dari LHK Hapus Plankan. Qty Baik = HP - BS, BS boleh melebihi HP"
             >
               Dari Hapus Plankan
             </span>
@@ -769,18 +852,23 @@ const tutupSetelahSimpan = () => {
             <table class="gt plg-tbl">
               <thead>
                 <tr>
-                  <th style="width: 130px" class="tr">Ukuran</th>
-                  <th style="width: 130px" class="tr bg-yellow">
-                    Qty Plangkan
+                  <th style="width: 70px" class="tr">Ukuran</th>
+                  <th v-if="rowAktif.terkunci" style="width: 80px" class="tr">
+                    Qty HP
                   </th>
+                  <th style="width: 90px" class="tr bg-yellow">Qty Baik</th>
+                  <th style="width: 90px" class="tr bg-yellow">Qty BS</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="(p, i) in rowAktif.plangkan" :key="p.ukuran">
                   <td class="tr gt-lbl">{{ p.ukuran }}</td>
+                  <td v-if="rowAktif.terkunci" class="tr gt-lbl">
+                    {{ p.qtyHp }}
+                  </td>
                   <td class="p0">
                     <input
-                      v-model.number="p.qty"
+                      :value="qtyBaik(rowAktif, p)"
                       type="number"
                       min="0"
                       step="1"
@@ -788,7 +876,20 @@ const tutupSetelahSimpan = () => {
                       :class="rowAktif.terkunci ? 'ro' : 'bg-yellow-light'"
                       :readonly="rowAktif.terkunci"
                       :ref="(el) => simpanRef(el, `q_${i}`)"
-                      @keydown.enter.prevent="onEnterQty(i)"
+                      @input="setQty(p, $event)"
+                      @keydown.enter.prevent="onEnterQty(i, 'q')"
+                      v-select-on-focus
+                    />
+                  </td>
+                  <td class="p0">
+                    <input
+                      v-model.number="p.qtyBs"
+                      type="number"
+                      min="0"
+                      step="1"
+                      class="ci tr bg-yellow-light"
+                      :ref="(el) => simpanRef(el, `b_${i}`)"
+                      @keydown.enter.prevent="onEnterQty(i, 'b')"
                       v-select-on-focus
                     />
                   </td>
@@ -797,11 +898,17 @@ const tutupSetelahSimpan = () => {
               <tfoot>
                 <tr>
                   <td class="tr fw">Total</td>
+                  <td v-if="rowAktif.terkunci" class="tr fw">
+                    {{ jumlahHp(rowAktif) }}
+                  </td>
                   <td class="tr fw">{{ jumlahPlangkan(rowAktif) }}</td>
+                  <td class="tr fw">{{ jumlahPlangkanBs(rowAktif) }}</td>
                 </tr>
                 <tr>
-                  <td class="tr fw">Jumlah Meter</td>
+                  <td class="tr fw">J Meter</td>
+                  <td v-if="rowAktif.terkunci"></td>
                   <td class="tr fw">{{ jumlahMeter(rowAktif) }}</td>
+                  <td class="tr fw">{{ jumlahMeterBs(rowAktif) }}</td>
                 </tr>
               </tfoot>
             </table>
@@ -817,7 +924,7 @@ const tutupSetelahSimpan = () => {
 
   <SpkSearchModal
     v-model="showSpkModal"
-    filter-mode="lhk-design"
+    filter-mode="lhk-afdruk"
     :divisi="1"
     @selected="onSpkSelected"
   />
@@ -975,6 +1082,12 @@ const tutupSetelahSimpan = () => {
 .bhn-kurang {
   color: #d32f2f;
   font-weight: 700;
+}
+.bhn-catatan {
+  font-size: 10px;
+  color: #757575;
+  font-style: italic;
+  line-height: 1.2;
 }
 .idate {
   height: 24px;
@@ -1150,7 +1263,7 @@ const tutupSetelahSimpan = () => {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 290px;
+  width: 380px;
 }
 .plg-wrap {
   max-height: 330px;

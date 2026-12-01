@@ -35,7 +35,9 @@ export interface LhkAfdrukDetailRow {
   Panjang: number | null;
   Lebar: number | null;
   J_Plangkan: number | null;
+  J_Plangkan_BS: number;
   J_Meter: number | null;
+  J_Meter_BS: number;
   Keterangan: string | null;
 }
 

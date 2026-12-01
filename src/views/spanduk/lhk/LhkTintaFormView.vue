@@ -4,15 +4,20 @@ import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
 import LhkCetakSearchModal from "@/components/lookups/LhkCetakSearchModal.vue";
+import LhkProofSearchModal from "@/components/lookups/LhkProofSearchModal.vue";
 import { useForm } from "@/composables/useForm";
 import { IconPalette, IconSearch } from "@tabler/icons-vue";
 import * as lhkForm from "@/services/spanduk/lhk/lhkTintaFormService";
 import type {
   BahanOption,
   CetakOption,
+  JenisRujukan,
   LhkTintaBahan,
   LhkTintaPayload,
   LhkTintaSpk,
+  ProofOption,
+  ResepBarisKosong,
+  ResepMatriks,
   SaveResponse,
 } from "@/services/spanduk/lhk/lhkTintaFormService";
 
@@ -50,32 +55,56 @@ interface BahanRow {
   nonaktif: boolean; // sudah tercatat di LHK tapi kini tidak ada di daftar aktif
 }
 
+// Matriks resep: kolom = warna LHK Proof (otomatis), isi dalam gram
+interface ResepRow {
+  kode: string;
+  nama: string;
+  satuan: string;
+  qty: string[]; // satu per kolom; kosong = 0
+}
+
+interface ResepState {
+  kolom: string[];
+  baris: ResepRow[];
+  terkunci: boolean;
+}
+
 interface FormState {
   header: {
     nomor: string;
     tanggal: string;
-    nomorCetak: string;
-    tanggalCetak: string;
+    jenis: JenisRujukan; // PROOF = sampel/MAP, CETAK = massal
+    nomorRujukan: string; // nomor LHK Proof atau LHK Cetak sesuai jenis
+    tanggalRujukan: string;
     kodePabrik: string;
     namaPabrik: string;
   };
   spk: SpkRow[];
   bahan: BahanRow[];
+  resep: ResepState;
 }
 
 const num = (v: unknown) => Number(v) || 0;
+
+const resepKosong = (): ResepState => ({
+  kolom: [],
+  baris: [],
+  terkunci: false,
+});
 
 const defaultData = (): FormState => ({
   header: {
     nomor: "",
     tanggal: todayLocal,
-    nomorCetak: "",
-    tanggalCetak: "",
+    jenis: "CETAK",
+    nomorRujukan: "",
+    tanggalRujukan: "",
     kodePabrik: "",
     namaPabrik: "",
   },
   spk: [],
   bahan: [],
+  resep: resepKosong(),
 });
 
 const spkDariServer = (r: LhkTintaSpk): SpkRow => ({
@@ -84,6 +113,32 @@ const spkDariServer = (r: LhkTintaSpk): SpkRow => ({
   jumlahOrder: num(r.Jumlah_Order),
   panjang: num(r.Panjang),
   lebar: num(r.Lebar),
+});
+
+const teksGram = (n: number) => (n > 0 ? String(n) : "");
+
+// Resep tersimpan (edit)
+const resepDariServer = (m: ResepMatriks): ResepState => ({
+  kolom: [...m.Kolom],
+  terkunci: m.Terkunci,
+  baris: m.Baris.map((b) => ({
+    kode: b.Kode,
+    nama: b.Nama,
+    satuan: b.Satuan,
+    qty: m.Kolom.map((_, k) => teksGram(b.Qty[k] ?? 0)),
+  })),
+});
+
+// Resep baru dari warna LHK Proof yang dipilih
+const resepBaru = (kolom: string[], baris: ResepBarisKosong[]): ResepState => ({
+  kolom: [...kolom],
+  terkunci: false,
+  baris: baris.map((b) => ({
+    kode: b.Kode,
+    nama: b.Nama,
+    satuan: b.Satuan,
+    qty: kolom.map(() => ""),
+  })),
 });
 
 // ── Qty & konversi satuan ──
@@ -192,25 +247,48 @@ const susunBahan = (
   return baris;
 };
 
+// ── Resep: helper ──
+const resepBarisTerisi = (r: ResepRow) => r.qty.some((q) => q.trim() !== "");
+
+const resepCellInvalid = (v: string) => parseQty(v) === null;
+
 // ── State UI ──
 const showSelesai = ref(false);
 const nomorTerakhir = ref("");
 const cari = ref("");
 const hanyaTerisi = ref(false);
 const lewatBatas = ref(false); // LHK Cetak terpilih sudah lewat h+7 (hanya penanda)
+const tabAktif = ref<"obat" | "resep">("obat");
 
-const bangunPayload = (data: FormState): LhkTintaPayload => ({
-  Tanggal: data.header.tanggal,
-  Kode_Pabrik: data.header.kodePabrik,
-  Nomor_Cetak: data.header.nomorCetak,
-  // Hanya obat yang salah satu kolomnya diisi
-  Bahan: data.bahan.filter(barisTerisi).map((b) => ({
-    Kode_Bahan: b.kode,
-    Kg: normQty(b.kg),
-    Ons: normQty(b.ons),
-    Gram: normQty(b.gram),
-  })),
-});
+const bangunPayload = (data: FormState): LhkTintaPayload => {
+  const h = data.header;
+  const payload: LhkTintaPayload = {
+    Tanggal: h.tanggal,
+    Kode_Pabrik: h.kodePabrik,
+    // Hanya obat yang salah satu kolomnya diisi
+    Bahan: data.bahan.filter(barisTerisi).map((b) => ({
+      Kode_Bahan: b.kode,
+      Kg: normQty(b.kg),
+      Ons: normQty(b.ons),
+      Gram: normQty(b.gram),
+    })),
+  };
+  if (h.jenis === "PROOF") {
+    payload.Nomor_Proof = h.nomorRujukan;
+    // Resep terkunci tidak dikirim ulang (server mengabaikannya)
+    payload.Resep_Matriks = {
+      Baris: data.resep.terkunci
+        ? []
+        : data.resep.baris.filter(resepBarisTerisi).map((r) => ({
+            Kode: r.kode,
+            Qty: r.qty.map(normQty),
+          })),
+    };
+  } else {
+    payload.Nomor_Cetak = h.nomorRujukan;
+  }
+  return payload;
+};
 
 const isiBahanDefault = async () => {
   if (isEditMode.value) {
@@ -223,7 +301,7 @@ const isiBahanDefault = async () => {
   );
 };
 
-// Stok bergantung pada lokasi: muat ulang setelah LHK Cetak dipilih.
+// Stok bergantung pada lokasi: muat ulang setelah rujukan dipilih.
 // Isian tidak disentuh, hanya kolom stok.
 const segarkanStok = async () => {
   const h = formData.value.header;
@@ -256,17 +334,20 @@ const {
     const d = await lhkForm.getById(String(route.params.nomor));
     // stok per lokasi LHK ini, tanpa pemakaian LHK itu sendiri
     const master = await lhkForm.getLookupBahan(d.Kode_Pabrik ?? "", d.Nomor);
+    const proof = d.Jenis === "PROOF";
     return {
       header: {
         nomor: d.Nomor,
         tanggal: d.Tanggal,
-        nomorCetak: d.Nomor_Cetak ?? "",
-        tanggalCetak: d.Tanggal_Cetak ?? "",
+        jenis: proof ? "PROOF" : "CETAK",
+        nomorRujukan: (proof ? d.Nomor_Proof : d.Nomor_Cetak) ?? "",
+        tanggalRujukan: (proof ? d.Tanggal_Proof : d.Tanggal_Cetak) ?? "",
         kodePabrik: d.Kode_Pabrik ?? "",
         namaPabrik: d.Nama_Pabrik ?? "",
       },
       spk: d.Detail.map(spkDariServer),
       bahan: susunBahan(master, d.Bahan),
+      resep: d.Resep_Matriks ? resepDariServer(d.Resep_Matriks) : resepKosong(),
     };
   },
   submitApi: async (data: FormState): Promise<SaveResponse> => {
@@ -320,6 +401,16 @@ const jumlahStokKurang = computed(
   () => formData.value.bahan.filter(stokKurang).length,
 );
 
+const jumlahResepTerisi = computed(
+  () => formData.value.resep.baris.filter(resepBarisTerisi).length,
+);
+
+const adaProof = computed(() => formData.value.header.jenis === "PROOF");
+
+const labelRujukan = computed(() =>
+  adaProof.value ? "LHK Proof" : "LHK Cetak",
+);
+
 // ── Fokus & Enter ──
 const fieldRefs = ref<Record<string, HTMLInputElement | HTMLSelectElement>>({});
 
@@ -354,7 +445,38 @@ const onEnterQty = async (kode: string, kolom: KolomQty) => {
   }
 };
 
-// ── LHK Cetak (rujukan) ──
+// Enter pada resep: kolom berikutnya → baris berikutnya (kolom pertama)
+const onEnterResep = async (kode: string, k: number) => {
+  const { baris, kolom } = formData.value.resep;
+  if (k + 1 < kolom.length) {
+    await fokusKunci(`rs_${kode}_${k + 1}`);
+    return;
+  }
+  const berikut = baris[baris.findIndex((r) => r.kode === kode) + 1];
+  if (berikut) {
+    await fokusKunci(`rs_${berikut.kode}_0`);
+  }
+};
+
+// ── Jenis rujukan (hanya saat tambah) ──
+const gantiJenis = async (jenis: JenisRujukan) => {
+  const h = formData.value.header;
+  if (isEditMode.value || h.jenis === jenis) {
+    return;
+  }
+  h.jenis = jenis;
+  h.nomorRujukan = "";
+  h.tanggalRujukan = "";
+  h.kodePabrik = "";
+  h.namaPabrik = "";
+  formData.value.spk = [];
+  formData.value.resep = resepKosong();
+  lewatBatas.value = false;
+  tabAktif.value = "obat";
+  await segarkanStok();
+};
+
+// ── LHK Cetak (rujukan massal) ──
 const pilihCetak = async (nomorInput: string): Promise<boolean> => {
   const nomor = nomorInput.trim();
   if (!nomor) {
@@ -369,8 +491,8 @@ const pilihCetak = async (nomorInput: string): Promise<boolean> => {
       return false;
     }
     const h = formData.value.header;
-    h.nomorCetak = info.Nomor;
-    h.tanggalCetak = info.Tanggal;
+    h.nomorRujukan = info.Nomor;
+    h.tanggalRujukan = info.Tanggal;
     h.kodePabrik = info.Kode_Pabrik ?? "";
     h.namaPabrik = info.Nama_Pabrik ?? "";
     formData.value.spk = info.Detail.map(spkDariServer);
@@ -383,13 +505,54 @@ const pilihCetak = async (nomorInput: string): Promise<boolean> => {
   return true;
 };
 
-const showCetakModal = ref(false);
+// ── LHK Proof (rujukan sampel/MAP): warna Proof jadi kolom resep ──
+const pilihProof = async (nomorInput: string): Promise<boolean> => {
+  const nomor = nomorInput.trim();
+  if (!nomor) {
+    return false;
+  }
+  try {
+    const info = await lhkForm.getInfoProof(nomor);
+    if (info.Nomor_Tinta) {
+      toast.warning(
+        `LHK Proof ${info.Nomor} sudah dipakai LHK Pemakaian Obat ${info.Nomor_Tinta}.`,
+      );
+      return false;
+    }
+    const h = formData.value.header;
+    h.nomorRujukan = info.Nomor;
+    h.tanggalRujukan = info.Tanggal;
+    h.kodePabrik = info.Kode_Pabrik ?? "";
+    h.namaPabrik = info.Nama_Pabrik ?? "";
+    formData.value.spk = info.Detail.map(spkDariServer);
+    formData.value.resep = resepBaru(info.Kolom_Warna, info.Resep_Baris);
+    lewatBatas.value = false;
+    if (info.Kolom_Warna.length === 0) {
+      toast.warning(`LHK Proof ${info.Nomor} tidak punya warna untuk resep.`);
+    }
+  } catch (e) {
+    toast.error(lhkForm.pesanError(e, "Gagal memuat LHK Proof."));
+    return false;
+  }
+  await segarkanStok();
+  return true;
+};
 
-const bukaCetak = () => {
+const pilihRujukan = (nomor: string): Promise<boolean> =>
+  adaProof.value ? pilihProof(nomor) : pilihCetak(nomor);
+
+const showCetakModal = ref(false);
+const showProofModal = ref(false);
+
+const bukaRujukan = () => {
   if (isEditMode.value) {
     return;
   }
-  showCetakModal.value = true;
+  if (adaProof.value) {
+    showProofModal.value = true;
+  } else {
+    showCetakModal.value = true;
+  }
 };
 
 // Modal menutup dirinya sendiri setelah event selected
@@ -399,8 +562,14 @@ const onCetakDipilih = async (c: CetakOption) => {
   }
 };
 
+const onProofDipilih = async (p: ProofOption) => {
+  if (await pilihProof(p.Nomor)) {
+    await fokusKunci("cari");
+  }
+};
+
 // Ketik nomor lalu Enter
-const onEnterCetak = async (e: KeyboardEvent) => {
+const onEnterRujukan = async (e: KeyboardEvent) => {
   if (isEditMode.value) {
     return;
   }
@@ -408,33 +577,33 @@ const onEnterCetak = async (e: KeyboardEvent) => {
   if (!el.value.trim()) {
     return;
   }
-  if (await pilihCetak(el.value)) {
+  if (await pilihRujukan(el.value)) {
     await fokusKunci("cari");
   } else {
-    el.value = formData.value.header.nomorCetak; // balikkan ke nilai valid terakhir
+    el.value = formData.value.header.nomorRujukan; // balikkan ke nilai valid terakhir
     el.select();
   }
 };
 
 // Keluar dari field tanpa Enter: buang ketikan yang belum divalidasi
-const onBlurCetak = (e: FocusEvent) => {
-  (e.target as HTMLInputElement).value = formData.value.header.nomorCetak;
+const onBlurRujukan = (e: FocusEvent) => {
+  (e.target as HTMLInputElement).value = formData.value.header.nomorRujukan;
 };
 
 // ── Validasi sebelum konfirmasi simpan ──
 const validateSave = () => {
-  const { tanggal, tanggalCetak, nomorCetak } = formData.value.header;
+  const { tanggal, tanggalRujukan, nomorRujukan } = formData.value.header;
   if (!tanggal) {
     toast.warning("Tanggal tidak boleh kosong.");
     return;
   }
-  if (!nomorCetak) {
-    toast.warning("LHK Cetak belum dipilih.");
+  if (!nomorRujukan) {
+    toast.warning(`${labelRujukan.value} belum dipilih.`);
     return;
   }
-  if (tanggalCetak && tanggal < tanggalCetak) {
+  if (tanggalRujukan && tanggal < tanggalRujukan) {
     toast.warning(
-      `Tanggal tidak boleh lebih awal dari tanggal LHK Cetak (${tanggalCetak}).`,
+      `Tanggal tidak boleh lebih awal dari tanggal ${labelRujukan.value} (${tanggalRujukan}).`,
     );
     return;
   }
@@ -460,6 +629,20 @@ const validateSave = () => {
     }
   }
 
+  const { resep } = formData.value;
+  if (adaProof.value && !resep.terkunci) {
+    for (const r of resep.baris) {
+      const salah = r.qty.findIndex(resepCellInvalid);
+      if (salah >= 0) {
+        tabAktif.value = "resep";
+        toast.warning(
+          `Resep ${r.nama} (${resep.kolom[salah]}): harus angka 0 atau lebih (maksimal 4 desimal).`,
+        );
+        return;
+      }
+    }
+  }
+
   showSaveDialog.value = true;
 };
 
@@ -474,6 +657,7 @@ const resetBaru = () => {
   cari.value = "";
   hanyaTerisi.value = false;
   lewatBatas.value = false;
+  tabAktif.value = "obat";
   isiBahanDefault().catch(() => undefined);
 };
 
@@ -527,26 +711,50 @@ const tutupSetelahSimpan = () => {
         <div class="sep" />
 
         <div class="fr">
-          <label class="lbl">LHK Cetak</label>
+          <label class="lbl">Jenis</label>
+          <label class="rd" :class="{ 'rd-off': isEditMode }">
+            <input
+              type="radio"
+              name="jenis-tinta"
+              :checked="formData.header.jenis === 'PROOF'"
+              :disabled="isEditMode"
+              @change="gantiJenis('PROOF')"
+            />
+            Sampel / MAP
+          </label>
+          <label class="rd" :class="{ 'rd-off': isEditMode }">
+            <input
+              type="radio"
+              name="jenis-tinta"
+              :checked="formData.header.jenis === 'CETAK'"
+              :disabled="isEditMode"
+              @change="gantiJenis('CETAK')"
+            />
+            Massal
+          </label>
+        </div>
+
+        <div class="fr">
+          <label class="lbl">{{ labelRujukan }}</label>
           <div class="cell-grp cetak-grp">
             <input
-              :value="formData.header.nomorCetak"
+              :value="formData.header.nomorRujukan"
               class="ci"
               :class="{ ro: isEditMode }"
               :readonly="isEditMode"
               placeholder="Ketik nomor + Enter / F1 cari"
               autocomplete="off"
-              :ref="(el) => simpanRef(el, 'cetak')"
-              @keydown.enter.prevent="onEnterCetak"
-              @keydown.f1.prevent="bukaCetak"
-              @blur="onBlurCetak"
+              :ref="(el) => simpanRef(el, 'rujukan')"
+              @keydown.enter.prevent="onEnterRujukan"
+              @keydown.f1.prevent="bukaRujukan"
+              @blur="onBlurRujukan"
             />
             <button
               v-if="!isEditMode"
               type="button"
               class="ci-btn"
-              title="Cari LHK Cetak"
-              @click="bukaCetak"
+              :title="`Cari ${labelRujukan}`"
+              @click="bukaRujukan"
             >
               <IconSearch :size="11" />
             </button>
@@ -554,9 +762,9 @@ const tutupSetelahSimpan = () => {
         </div>
 
         <div class="fr">
-          <label class="lbl">Tgl Cetak</label>
+          <label class="lbl">Tgl {{ adaProof ? "Proof" : "Cetak" }}</label>
           <input
-            :value="formData.header.tanggalCetak"
+            :value="formData.header.tanggalRujukan"
             readonly
             class="inp ro"
             style="width: 150px"
@@ -585,8 +793,8 @@ const tutupSetelahSimpan = () => {
         </div>
 
         <div v-if="isEditMode" class="catatan">
-          LHK Cetak tidak dapat diubah. Hapus lalu buat LHK Pemakaian Obat baru
-          bila salah pilih.
+          Jenis dan {{ labelRujukan }} tidak dapat diubah. Hapus lalu buat LHK
+          Pemakaian Obat baru bila salah pilih.
         </div>
       </div>
     </template>
@@ -595,7 +803,7 @@ const tutupSetelahSimpan = () => {
     <template #right-column>
       <div class="lhk-right">
         <div class="tbl-header" style="flex-shrink: 0">
-          <span class="tbl-title">SPK / MAP pada LHK Cetak</span>
+          <span class="tbl-title">SPK / MAP pada {{ labelRujukan }}</span>
           <span class="hint">{{ formData.spk.length }} baris</span>
         </div>
         <div class="tbl-wrap" style="max-height: 170px; flex-shrink: 0">
@@ -621,15 +829,35 @@ const tutupSetelahSimpan = () => {
               </tr>
               <tr v-if="formData.spk.length === 0">
                 <td colspan="6" class="plg-kosong-sel">
-                  Pilih LHK Cetak untuk menampilkan SPK/MAP-nya.
+                  Pilih {{ labelRujukan }} untuk menampilkan SPK/MAP-nya.
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
 
+        <!-- Tab: pemakaian obat; resep hanya untuk jenis Sampel/MAP -->
+        <div v-if="adaProof" class="tab-row">
+          <button
+            type="button"
+            class="tab-btn"
+            :class="{ aktif: tabAktif === 'obat' }"
+            @click="tabAktif = 'obat'"
+          >
+            Pemakaian Obat
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            :class="{ aktif: tabAktif === 'resep' }"
+            @click="tabAktif = 'resep'"
+          >
+            Resep Warna
+          </button>
+        </div>
+
         <!-- Pemakaian obat: semua obat dalam daftar, isi yang dipakai saja -->
-        <div class="plg">
+        <div v-show="!adaProof || tabAktif === 'obat'" class="plg">
           <div class="tbl-header tbl-header-sub">
             <span class="tbl-title">Pemakaian Obat</span>
             <span class="hint"
@@ -713,11 +941,81 @@ const tutupSetelahSimpan = () => {
             </table>
           </div>
         </div>
+
+        <!-- Resep warna: kolom = warna LHK Proof, isi dalam gram -->
+        <div v-if="adaProof" v-show="tabAktif === 'resep'" class="plg">
+          <div class="tbl-header tbl-header-sub">
+            <span class="tbl-title">Resep Warna (gram)</span>
+            <span class="hint">{{ jumlahResepTerisi }} obat terisi</span>
+          </div>
+          <div v-if="formData.resep.terkunci" class="peringatan peringatan-bar">
+            Resep sudah terisi dan terkunci. Untuk mengubahnya, hapus LHK
+            Pemakaian Obat ini lalu buat ulang.
+          </div>
+          <div v-if="formData.resep.kolom.length === 0" class="plg-kosong">
+            {{
+              formData.header.nomorRujukan
+                ? "LHK Proof ini tidak punya warna, resep tidak tersedia."
+                : "Pilih LHK Proof untuk memunculkan kolom warna resep."
+            }}
+          </div>
+          <div v-else class="tbl-wrap plg-wrap">
+            <table
+              class="gt"
+              :style="{
+                minWidth: `${230 + formData.resep.kolom.length * 90}px`,
+              }"
+            >
+              <thead>
+                <tr>
+                  <th style="width: 190px">Obat</th>
+                  <th
+                    v-for="(w, k) in formData.resep.kolom"
+                    :key="`${k}-${w}`"
+                    style="width: 90px"
+                    class="tr bg-yellow"
+                    :title="w"
+                  >
+                    {{ w }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in formData.resep.baris" :key="r.kode">
+                  <td class="gt-ro" :title="r.nama">{{ r.nama }}</td>
+                  <td
+                    v-for="(w, k) in formData.resep.kolom"
+                    :key="`${k}-${w}`"
+                    class="p0"
+                  >
+                    <input
+                      v-model="r.qty[k]"
+                      type="text"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      class="ci tr"
+                      :class="[
+                        formData.resep.terkunci ? 'ro' : 'bg-yellow-light',
+                        { 'qty-bad': resepCellInvalid(r.qty[k] ?? '') },
+                      ]"
+                      :title="`${r.nama} - ${w}`"
+                      :readonly="formData.resep.terkunci"
+                      :ref="(el) => simpanRef(el, `rs_${r.kode}_${k}`)"
+                      @keydown.enter.prevent="onEnterResep(r.kode, k)"
+                      v-select-on-focus
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </template>
   </BaseForm>
 
   <LhkCetakSearchModal v-model="showCetakModal" @selected="onCetakDipilih" />
+  <LhkProofSearchModal v-model="showProofModal" @selected="onProofDipilih" />
 
   <!-- Setelah simpan: pengganti Save & New / Save & Close -->
   <v-dialog v-model="showSelesai" max-width="400" persistent>
@@ -1105,5 +1403,47 @@ const tutupSetelahSimpan = () => {
   color: #757575;
   font-style: italic;
   text-align: center;
+}
+.rd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #333;
+  white-space: nowrap;
+  cursor: pointer;
+  margin-right: 10px;
+}
+.rd-off {
+  cursor: default;
+  color: #777;
+}
+.tab-row {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-bottom: -8px;
+}
+.tab-btn {
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid #bdbdbd;
+  border-bottom: none;
+  background: #eceff1;
+  color: #546e7a;
+  cursor: pointer;
+  border-radius: 3px 3px 0 0;
+}
+.tab-btn.aktif {
+  background: #1565c0;
+  border-color: #1565c0;
+  color: white;
+}
+.peringatan-bar {
+  margin: 0;
+  border-radius: 0;
+  border-top: none;
+  flex-shrink: 0;
 }
 </style>

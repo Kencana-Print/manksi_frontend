@@ -16,6 +16,7 @@ import { formatTanggal } from "@/utils/dateFormat";
 interface ExportDetailRow {
   Nomor: string;
   Tanggal: string;
+  Nomor_Proof: string;
   Nomor_Cetak: string;
   Kode_Pabrik: string;
   Nama_Pabrik: string;
@@ -28,7 +29,7 @@ interface ExportDetailRow {
 }
 
 // Baris browse + Status (kolom tampil dan ikut pencarian/filter)
-type BrowseRow = LhkTintaRow & { Status: string };
+type BrowseRow = LhkTintaRow & { Status: string; Jenis_Teks: string };
 
 const statusTeks = (r: LhkTintaRow): string => {
   if (r.Outstanding === 1) {
@@ -84,7 +85,11 @@ const muatData = async (): Promise<BrowseRow[]> => {
   }
   detailMap.value = peta;
   expandedRows.value = [];
-  return master.map((r) => ({ ...r, Status: statusTeks(r) }));
+  return master.map((r) => ({
+    ...r,
+    Status: statusTeks(r),
+    Jenis_Teks: r.Jenis === "PROOF" ? "Sampel/MAP" : "Massal",
+  }));
 };
 
 // --- BROWSE SETUP ---
@@ -110,6 +115,9 @@ const baseBrowseRef = ref<InstanceType<typeof BaseBrowse> | null>(null);
 const headers = [
   { title: "Nomor", key: "Nomor", width: "170px" },
   { title: "Tanggal", key: "Tanggal", width: "110px", align: "center" },
+  { title: "Jenis", key: "Jenis_Teks", width: "100px" },
+  { title: "LHK Proof", key: "Nomor_Proof", width: "170px" },
+  { title: "Tgl Proof", key: "Tanggal_Proof", width: "110px", align: "center" },
   { title: "LHK Cetak", key: "Nomor_Cetak", width: "170px" },
   { title: "Tgl Cetak", key: "Tanggal_Cetak", width: "110px", align: "center" },
   { title: "Status", key: "Status", width: "200px" },
@@ -125,6 +133,9 @@ const NUM = "#,##0.00";
 const kolomMaster: ExcelColumn[] = [
   { header: "Nomor", key: "Nomor", width: 20 },
   { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
+  { header: "Jenis", key: "Jenis_Teks", width: 14 },
+  { header: "LHK Proof", key: "Nomor_Proof", width: 20 },
+  { header: "Tgl Proof", key: "Tanggal_Proof", width: 14, align: "center" },
   { header: "LHK Cetak", key: "Nomor_Cetak", width: 20 },
   { header: "Tgl Cetak", key: "Tanggal_Cetak", width: 14, align: "center" },
   { header: "Status", key: "Status", width: 26 },
@@ -143,6 +154,7 @@ const kolomMaster: ExcelColumn[] = [
 const kolomDetail: ExcelColumn[] = [
   { header: "Nomor", key: "Nomor", width: 20 },
   { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
+  { header: "LHK Proof", key: "Nomor_Proof", width: 20 },
   { header: "LHK Cetak", key: "Nomor_Cetak", width: 20 },
   { header: "Kode Pabrik", key: "Kode_Pabrik", width: 14 },
   { header: "Nama Pabrik", key: "Nama_Pabrik", width: 28 },
@@ -258,6 +270,7 @@ const exportMaster = () =>
         ...r,
         Nomor: r.Nomor ?? "",
         Tanggal: r.Tanggal ? formatTanggal(r.Tanggal) : "",
+        Tanggal_Proof: r.Tanggal_Proof ? formatTanggal(r.Tanggal_Proof) : "",
         Tanggal_Cetak: r.Tanggal_Cetak ? formatTanggal(r.Tanggal_Cetak) : "",
       })),
   });
@@ -281,6 +294,7 @@ const exportDetail = async () => {
       rows.push({
         Nomor: pertama ? (item.Nomor ?? "") : "",
         Tanggal: pertama && item.Tanggal ? formatTanggal(item.Tanggal) : "",
+        Nomor_Proof: pertama ? (item.Nomor_Proof ?? "") : "",
         Nomor_Cetak: pertama ? (item.Nomor_Cetak ?? "") : "",
         Kode_Pabrik: pertama ? (item.Kode_Pabrik ?? "") : "",
         Nama_Pabrik: pertama ? (item.Nama_Pabrik ?? "") : "",
@@ -359,6 +373,10 @@ const numFmt = (v: number | null) =>
       {{ item.Tanggal ? formatTanggal(item.Tanggal) : "" }}
     </template>
 
+    <template #item.Tanggal_Proof="{ item }">
+      {{ item.Tanggal_Proof ? formatTanggal(item.Tanggal_Proof) : "" }}
+    </template>
+
     <template #item.Tanggal_Cetak="{ item }">
       {{ item.Tanggal_Cetak ? formatTanggal(item.Tanggal_Cetak) : "" }}
     </template>
@@ -372,7 +390,11 @@ const numFmt = (v: number | null) =>
         </div>
         <template v-else>
           <div class="expand-title mb-2">
-            Pemakaian Obat - {{ item.Nomor }} (LHK Cetak {{ item.Nomor_Cetak }})
+            Pemakaian Obat - {{ item.Nomor }} ({{
+              item.Nomor_Proof
+                ? `LHK Proof ${item.Nomor_Proof}`
+                : `LHK Cetak ${item.Nomor_Cetak}`
+            }})
           </div>
           <table class="detail-table">
             <thead>

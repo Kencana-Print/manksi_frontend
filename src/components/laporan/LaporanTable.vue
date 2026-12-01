@@ -947,7 +947,6 @@ defineExpose({
           name="filter"
           :filter="filterState"
           :update-filter="updateFilter"
-          :updateFilter="updateFilter"
         />
         <v-text-field
           :model-value="cari"
@@ -1051,7 +1050,11 @@ defineExpose({
                     'lp-sticky-last': isLastStickyHeader(s),
                   },
                 ]"
-                :style="getStickyLeft(s) !== undefined ? { left: getStickyLeft(s) + 'px' } : undefined"
+                :style="
+                  getStickyLeft(s) !== undefined
+                    ? { left: getStickyLeft(s) + 'px' }
+                    : undefined
+                "
                 @pointerdown="onHeaderPointerDown(s, $event)"
                 @pointermove="onHeaderPointerMove"
                 @pointerup="onHeaderPointerUp"
@@ -1136,8 +1139,14 @@ defineExpose({
                   <td
                     v-if="adaDetail"
                     class="lp-exp"
-                    :class="{ 'lp-td-sticky': stickyLeftMap['__exp'] !== undefined }"
-                    :style="stickyLeftMap['__exp'] !== undefined ? { left: stickyLeftMap['__exp'] + 'px' } : undefined"
+                    :class="{
+                      'lp-td-sticky': stickyLeftMap['__exp'] !== undefined,
+                    }"
+                    :style="
+                      stickyLeftMap['__exp'] !== undefined
+                        ? { left: stickyLeftMap['__exp'] + 'px' }
+                        : undefined
+                    "
                   >
                     <button
                       type="button"
@@ -1157,9 +1166,14 @@ defineExpose({
                     class="lp-no"
                     :class="{
                       'lp-td-sticky': stickyLeftMap['__no'] !== undefined,
-                      'lp-sticky-last': !lastStickyKey && stickyLeftMap['__no'] !== undefined,
+                      'lp-sticky-last':
+                        !lastStickyKey && stickyLeftMap['__no'] !== undefined,
                     }"
-                    :style="stickyLeftMap['__no'] !== undefined ? { left: stickyLeftMap['__no'] + 'px' } : undefined"
+                    :style="
+                      stickyLeftMap['__no'] !== undefined
+                        ? { left: stickyLeftMap['__no'] + 'px' }
+                        : undefined
+                    "
                   >
                     {{ getNoUrut(i) }}
                   </td>
@@ -1178,7 +1192,11 @@ defineExpose({
                         'lp-sticky-last': k.key === lastStickyKey,
                       },
                     ]"
-                    :style="stickyLeftMap[k.key] !== undefined ? { left: stickyLeftMap[k.key] + 'px' } : undefined"
+                    :style="
+                      stickyLeftMap[k.key] !== undefined
+                        ? { left: stickyLeftMap[k.key] + 'px' }
+                        : undefined
+                    "
                     :title="teks(r, k)"
                   >
                     {{ teks(r, k) }}
@@ -1259,22 +1277,14 @@ defineExpose({
                 >
                   {{ labelTotal }}
                 </td>
-                <td
-                  v-for="k in sisaFooterSticky"
-                  :key="k.key"
-                  class="a-right"
-                >
+                <td v-for="k in sisaFooterSticky" :key="k.key" class="a-right">
                   <template v-if="k.total">{{
                     fmtAngka(totalKolom[k.key] ?? 0)
                   }}</template>
                 </td>
               </template>
               <template v-else>
-                <td
-                  v-if="spanLabel > 0"
-                  :colspan="spanLabel"
-                  class="a-right"
-                >
+                <td v-if="spanLabel > 0" :colspan="spanLabel" class="a-right">
                   {{ labelTotal }}
                 </td>
                 <td v-for="k in sisaFooter" :key="k.key" class="a-right">
@@ -1336,7 +1346,8 @@ defineExpose({
       <div v-if="pagination" class="pagination-bar">
         <!-- Kiri: range info -->
         <span class="page-info">
-          {{ pageStart }}–{{ pageEnd }} dari {{ totalItems }} {{ satuan || "data" }}
+          {{ pageStart }}–{{ pageEnd }} dari {{ totalItems }}
+          {{ satuan || "data" }}
         </span>
 
         <v-spacer />

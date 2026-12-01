@@ -131,6 +131,21 @@ const formData = ref(buatFormKosong());
 const isGarmen = computed(() => formData.value.Tipe === "GARMEN");
 const isSpanduk = computed(() => formData.value.Tipe === "SPANDUK");
 const isMmt = computed(() => formData.value.Tipe === "MMT");
+const namaLengkapSpanduk = computed(() => {
+  const dasar = String(formData.value.Bhn_name || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
+  const lebar = Number(formData.value.Bhn_lebar);
+  if (!dasar || !(lebar > 0)) return "";
+  const k = String(formData.value.Bhn_konstruksi || "")
+    .trim()
+    .toUpperCase();
+  const bagian = [dasar];
+  if (!["", "0", "-"].includes(k)) bagian.push(k);
+  bagian.push(String(Math.round(lebar * 100)));
+  return bagian.join(" ");
+});
 
 const wajibIsi = (v: string | number) =>
   (v !== "" && v !== null && v !== undefined) || "Wajib diisi";
@@ -302,6 +317,7 @@ watch(
         Bhn_konstruksi: b.Bhn_konstruksi ?? "",
         Bhn_panjang: String(b.Bhn_panjang ?? ""),
         Bhn_lebar: String(b.Bhn_lebar ?? ""),
+        Bhn_name: b.Nama_dasar ?? b.Bhn_name ?? "",
         bhn_ktg_kode: b.bhn_ktg_kode || "",
         nmKategori: b.KategoriNama || b.Kategori || "",
         bhn_gdg_default: b.bhn_gdg_default || "WH-16",
@@ -658,7 +674,7 @@ const executeSave = async () => {
               <v-col cols="12">
                 <v-text-field
                   v-model="formData.Bhn_name"
-                  label="Nama Bahan"
+                  label="Nama Dasar"
                   variant="outlined"
                   density="compact"
                   hide-details="auto"
@@ -690,7 +706,7 @@ const executeSave = async () => {
               <v-col cols="6" md="4">
                 <v-text-field
                   v-model="formData.Bhn_lebar"
-                  label="Lebar"
+                  label="Lebar (meter, mis. 1.15)"
                   type="number"
                   variant="outlined"
                   density="compact"
@@ -707,6 +723,16 @@ const executeSave = async () => {
                   variant="outlined"
                   density="compact"
                   hide-details="auto"
+                />
+              </v-col>
+              <v-col cols="12" md="6">
+                <v-text-field
+                  :model-value="namaLengkapSpanduk"
+                  label="Nama Lengkap (otomatis)"
+                  variant="outlined"
+                  density="compact"
+                  hide-details="auto"
+                  readonly
                 />
               </v-col>
             </template>

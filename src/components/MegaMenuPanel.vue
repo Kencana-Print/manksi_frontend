@@ -9,6 +9,7 @@ interface Baris {
 
 interface Blok {
   judul: string;
+  angka: number;
   baris: Baris[];
 }
 
@@ -59,6 +60,7 @@ const susunBlok = (bagian: NavItem): Blok[] => {
     if (lepas.length === 0) return;
     hasil.push({
       judul: lepasPertama ? (bagian.title ?? "") : "",
+      angka: lepas.reduce((n, x) => n + props.badge(x), 0),
       baris: ratakan(lepas),
     });
     lepasPertama = false;
@@ -70,7 +72,11 @@ const susunBlok = (bagian: NavItem): Blok[] => {
       tutupLepas();
     } else if (it.subItems?.length) {
       tutupLepas();
-      hasil.push({ judul: it.title ?? "", baris: ratakan(it.subItems) });
+      hasil.push({
+        judul: it.title ?? "",
+        angka: props.badge(it),
+        baris: ratakan(it.subItems),
+      });
     } else {
       lepas.push(it);
     }
@@ -110,6 +116,9 @@ const kolom = computed(() => {
       >
         <component :is="g.icon" :size="18" :stroke-width="1.5" class="mp-ic" />
         <span class="mp-rail-teks">{{ g.title }}</span>
+        <span v-if="badge(g) > 0" class="mp-badge">{{
+          badge(g) > 99 ? "99+" : badge(g)
+        }}</span>
         <span v-if="titik(g)" class="mp-titik" />
       </button>
     </div>
@@ -117,11 +126,19 @@ const kolom = computed(() => {
     <div class="mp-body">
       <div class="mp-kolom" :style="{ '--kol': kolom }">
         <section v-for="(b, bi) in blok" :key="bi" class="mp-blok">
-          <div v-if="b.judul" class="mp-judul">{{ b.judul }}</div>
+          <div v-if="b.judul" class="mp-judul">
+            <span>{{ b.judul }}</span>
+            <span v-if="b.angka > 0" class="mp-badge">{{
+              b.angka > 99 ? "99+" : b.angka
+            }}</span>
+          </div>
           <template v-for="(r, ri) in b.baris" :key="ri">
             <hr v-if="r.jenis === 'garis'" class="mp-garis" />
             <div v-else-if="r.jenis === 'sub'" class="mp-sub">
-              {{ r.item.title }}
+              <span>{{ r.item.title }}</span>
+              <span v-if="badge(r.item) > 0" class="mp-badge">{{
+                badge(r.item) > 99 ? "99+" : badge(r.item)
+              }}</span>
             </div>
             <RouterLink
               v-else-if="r.item.to"
@@ -237,6 +254,9 @@ const kolom = computed(() => {
   color: rgb(var(--v-theme-primary));
   padding: 0 10px;
   margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .mp-sub {
   font-size: 0.82rem;
@@ -244,6 +264,9 @@ const kolom = computed(() => {
   color: rgba(var(--v-theme-on-surface), 0.55);
   padding: 0 10px;
   margin: 10px 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .mp-garis {
   border: none;

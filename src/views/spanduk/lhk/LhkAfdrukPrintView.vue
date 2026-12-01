@@ -58,13 +58,26 @@ const total = computed(() => {
     rows.value.reduce((s, r) => s + Number(pilih(r) ?? 0), 0);
   return {
     plangkan: jumlah((r) => r.J_Plangkan),
+    plangkanBs: jumlah((r) => r.J_Plangkan_BS),
     jMeter: jumlah((r) => r.Jumlah_Meter),
+    jMeterBs: jumlah((r) => r.Jumlah_Meter_BS),
   };
 });
+
+const adaBs = computed(() => total.value.plangkanBs > 0);
+
+const qtyBsUkuran = (idx: number, i: number): number =>
+  Number(rows.value[idx]?.Plangkan?.[i]?.Qty_BS ?? 0);
 
 const totalPerUkuran = computed(() =>
   daftarUkuran.value.map((_, i) =>
     rows.value.reduce((s, r) => s + Number(r.Plangkan?.[i]?.Qty ?? 0), 0),
+  ),
+);
+
+const totalBsPerUkuran = computed(() =>
+  daftarUkuran.value.map((_, i) =>
+    rows.value.reduce((s, r) => s + Number(r.Plangkan?.[i]?.Qty_BS ?? 0), 0),
   ),
 );
 </script>
@@ -122,13 +135,17 @@ const totalPerUkuran = computed(() =>
             <th rowspan="2" width="70">Jumlah<br />Order (Pcs)</th>
             <th colspan="2">Spesifikasi</th>
             <th rowspan="2" width="110">Nomor SPK</th>
-            <th rowspan="2" width="60">J<br />Plangkan</th>
-            <th rowspan="2" width="70">J<br />Meter</th>
+            <th colspan="2">J Plangkan</th>
+            <th colspan="2">J Meter</th>
             <th rowspan="2" width="160">Keterangan</th>
           </tr>
           <tr>
             <th width="45">P</th>
             <th width="45">L</th>
+            <th width="50">Baik</th>
+            <th width="50">BS</th>
+            <th width="60">Baik</th>
+            <th width="60">BS</th>
           </tr>
         </thead>
         <tbody>
@@ -139,20 +156,24 @@ const totalPerUkuran = computed(() =>
             <td class="tr">{{ fmt(r.Lebar) }}</td>
             <td class="tc">{{ r.Nomor_SPK }}</td>
             <td class="tr">{{ fmtInt(r.J_Plangkan) }}</td>
+            <td class="tr">{{ fmtInt(r.J_Plangkan_BS) }}</td>
             <td class="tr">{{ fmt(r.Jumlah_Meter) }}</td>
+            <td class="tr">{{ fmt(r.Jumlah_Meter_BS) }}</td>
             <td>{{ r.Keterangan || "" }}</td>
           </tr>
           <tr class="row-total">
             <td colspan="5">Total</td>
             <td class="tr">{{ fmtInt(total.plangkan) }}</td>
+            <td class="tr">{{ fmtInt(total.plangkanBs) }}</td>
             <td class="tr">{{ fmt(total.jMeter) }}</td>
+            <td class="tr">{{ fmt(total.jMeterBs) }}</td>
             <td></td>
           </tr>
         </tbody>
       </table>
 
-      <!-- Tabel 2: Detail Plangkan (ukuran x qty) -->
-      <div class="sub-title">Detail Plangkan (Qty per Ukuran)</div>
+      <!-- Tabel 2: Detail Plangkan Baik (ukuran x qty) -->
+      <div class="sub-title">Detail Plangkan Baik (Qty per Ukuran)</div>
       <table class="detail-table">
         <thead>
           <tr>
@@ -178,6 +199,36 @@ const totalPerUkuran = computed(() =>
           </tr>
         </tbody>
       </table>
+
+      <!-- Tabel 3: Detail Plangkan BS, hanya bila ada BS -->
+      <template v-if="adaBs">
+        <div class="sub-title">Detail Plangkan BS (Qty per Ukuran)</div>
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th width="110">Nomor SPK</th>
+              <th v-for="(u, i) in daftarUkuran" :key="i">{{ fmtInt(u) }}</th>
+              <th width="50">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, idx) in rows" :key="idx">
+              <td class="tc">{{ r.Nomor_SPK }}</td>
+              <td v-for="(_, i) in daftarUkuran" :key="i" class="tr">
+                {{ fmtQty(qtyBsUkuran(idx, i)) }}
+              </td>
+              <td class="tr">{{ fmtInt(r.J_Plangkan_BS) }}</td>
+            </tr>
+            <tr class="row-total">
+              <td>Total</td>
+              <td v-for="(t, i) in totalBsPerUkuran" :key="i" class="tr">
+                {{ fmtQty(t) }}
+              </td>
+              <td class="tr">{{ fmtInt(total.plangkanBs) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
 
       <div class="print-footer">
         <div class="sign">Mengetahui: 1 <span class="line"></span></div>

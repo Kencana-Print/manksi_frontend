@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
@@ -258,15 +258,34 @@ const isiLokasiDefault = () => {
   h.namaPabrik = p.Nama;
 };
 
-// Hanya nama dan satuan. Lokasi sengaja kosong: backend tidak menghitung stok,
-// karena bahan di HP hanya catatan (stok dipotong di LHK Afdruk).
+// Stok bahan dihitung per Lokasi dan tanpa pemakaian LHK ini sendiri, jadi
+// dimuat ulang saat Lokasi atau Nomor berubah. urutBahan membuang respons basi.
+let urutBahan = 0;
 const muatBahan = async () => {
+  const urut = ++urutBahan;
+  const { kodePabrik, nomor } = formData.value.header;
+  if (!kodePabrik) {
+    bahanOpts.value = [];
+    return;
+  }
   try {
-    bahanOpts.value = await getLookupBahan("", "");
+    const hasil = await getLookupBahan(kodePabrik, nomor);
+    if (urut === urutBahan) {
+      bahanOpts.value = hasil;
+    }
   } catch (e) {
-    toast.error(lhkForm.pesanError(e, "Gagal memuat daftar bahan."));
+    if (urut === urutBahan) {
+      bahanOpts.value = [];
+      toast.error(lhkForm.pesanError(e, "Gagal memuat stok bahan."));
+    }
   }
 };
+
+watch(
+  [() => formData.value.header.kodePabrik, () => formData.value.header.nomor],
+  muatBahan,
+  { immediate: true },
+);
 
 onMounted(async () => {
   try {
@@ -281,16 +300,32 @@ onMounted(async () => {
   } catch (e) {
     toast.error(lhkForm.pesanError(e, "Gagal memuat data lookup."));
   }
-  await muatBahan();
 });
 
-// ── Bahan pemakaian: nama & satuan dari master ──
+// ── Bahan pemakaian: nama, satuan & stok dari master ──
 const infoBahan = (kode: string | null): BahanOption | undefined =>
   kode === null ? undefined : bahanOpts.value.find((o) => o.Kode === kode);
 
 const namaSlot = (s: SlotBahan): string => infoBahan(s.kode)?.Nama ?? s.label;
 
 const satuanSlot = (s: SlotBahan): string => infoBahan(s.kode)?.Satuan ?? "";
+
+// null = bahan tidak ada di daftar lookup (belum termuat / bukan master spanduk)
+const stokSlot = (s: SlotBahan): number | null =>
+  infoBahan(s.kode)?.Stok ?? null;
+
+// Hanya penanda: qty melebihi stok tidak memblokir simpan.
+const kurangStok = (s: SlotBahan): boolean => {
+  const stok = stokSlot(s);
+  return stok !== null && num(formData.value.bahan[s.key]) > stok;
+};
+
+const fmtStok = (s: SlotBahan): string => {
+  const stok = stokSlot(s);
+  return stok === null
+    ? "belum tercatat"
+    : `${stok.toLocaleString("id-ID", { maximumFractionDigits: 2 })} ${satuanSlot(s)}`;
+};
 
 // ── Grid ──
 const addRow = () => {
@@ -428,6 +463,12 @@ const validateSave = () => {
     toast.warning(`${salahBahan.label} tidak boleh negatif.`);
     return;
   }
+  const kurang = SLOT_BAHAN_HP.filter((s) => kurangStok(s));
+  if (kurang.length > 0) {
+    toast.warning(
+      `Qty melebihi stok: ${kurang.map((s) => s.label).join(", ")}. Tetap bisa disimpan.`,
+    );
+  }
 
   const terisi = formData.value.items
     .map((r, i) => ({ r, no: i + 1 }))
@@ -551,7 +592,12 @@ const tutupSetelahSimpan = () => {
 
         <div class="grp-title">Pemakaian Bahan</div>
         <div v-for="s in SLOT_BAHAN_HP" :key="s.key" class="bhn-row">
-          <span class="bhn-nama" :title="namaSlot(s)">{{ namaSlot(s) }}</span>
+          <span class="bhn-nama" :title="namaSlot(s)">
+            {{ namaSlot(s) }}
+            <small class="bhn-stok" :class="{ 'bhn-kurang': kurangStok(s) }">
+              Stok {{ fmtStok(s) }}
+            </small>
+          </span>
           <input
             v-model.number="formData.bahan[s.key]"
             type="number"
@@ -562,9 +608,6 @@ const tutupSetelahSimpan = () => {
             v-select-on-focus
           />
           <span class="bhn-sat">{{ satuanSlot(s) }}</span>
-        </div>
-        <div class="bhn-note">
-          Hanya catatan, tidak memotong stok. Stok dipotong dari LHK Afdruk.
         </div>
       </div>
     </template>
@@ -732,7 +775,7 @@ const tutupSetelahSimpan = () => {
 
   <SpkSearchModal
     v-model="showSpkModal"
-    filter-mode="lhk-design"
+    filter-mode="lhk-hapus-plankan"
     :divisi="1"
     @selected="onSpkSelected"
   />
@@ -881,11 +924,15 @@ const tutupSetelahSimpan = () => {
   font-size: 10px;
   color: #555;
 }
-.bhn-note {
+.bhn-stok {
+  display: block;
+  font-weight: 400;
   font-size: 9.5px;
   color: #757575;
-  font-style: italic;
-  margin-top: 2px;
+}
+.bhn-kurang {
+  color: #d32f2f;
+  font-weight: 700;
 }
 .idate {
   height: 24px;

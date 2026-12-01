@@ -13,7 +13,8 @@ interface ApiResponse<T> {
 
 export interface LhkAfdrukPlangkan {
   Ukuran: number;
-  Qty: number;
+  Qty: number; // Baik (untuk InfoSpk: Qty HP)
+  Qty_BS: number;
 }
 
 export interface LhkAfdrukDetail {
@@ -22,8 +23,10 @@ export interface LhkAfdrukDetail {
   Jumlah_Order: number | null;
   Panjang: number | null;
   Lebar: number | null;
-  J_Plangkan: number;
-  Jumlah_Meter: number;
+  J_Plangkan: number; // Baik
+  J_Plangkan_BS: number;
+  Jumlah_Meter: number; // Baik
+  Jumlah_Meter_BS: number;
   Keterangan: string | null;
   Plangkan: LhkAfdrukPlangkan[];
 }

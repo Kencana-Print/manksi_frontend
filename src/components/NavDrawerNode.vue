@@ -35,6 +35,9 @@ const ukuranIkon = computed(() => (props.level <= 1 ? 15 : 13));
         </template>
         <v-list-item-title>{{ item.title }}</v-list-item-title>
         <template #append>
+          <span v-if="badge(item) > 0" class="approval-count-badge mr-1">{{
+            badge(item) > 99 ? "99+" : badge(item)
+          }}</span>
           <IconChevronDown
             :size="12"
             :stroke-width="2"

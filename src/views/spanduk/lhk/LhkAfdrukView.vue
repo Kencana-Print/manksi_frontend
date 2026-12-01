@@ -32,7 +32,9 @@ interface ExportDetailRow extends BahanExport {
   Panjang: number;
   Lebar: number;
   J_Plangkan: number;
+  J_Plangkan_BS: number;
   J_Meter: number;
+  J_Meter_BS: number;
   Keterangan: string;
 }
 
@@ -177,13 +179,33 @@ const kolomDetail: ExcelColumn[] = [
   { header: "Panjang", key: "Panjang", width: 10, align: "right", numFmt: NUM },
   { header: "Lebar", key: "Lebar", width: 10, align: "right", numFmt: NUM },
   {
-    header: "J Plangkan",
+    header: "J Plangkan Baik",
     key: "J_Plangkan",
-    width: 12,
+    width: 14,
     align: "right",
     numFmt: INT,
   },
-  { header: "J Meter", key: "J_Meter", width: 12, align: "right", numFmt: NUM },
+  {
+    header: "J Plangkan BS",
+    key: "J_Plangkan_BS",
+    width: 14,
+    align: "right",
+    numFmt: INT,
+  },
+  {
+    header: "J Meter Baik",
+    key: "J_Meter",
+    width: 14,
+    align: "right",
+    numFmt: NUM,
+  },
+  {
+    header: "J Meter BS",
+    key: "J_Meter_BS",
+    width: 14,
+    align: "right",
+    numFmt: NUM,
+  },
   { header: "Keterangan", key: "Keterangan", width: 30 },
 ];
 
@@ -304,6 +326,8 @@ const exportDetail = async () => {
         Lebar: Number(r.Lebar) || 0,
         J_Plangkan: Number(r.J_Plangkan) || 0,
         J_Meter: Number(r.J_Meter) || 0,
+        J_Plangkan_BS: Number(r.J_Plangkan_BS) || 0,
+        J_Meter_BS: Number(r.J_Meter_BS) || 0,
         Keterangan: r.Keterangan ?? "",
         ...bahanExport(item, pertama),
       });
@@ -382,8 +406,10 @@ const numFmt = (v: number | null) =>
               <th width="90" class="tr">Jml Order</th>
               <th width="80" class="tr">Panjang</th>
               <th width="80" class="tr">Lebar</th>
-              <th width="90" class="tr">J Plangkan</th>
-              <th width="90" class="tr">J Meter</th>
+              <th width="90" class="tr">J Plangkan Baik</th>
+              <th width="90" class="tr">J Plangkan BS</th>
+              <th width="90" class="tr">J Meter Baik</th>
+              <th width="90" class="tr">J Meter BS</th>
               <th>Keterangan</th>
             </tr>
           </thead>
@@ -395,11 +421,13 @@ const numFmt = (v: number | null) =>
               <td class="tr">{{ numFmt(r.Panjang) }}</td>
               <td class="tr">{{ numFmt(r.Lebar) }}</td>
               <td class="tr">{{ numFmt(r.J_Plangkan) }}</td>
+              <td class="tr">{{ numFmt(r.J_Plangkan_BS) }}</td>
               <td class="tr">{{ numFmt(r.J_Meter) }}</td>
+              <td class="tr">{{ numFmt(r.J_Meter_BS) }}</td>
               <td>{{ r.Keterangan }}</td>
             </tr>
             <tr v-if="!detailMap[item.Nomor]?.length">
-              <td colspan="8" class="text-center text-grey py-3 font-italic">
+              <td colspan="10" class="text-center text-grey py-3 font-italic">
                 Detail LHK Afdruk tidak ditemukan.
               </td>
             </tr>

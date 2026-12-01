@@ -25,8 +25,8 @@ export type SlotBahan = Omit<(typeof SLOT_BAHAN)[number], "kode"> & {
   kode: string | null;
 };
 
-// Lima bahan yang juga dicatat di LHK Hapus Plankan (hanya catatan, tanpa
-// potong stok). Diambil dari SLOT_BAHAN supaya kode master tetap satu sumber.
+// Lima bahan yang dicatat dan dipotong stoknya di LHK Hapus Plankan, bukan di
+// LHK Afdruk. Diambil dari SLOT_BAHAN supaya kode master tetap satu sumber.
 const KEY_BAHAN_HP: readonly SlotBahan["key"][] = [
   "rinso",
   "porstek",
@@ -37,4 +37,9 @@ const KEY_BAHAN_HP: readonly SlotBahan["key"][] = [
 
 export const SLOT_BAHAN_HP: SlotBahan[] = SLOT_BAHAN.filter((s) =>
   KEY_BAHAN_HP.includes(s.key),
+);
+
+// Bahan khusus Afdruk (lima sisanya)
+export const SLOT_BAHAN_AFDRUK: SlotBahan[] = SLOT_BAHAN.filter(
+  (s) => !KEY_BAHAN_HP.includes(s.key),
 );

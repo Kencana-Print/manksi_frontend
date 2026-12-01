@@ -39,27 +39,6 @@ export interface LhkProofDetailRow {
   U10: string | null;
 }
 
-export interface LhkProofResepRow {
-  Nomor: string;
-  Kode: string;
-  Nama: string;
-  Satuan: string;
-  Qty_Actual: number;
-}
-
-export interface LhkProofResepMatriksBaris {
-  Kode: string;
-  Nama: string;
-  Satuan: string;
-  Qty: number[];
-}
-
-export interface LhkProofResepMatriks {
-  Nomor: string;
-  Kolom: string[];
-  Baris: LhkProofResepMatriksBaris[];
-}
-
 export const getBrowse = async (
   tglAwal: string,
   tglAkhir: string,
@@ -79,27 +58,6 @@ export const getDetail = async (
     { params: { tglAwal, tglAkhir } },
   );
   return res.data.data;
-};
-
-export const getResep = async (
-  tglAwal: string,
-  tglAkhir: string,
-): Promise<LhkProofResepRow[]> => {
-  const res = await api.get<ApiResponse<LhkProofResepRow[]>>(`${BASE}/resep`, {
-    params: { tglAwal, tglAkhir },
-  });
-  return res.data.data ?? [];
-};
-
-export const getResepMatriks = async (
-  tglAwal: string,
-  tglAkhir: string,
-): Promise<LhkProofResepMatriks[]> => {
-  const res = await api.get<ApiResponse<LhkProofResepMatriks[]>>(
-    `${BASE}/resep-matriks`,
-    { params: { tglAwal, tglAkhir } },
-  );
-  return res.data.data ?? [];
 };
 
 export const remove = async (nomor: string): Promise<void> => {

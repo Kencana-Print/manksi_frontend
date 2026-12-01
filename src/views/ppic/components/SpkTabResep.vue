@@ -13,6 +13,7 @@ interface MatriksResep {
 }
 interface ResepLhk {
   Nomor: string;
+  Nomor_Tinta: string;
   Tanggal: string;
   Nomor_SPK: string[];
   Resep_Matriks: MatriksResep;
@@ -51,13 +52,15 @@ const tanggal = (t: string): string => t.split("-").reverse().join("-");
       Resep tidak dapat dimuat.
     </div>
     <div v-else-if="resep.Daftar.length === 0" class="resep-info">
-      Belum ada resep untuk order ini maupun order repeat-nya.
+      Belum ada LHK Pemakaian Obat dengan resep untuk order ini maupun order
+      repeat-nya.
     </div>
     <template v-else>
       <div class="resep-info">{{ keterangan }}</div>
       <div v-for="lhk in resep.Daftar" :key="lhk.Nomor" class="resep-blok">
         <div class="resep-judul">
-          LHK Proof {{ lhk.Nomor }} · {{ tanggal(lhk.Tanggal) }} · SPK/MAP:
+          LHK Pemakaian Obat {{ lhk.Nomor_Tinta }} (dari LHK Proof
+          {{ lhk.Nomor }}) · {{ tanggal(lhk.Tanggal) }} · SPK/MAP:
           {{ lhk.Nomor_SPK.join(", ") }}
         </div>
         <div class="resep-scroll">

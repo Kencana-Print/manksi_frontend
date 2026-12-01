@@ -39,27 +39,12 @@ export interface LhkProofDetail {
   Nomor_LHK_Desain: string[];
 }
 
-export interface ResepMatriksBaris {
-  Kode: string;
-  Nama: string;
-  Satuan: string; // GRAM, atau LITER untuk AIR
-  Qty: number[]; // satu angka per kolom warna
-}
-
-export interface ResepMatriks {
-  Kolom: string[]; // nama warna, diketik manual
-  Baris: ResepMatriksBaris[];
-  Terkunci: boolean;
-}
-
 export interface LhkProofForm {
   Nomor: string;
   Tanggal: string;
   Kode_Pabrik: string | null;
   Nama_Pabrik: string | null;
   Detail: LhkProofDetail[];
-  Resep: ResepItem[];
-  Resep_Matriks: ResepMatriks;
 }
 
 export interface LhkProofPayloadRow {
@@ -83,12 +68,6 @@ export interface LhkProofPayload {
   Tanggal: string;
   Kode_Pabrik: string;
   Detail: LhkProofPayloadRow[];
-  Resep: { Kode_Bahan: string; Kg: number; Ons: number; Gram: number }[];
-  // Tidak dikirim bila resep sudah terkunci
-  Resep_Matriks?: {
-    Kolom: string[];
-    Baris: { Kode: string; Qty: number[] }[];
-  };
 }
 
 export interface InfoSpk {
@@ -110,24 +89,6 @@ export interface PabrikOption {
 export interface UkuranOption {
   Kode: number;
   Ukuran: number;
-}
-
-export interface ResepItem {
-  Kode: string;
-  Nama: string;
-  Satuan: string;
-  Qty_Actual: number;
-}
-
-export interface ResepOption {
-  Kode: string;
-  Nama: string;
-  Satuan: string;
-  Stok: number | null;
-  Untuk_Actual: boolean;
-  Untuk_Resep: boolean;
-  Urut_Resep: number | null;
-  Satuan_Resep: string;
 }
 
 export type SaveResponse = AxiosResponse<ApiResponse<{ Nomor: string }>>;
@@ -156,17 +117,6 @@ export const getLookupPabrik = async (): Promise<PabrikOption[]> => {
 export const getLookupUkuran = async (): Promise<UkuranOption[]> => {
   const res = await api.get<ApiResponse<UkuranOption[]>>(
     `${BASE}/lookups/ukuran`,
-  );
-  return res.data.data ?? [];
-};
-
-export const getLookupResep = async (
-  pabrik?: string,
-  nomor?: string,
-): Promise<ResepOption[]> => {
-  const res = await api.get<ApiResponse<ResepOption[]>>(
-    `${BASE}/lookups/resep`,
-    { params: { pabrik, nomor } },
   );
   return res.data.data ?? [];
 };
