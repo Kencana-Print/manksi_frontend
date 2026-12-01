@@ -582,8 +582,8 @@ onMounted(async () => {
             const res = await api.get(`${API_URL}/date-close/PO JASA MMT`);
             zCloseDate.value =
                 res.data?.closeDate || res.data?.data?.closeDate || null;
-        } catch {
-            /* ignore */
+        } catch (err) {
+            console.error("Gagal memeriksa tanggal close:", err);
         }
     }
 });
@@ -932,16 +932,27 @@ const handleSupplierSelect = (sup: any) => {
 };
 
 const handleSupKodeExit = async () => {
-    if (!formData.value.supKode) return;
+    const kode = formData.value.supKode.trim();
+    if (!kode) return;
     try {
-        const res = await api.get(
-            `/supplier/detail/${encodeURIComponent(formData.value.supKode)}`
+        const res = await api.get("/lookups/supplier", {
+            params: { q: kode, page: 1, limit: 20 },
+        });
+        const list = res.data?.data?.items || [];
+        const sup = list.find(
+            (item: any) =>
+                String(item.Kode || item.kode || "").toUpperCase() ===
+                kode.toUpperCase(),
         );
-        const sup = res.data?.data || res.data;
         if (sup) {
+            formData.value.supKode = sup.Kode || sup.kode || kode;
             formData.value.supNama = sup.Nama || sup.nama || "";
             formData.value.supAlamat = sup.Alamat || sup.alamat || "";
             formData.value.supKota = sup.Kota || sup.kota || "";
+        } else {
+            formData.value.supNama = "";
+            formData.value.supAlamat = "";
+            formData.value.supKota = "";
         }
     } catch (_) {
         formData.value.supNama = "";
