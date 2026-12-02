@@ -49,7 +49,7 @@ const TOLERANSI_JO: Record<string, number> = {
   LT: 0.08,
   VB: 0.14,
   BD: 0.01,
-  UM: 0.06,
+  UU: 0.06,
   SP: 0.14,
 };
 const toleransiBahan = computed(
