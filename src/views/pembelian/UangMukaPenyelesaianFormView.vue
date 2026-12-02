@@ -1104,9 +1104,10 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <span>No. BBK ATM</span><b class="mono">{{ form.no_bbk_atm }}</b>
         </div>
         <div class="laci-info">
-          Pilih sumber dana per baris di kolom Sumber Dana. Bagian Kas keluar
-          lewat BKK dan tidak boleh melebihi saldo laci. Bagian ATM keluar lewat
-          BBK dan boleh minus.
+          Pilih sumber dana per baris di kolom Sumber Dana. Semua belanja keluar
+          lewat satu BKK dari laci. Bagian yang bersumber ATM lebih dulu
+          dipindahkan ke laci lewat BBK (kredit ATM) dan BKM otomatis. Hanya
+          bagian Kas yang dibatasi saldo laci; ATM boleh minus.
         </div>
       </div>
 
