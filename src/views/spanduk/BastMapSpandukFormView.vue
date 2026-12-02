@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
@@ -15,6 +15,7 @@ import type {
   BastMapPayload,
   KesesuaianRow,
   MapOption,
+  ProofItem,
   SaveResponse,
 } from "@/services/spanduk/bastMapSpandukFormService";
 import api from "@/services/api";
@@ -141,6 +142,7 @@ const showSelesai = ref(false);
 const nomorTerakhir = ref("");
 // ── Tab: 0 = BAST, 1 = Gambar ──
 const TAB_GAMBAR = 1;
+const TAB_UPLOAD = 2;
 const activeTab = ref(0);
 
 // ── Gambar MAP (pola sama dengan halaman cetak) ──
@@ -192,6 +194,186 @@ const bukaGambarPenuh = () => {
   }
 };
 
+// ── Upload gambar hasil proof ──
+const PROOF_MAKS = 10;
+const PROOF_SISI = 1600;
+const TIPE_PROOF = ["image/jpeg", "image/png", "image/webp"];
+
+interface ProofAntrean {
+  key: number;
+  file: File;
+  preview: string;
+}
+
+const proofTersimpan = ref<ProofItem[]>([]);
+const proofAntrean = ref<ProofAntrean[]>([]);
+const isLoadingProof = ref(false);
+const isMemprosesProof = ref(false);
+const isUploadingProof = ref(false);
+let kunciAntrean = 0;
+let tokenProof = 0;
+
+const jumlahProof = computed(
+  () => proofTersimpan.value.length + proofAntrean.value.length,
+);
+
+// Kecilkan di browser sebelum upload (server tetap mengolah ulang)
+const kecilkanGambar = async (file: File): Promise<File> => {
+  try {
+    const bmp = await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    });
+    const skala = Math.min(1, PROOF_SISI / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * skala));
+    const h = Math.max(1, Math.round(bmp.height * skala));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bmp.close();
+      return file;
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.8),
+    );
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", {
+      type: "image/jpeg",
+    });
+  } catch {
+    return file;
+  }
+};
+
+const bersihkanAntrean = () => {
+  proofAntrean.value.forEach((a) => URL.revokeObjectURL(a.preview));
+  proofAntrean.value = [];
+};
+
+const muatProof = async (nomor: string) => {
+  if (!nomor) {
+    proofTersimpan.value = [];
+    return;
+  }
+  const token = ++tokenProof;
+  isLoadingProof.value = true;
+  try {
+    const hasil = await bastForm.getProof(nomor);
+    if (token === tokenProof) proofTersimpan.value = hasil;
+  } catch (e) {
+    if (token === tokenProof) {
+      toast.error(bastForm.pesanError(e, "Gagal memuat gambar proof."));
+    }
+  } finally {
+    if (token === tokenProof) isLoadingProof.value = false;
+  }
+};
+
+const kirimProof = async (nomor: string, files: File[]): Promise<boolean> => {
+  isUploadingProof.value = true;
+  try {
+    await bastForm.addProof(nomor, files);
+    await muatProof(nomor);
+    toast.success("Gambar proof berhasil diupload.");
+    return true;
+  } catch (e) {
+    toast.error(bastForm.pesanError(e, "Gagal upload gambar proof."), {
+      timeout: 6000,
+    });
+    return false;
+  } finally {
+    isUploadingProof.value = false;
+  }
+};
+
+// Dipanggil setelah BAST baru tersimpan, atau manual bila upload sebelumnya gagal
+const unggahAntrean = async (nomor: string) => {
+  if (!nomor || !proofAntrean.value.length) return;
+  const ok = await kirimProof(
+    nomor,
+    proofAntrean.value.map((a) => a.file),
+  );
+  if (ok) {
+    bersihkanAntrean();
+  } else {
+    toast.warning(
+      "BAST sudah tersimpan, tetapi gambar proof belum terupload. Klik tombol upload di tab Upload Gambar untuk mengulang.",
+      { timeout: 8000 },
+    );
+  }
+};
+
+const onProofFileChange = async (e: Event) => {
+  const input = e.target as HTMLInputElement;
+  const dipilih = Array.from(input.files ?? []);
+  input.value = "";
+  if (!dipilih.length) return;
+
+  const nomor = formData.value.header.mspk_nomor;
+  if (!nomor) {
+    toast.warning("Pilih MAP terlebih dahulu.");
+    return;
+  }
+  const salah = dipilih.find((f) => !TIPE_PROOF.includes(f.type));
+  if (salah) {
+    toast.warning(`File "${salah.name}" bukan gambar JPG, PNG, atau WEBP.`);
+    return;
+  }
+  const sisaSlot = PROOF_MAKS - jumlahProof.value;
+  if (dipilih.length > sisaSlot) {
+    toast.warning(
+      `Maksimal ${PROOF_MAKS} gambar per MAP (sisa slot ${Math.max(sisaSlot, 0)}).`,
+    );
+    return;
+  }
+
+  isMemprosesProof.value = true;
+  try {
+    const hasil = await Promise.all(dipilih.map(kecilkanGambar));
+    if (sudahAda.value) {
+      await kirimProof(nomor, hasil);
+    } else {
+      for (const f of hasil) {
+        proofAntrean.value.push({
+          key: ++kunciAntrean,
+          file: f,
+          preview: URL.createObjectURL(f),
+        });
+      }
+    }
+  } finally {
+    isMemprosesProof.value = false;
+  }
+};
+
+const hapusAntrean = (key: number) => {
+  const a = proofAntrean.value.find((x) => x.key === key);
+  if (a) URL.revokeObjectURL(a.preview);
+  proofAntrean.value = proofAntrean.value.filter((x) => x.key !== key);
+};
+
+const hapusProof = async (id: number) => {
+  if (!window.confirm("Hapus gambar proof ini?")) return;
+  try {
+    await bastForm.deleteProof(id);
+    toast.success("Gambar proof dihapus.");
+    await muatProof(formData.value.header.mspk_nomor);
+  } catch (e) {
+    toast.error(bastForm.pesanError(e, "Gagal menghapus gambar proof."));
+  }
+};
+
+const bukaProof = (url: string) => {
+  window.open(getFileUrl(url), "_blank");
+};
+
+onBeforeUnmount(bersihkanAntrean);
+
 const {
   isLoading,
   isSaving,
@@ -211,6 +393,9 @@ const {
       const d = await bastForm.getById(String(route.params.nomor));
       sudahAda.value = d.sudahAda;
       peringatan.value = d.peringatan;
+      if (d.sudahAda) {
+        void muatProof(d.header.mspk_nomor);
+      }
       return bangunState(d);
     } catch (e) {
       // Tampilkan alasan dari server (mis. belum punya LHK Proof), bukan pesan generik
@@ -232,6 +417,7 @@ const {
     nomorTerakhir.value = res.data?.nomor ?? formData.value.header.mspk_nomor;
     sudahAda.value = true;
     showSelesai.value = true;
+    void unggahAntrean(nomorTerakhir.value);
   },
   onFormReset: () => {
     sudahAda.value = false;
@@ -242,6 +428,9 @@ const {
     gambarUrl.value = "";
     gambarNomor.value = "";
     isLoadingGambar.value = false;
+    bersihkanAntrean();
+    proofTersimpan.value = [];
+    isUploadingProof.value = false;
   },
 });
 
@@ -272,6 +461,12 @@ const pilihMap = async (m: MapOption) => {
     sudahAda.value = d.sudahAda;
     peringatan.value = d.peringatan;
     formData.value = bangunState(d);
+    bersihkanAntrean(); // antrean milik MAP sebelumnya tidak ikut terbawa
+    if (d.sudahAda) {
+      void muatProof(m.Nomor);
+    } else {
+      proofTersimpan.value = [];
+    }
   } catch (e) {
     toast.error(bastForm.pesanError(e, "Gagal memuat data MAP."));
   } finally {
@@ -368,7 +563,13 @@ const validateSave = () => {
 
 // ── Setelah simpan ──
 const resetBaru = () => {
+  if (isUploadingProof.value) {
+    toast.warning("Tunggu upload gambar proof selesai.");
+    return;
+  }
   showSelesai.value = false;
+  bersihkanAntrean();
+  proofTersimpan.value = [];
   if (isEditMode.value) {
     router.replace({ name: "SpandukBastMapCreate" });
     return;
@@ -536,7 +737,7 @@ const cetakSekarang = () => {
       >
         <div class="tab-nav">
           <button
-            v-for="(t, i) in ['BAST', 'Gambar']"
+            v-for="(t, i) in ['BAST', 'Gambar MAP', 'Upload Gambar']"
             :key="i"
             type="button"
             class="tab-btn"
@@ -671,6 +872,92 @@ const cetakSekarang = () => {
               (Tidak ada gambar desain untuk MAP ini)
             </span>
           </div>
+        </div>
+
+        <!-- Tab Upload Gambar (hasil proof) -->
+        <div
+          v-show="activeTab === TAB_UPLOAD"
+          style="flex: 1; min-height: 0; display: flex; flex-direction: column"
+        >
+          <div v-if="!formData.header.mspk_nomor" class="upl-info">
+            Pilih MAP terlebih dahulu.
+          </div>
+          <template v-else>
+            <div class="upl-bar">
+              <input
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                class="upl-file"
+                :disabled="isMemprosesProof || isUploadingProof"
+                @change="onProofFileChange"
+              />
+              <span class="upl-count"
+                >{{ jumlahProof }} / {{ PROOF_MAKS }} gambar</span
+              >
+              <button
+                v-if="sudahAda && proofAntrean.length"
+                type="button"
+                class="upl-btn"
+                :disabled="isUploadingProof"
+                @click="unggahAntrean(formData.header.mspk_nomor)"
+              >
+                Upload {{ proofAntrean.length }} gambar tertunda
+              </button>
+              <span v-if="isMemprosesProof" class="upl-info"
+                >Memproses gambar...</span
+              >
+              <span v-else-if="isUploadingProof" class="upl-info"
+                >Mengupload...</span
+              >
+            </div>
+
+            <div v-if="!sudahAda && proofAntrean.length" class="warn-box">
+              Gambar akan diupload otomatis setelah BAST disimpan.
+            </div>
+
+            <div class="upl-grid">
+              <div
+                v-for="f in proofTersimpan"
+                :key="'s' + f.id"
+                class="upl-item"
+              >
+                <img
+                  :src="getFileUrl(f.url)"
+                  class="upl-img"
+                  title="Klik untuk membuka ukuran penuh"
+                  @click="bukaProof(f.url)"
+                />
+                <div class="upl-name" :title="f.originalName">
+                  {{ f.originalName }}
+                </div>
+                <button type="button" class="upl-del" @click="hapusProof(f.id)">
+                  ✕
+                </button>
+              </div>
+              <div
+                v-for="a in proofAntrean"
+                :key="'a' + a.key"
+                class="upl-item"
+              >
+                <img :src="a.preview" class="upl-img" />
+                <div class="upl-name" :title="a.file.name">
+                  {{ a.file.name }}
+                </div>
+                <span class="upl-badge">Belum diupload</span>
+                <button
+                  type="button"
+                  class="upl-del"
+                  @click="hapusAntrean(a.key)"
+                >
+                  ✕
+                </button>
+              </div>
+              <div v-if="!isLoadingProof && jumlahProof === 0" class="upl-info">
+                Belum ada gambar proof.
+              </div>
+            </div>
+          </template>
         </div>
       </div>
     </template>
@@ -1033,5 +1320,93 @@ const cetakSekarang = () => {
   background: #ffebee;
   border-color: #ef9a9a;
   color: #b71c1c;
+}
+.upl-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+  font-size: 11px;
+}
+.upl-file {
+  font-size: 11px;
+}
+.upl-count {
+  font-weight: 600;
+  color: #555;
+}
+.upl-btn {
+  border: 1px solid #1565c0;
+  background: #1565c0;
+  color: white;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.upl-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.upl-info {
+  font-size: 11px;
+  color: #757575;
+  font-style: italic;
+}
+.upl-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.upl-item {
+  position: relative;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  padding: 4px;
+  background: #fafafa;
+  font-size: 11px;
+}
+.upl-img {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 3px;
+  cursor: zoom-in;
+  display: block;
+}
+.upl-name {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #424242;
+}
+.upl-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #e65100;
+}
+.upl-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.9);
+  border: none;
+  border-radius: 3px;
+  color: #c62828;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+.upl-del:hover {
+  background: #ffcdd2;
 }
 </style>

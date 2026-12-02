@@ -140,3 +140,31 @@ export const setKeputusan = (
   nomor: string,
   payload: { keputusan: "LANJUT" | "ULANG"; alasan: string },
 ) => api.put(`${BASE}/${encodeURIComponent(nomor)}/keputusan`, payload);
+
+export interface ProofItem {
+  id: number;
+  filename: string;
+  originalName: string;
+  url: string;
+  userUpload: string;
+  dateUpload: string;
+}
+
+export const getProof = async (nomor: string): Promise<ProofItem[]> => {
+  const res = await api.get<{ data: ProofItem[] }>(
+    `${BASE}/${encodeURIComponent(nomor)}/proof`,
+  );
+  return res.data.data;
+};
+
+export const addProof = async (nomor: string, files: File[]): Promise<void> => {
+  const fd = new FormData();
+  files.forEach((f) => fd.append("files", f));
+  await api.post(`${BASE}/${encodeURIComponent(nomor)}/proof`, fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+};
+
+export const deleteProof = async (id: number): Promise<void> => {
+  await api.delete(`${BASE}/proof/${id}`);
+};
