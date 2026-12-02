@@ -35,13 +35,22 @@ const authStore = useAuthStore();
 
 const BROWSE_PATH = "/garmen/barang/koreksi-stok";
 
+const BAGIAN_SUPERADMIN = ["EDP", "DIREKSI", "AUDIT"];
+const isSuperadmin = computed(() =>
+  BAGIAN_SUPERADMIN.includes(
+    (authStore.user?.bagian ?? "").trim().toUpperCase(),
+  ),
+);
+
 function getLocalDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
     d.getDate(),
   ).padStart(2, "0")}`;
 }
 
-const isCabangLocked = computed(() => !!authStore.user?.cabang);
+const isCabangLocked = computed(
+  () => !!authStore.user?.cabang && !isSuperadmin.value,
+);
 const cabangOptions = computed(() => {
   if (isCabangLocked.value) return [authStore.user?.cabang || ""];
   return ["P01", "P02", "P03", "P04", "P05", "HO-"];
@@ -184,7 +193,7 @@ const isSaveBlocked = computed(() =>
 // gak konflik dengan hasil fetch pas edit mode.
 const initCreateDefaults = () => {
   if (!isEditMode.value) {
-    fd.value.cabang = cabangOptions.value[0];
+    fd.value.cabang = authStore.user?.cabang || cabangOptions.value[0];
   }
 };
 
@@ -339,6 +348,51 @@ const onBarangSelected = (item: any) => {
   fetchBarangIntoRow(idx, item.Kode);
 };
 
+// Stok awal dihitung per cabang. Saat cabang diganti, semua baris dimuat ulang
+// supaya Stok Awal/Selisih tidak tertinggal di cabang lama. Jumlah koreksi
+// yang sudah diisi dipertahankan. Baris yang gagal (mis. sudah ada koreksi di
+// cabang baru pada tanggal itu) dihapus dengan pemberitahuan.
+const onCabangChange = async (cabBaru: string) => {
+  const idxs = fd.value.rows
+    .map((r, i) => (r.kode ? i : -1))
+    .filter((i) => i >= 0);
+  if (idxs.length === 0) return;
+
+  const hasil = await Promise.allSettled(
+    idxs.map((i) =>
+      koreksiStokFormService.resolveKode(
+        fd.value.jenis,
+        fd.value.rows[i].kode,
+        cabBaru,
+        fd.value.tanggal,
+        isEditMode.value ? fd.value.nomor : "",
+      ),
+    ),
+  );
+
+  const gagal: string[] = [];
+  const hapus: number[] = [];
+  hasil.forEach((h, n) => {
+    const i = idxs[n];
+    const row = fd.value.rows[i];
+    if (h.status === "fulfilled") {
+      row.stok = Number(h.value.data.data.Stok) || 0;
+      row.selisih = Number(row.jumlah || 0) - row.stok;
+    } else {
+      gagal.push(row.kode);
+      hapus.push(i);
+    }
+  });
+
+  hapus.reverse().forEach((i) => fd.value.rows.splice(i, 1));
+  ensureTrailingBlankRow(fd.value.rows);
+  if (gagal.length > 0) {
+    toast.warning(
+      `Baris dihapus karena tidak bisa dimuat untuk cabang ${cabBaru}: ${gagal.join(", ")}`,
+    );
+  }
+};
+
 const onKodeKeydown = (e: KeyboardEvent, idx: number) => {
   if (e.key === "F1") {
     e.preventDefault();
@@ -462,6 +516,7 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
             density="compact"
             hide-details
             :disabled="isCabangLocked"
+            @update:model-value="onCabangChange"
           />
         </div>
 

@@ -67,6 +67,19 @@ const totalAlokasi = computed(() => {
   );
 });
 
+const KET_CHARS_PER_LINE = 75; // perkiraan karakter per baris di font 8pt
+const KET_MAX_LINES_1COL = 38; // perkiraan baris yang muat di 1 kolom
+
+const ketLines = computed(() => keteranganProduksiLengkap.value.split("\n"));
+
+const ketDuaKolom = computed(() => {
+  const visual = ketLines.value.reduce(
+    (sum, l) => sum + Math.max(1, Math.ceil(l.length / KET_CHARS_PER_LINE)),
+    0,
+  );
+  return visual > KET_MAX_LINES_1COL;
+});
+
 const namaToko = (a: any) =>
   a.toko || a.nama_toko || a.namaToko || a.nama || "-";
 
@@ -713,11 +726,15 @@ onMounted(async () => {
             <div class="garmen-kanan">
               <div class="ket-box ket-section">
                 <div class="ket-title">Ket. Produksi :</div>
-                <pre
-                  class="ket-produksi"
+                <div
+                  class="ket-cols"
+                  :class="{ 'ket-2col': ketDuaKolom }"
                   :style="{ fontSize: ketFontPt + 'pt' }"
-                  >{{ keteranganProduksiLengkap }}</pre
                 >
+                  <div v-for="(line, i) in ketLines" :key="i" class="ket-line">
+                    {{ line }}
+                  </div>
+                </div>
               </div>
 
               <!-- ALOKASI INLINE: di bawah Ket. Produksi -->
@@ -1913,6 +1930,19 @@ onMounted(async () => {
 .alokasi-side-table.sz-sm td:nth-child(2),
 .alokasi-side-table.sz-xs td:nth-child(2) {
   width: 42%;
+}
+.ket-cols {
+  font-family: inherit;
+  line-height: 1.35;
+}
+.ket-line {
+  white-space: pre-wrap;
+  break-inside: avoid; /* satu entri tidak terbelah antar kolom */
+}
+.ket-2col {
+  column-count: 2;
+  column-gap: 8px;
+  column-rule: 1px dotted #999; /* garis tipis pemisah, opsional */
 }
 
 @media screen {
