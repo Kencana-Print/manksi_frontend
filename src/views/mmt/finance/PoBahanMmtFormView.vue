@@ -852,7 +852,6 @@ const authStore = useAuthStore();
 
 // ASUMSI: Konstanta dari Delphi
 const API_BASE_URL = "/mmt/po-bahan-mmt";
-const API_SUPPLIER_DETAIL = "/supplier/detail";
 const API_UNFULFILLED_MB_DETAIL = `${API_BASE_URL}/unfulfilled-mb-detail`;
 const API_MASTER_BAHAN_DETAIL_SINGLE = "/master/bahan/mmt";
 
@@ -1154,19 +1153,31 @@ const formatCurrency = (value: number) => {
 };
 
 const handleSupKodeExit = async () => {
-    if (!formData.supKode) return;
+    const kode = formData.supKode.trim();
+    if (!kode) return;
     try {
-        const response = await api.get(
-            `${API_SUPPLIER_DETAIL}/${formData.supKode}`,
+        const response = await api.get("/lookups/supplier", {
+            params: { q: kode, page: 1, limit: 20 },
+        });
+        const list = response.data?.data?.items || [];
+        const detail = list.find(
+            (item: any) =>
+                String(item.Kode || item.kode || "").toUpperCase() ===
+                kode.toUpperCase(),
         );
-        const detail = response.data;
-        formData.supNama = detail.Nama;
-        formData.supAlamat = detail.Alamat;
-        formData.supKota = detail.Kota;
+        if (!detail) {
+            throw new Error("Kode Supplier tidak ditemukan.");
+        }
+        formData.supKode = detail.Kode || detail.kode || kode;
+        formData.supNama = detail.Nama || detail.nama || "";
+        formData.supAlamat = detail.Alamat || detail.alamat || "";
+        formData.supKota = detail.Kota || detail.kota || "";
     } catch (error) {
         toast.error("Kode Supplier tidak ditemukan.");
         formData.supKode = "";
         formData.supNama = "";
+        formData.supAlamat = "";
+        formData.supKota = "";
     }
 };
 
