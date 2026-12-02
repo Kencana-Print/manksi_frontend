@@ -366,8 +366,8 @@
                                 <th style="width: 60px" class="tr">Roll</th>
                                 <th style="width: 60px" class="tr">P (m)</th>
                                 <th style="width: 60px" class="tr">L (m)</th>
-                                <th style="width: 75px" class="tr">M²/Roll</th>
-                                <th style="width: 75px" class="tr">Qty Roll</th>
+                                <th style="width: 75px" class="tr">M²</th>
+                                <th style="width: 75px" class="tr">Qty</th>
                                 <th style="width: 115px" class="tr">Harga</th>
                                 <th style="width: 65px" class="tr">Diskon%</th>
                                 <th style="width: 120px" class="tr">Total</th>
@@ -975,19 +975,7 @@ const handleAccManager = async () => {
 
 const isPerM2 = (item: DetailItem): boolean => {
     const sHrg = (item.satuanHarga || "").toLowerCase().trim();
-    if (sHrg === "m2" || sHrg === "m²") return true;
-    if (
-        sHrg === "roll" ||
-        sHrg === "qty" ||
-        sHrg === "pcs" ||
-        sHrg === "lembar"
-    )
-        return false;
-    const panjang = Number(item.panjang) || 0;
-    const lebar = Number(item.lebar) || 0;
-    const m2Luas =
-        Number(item.m2) || (panjang * lebar > 0 ? panjang * lebar : 0);
-    return m2Luas > 0;
+    return sHrg === "m2" || sHrg === "m²";
 };
 
 const calculateTotal = (item: DetailItem): number => {
@@ -1832,12 +1820,9 @@ const loaddataall = async (nomor: string) => {
             const m2Calculated = p * l;
             const m2Value = Number(d.m2 || d.M2) || m2Calculated;
 
-            let sHrg = (d.satuanHarga || d.brg_satuan_harga || d.sat_hrg || "")
+            const sHrg = (d.satuanHarga || d.brg_satuan_harga || d.sat_hrg || "")
                 .toLowerCase()
                 .trim();
-            if (!sHrg && m2Value > 0) {
-                sHrg = "m2";
-            }
 
             const item: DetailItem = {
                 ...createEmptyDetail(),
