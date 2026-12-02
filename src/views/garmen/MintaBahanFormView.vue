@@ -86,6 +86,7 @@ const initialData = {
   pin_status: "",
   pin_acc: "",
   pin_dipakai: "",
+  kunciSpk: false,
   details: [] as DetailItem[],
 };
 
@@ -125,6 +126,7 @@ const {
       pin_status: h.pin_status || "",
       pin_acc: h.pin_acc,
       pin_dipakai: h.pin_dipakai,
+      kunciSpk: Number(h.min_kunci_spk) === 1,
       details: res.data.data.details,
     };
   },
@@ -153,10 +155,17 @@ const isSpanduk = computed(() =>
 const divisiOptions = computed(() =>
   isSpanduk.value ? DIVISI_SPANDUK : DIVISI_GARMEN,
 );
-// Garmen + Keterangan BARU: Pcs, Babaran, Jumlah dikunci dari MKB
-const qtyTerkunci = computed(
-  () => !isSpanduk.value && formData.value.keterangan === "BARU",
+// Garmen + BARU: qty dari MKB. Spanduk + BARU (SPK): bahan dan qty dari pemakaian bahan SPK
+const qtyTerkunci = computed(() =>
+  isSpanduk.value
+    ? formData.value.kunciSpk
+    : formData.value.keterangan === "BARU",
 );
+const terkunciPenuh = computed(
+  () => isSpanduk.value && formData.value.kunciSpk,
+);
+// Permintaan Spanduk terkunci yang sudah tersimpan: SPK dan Keterangan tidak boleh diganti
+const spkDikunciEdit = computed(() => isEditMode.value && terkunciPenuh.value);
 
 const fmtUkuran = (v: number | string | null | undefined) =>
   v === null || v === undefined || v === ""
@@ -238,12 +247,17 @@ const onSpkSelected = async (spk: any) => {
     const data = res.data.data;
     formData.value.namaSpk = data.spkInfo.Nama;
     formData.value.jumlahSpk = data.spkInfo.Jumlah;
+    formData.value.kunciSpk = Boolean(data.terkunci);
 
-    if (data.mkbHeader) {
+    if (data.terkunci) {
+      formData.value.mkbNomor = "";
+      formData.value.mkbTanggal = "";
+      formData.value.details = data.mkbDetails;
+    } else if (data.mkbHeader) {
       formData.value.mkbNomor = data.mkbHeader.nomor;
       formData.value.mkbTanggal = data.mkbHeader.tanggal;
       formData.value.details = data.mkbDetails;
-    } else if (qtyTerkunci.value) {
+    } else if (!isSpanduk.value && formData.value.keterangan === "BARU") {
       formData.value.details = [];
       toast.warning(
         "SPK/MAP tsb belum punya MKB. Keterangan BARU tidak bisa dibuat tanpa MKB.",
@@ -264,12 +278,19 @@ const onSpkSelected = async (spk: any) => {
       ];
     }
   } catch (e: any) {
+    formData.value.kunciSpk = false;
     toast.warning(e.response?.data?.message || "Gagal mengambil info SPK.");
   }
 };
 
+const openSpkModal = () => {
+  if (spkDikunciEdit.value) return;
+  showSpkModal.value = true;
+};
+
 // Fungsi untuk membuka modal bahan dari baris tertentu
 const openBahanLookup = (index: number) => {
+  if (terkunciPenuh.value) return;
   if (!formData.value.spk) {
     return toast.warning("Pilih SPK diisi dulu ya!");
   }
@@ -324,7 +345,7 @@ const calculateJumlah = (item: any) => {
 
 const validateBeforeSave = () => {
   if (!formData.value.spk) return toast.warning("Pilih SPK terlebih dahulu.");
-  if (qtyTerkunci.value && !formData.value.mkbNomor)
+  if (!isSpanduk.value && qtyTerkunci.value && !formData.value.mkbNomor)
     return toast.warning("SPK/MAP tsb belum punya MKB.");
   if (formData.value.details.some((d: DetailItem) => !d.kode || d.jumlah <= 0))
     return toast.warning("Lengkapi detail barang.");
@@ -460,7 +481,7 @@ watch(isSpanduk, (spandukBaru) => {
           hide-details
           class="mb-2"
           readonly
-          @click:append-inner="showSpkModal = true"
+          @click:append-inner="openSpkModal"
           color="primary"
         >
           <template #append-inner>
@@ -468,7 +489,7 @@ watch(isSpanduk, (spandukBaru) => {
               :size="16"
               :stroke-width="1.7"
               style="cursor: pointer"
-              @click="showSpkModal = true"
+              @click="openSpkModal"
             />
           </template>
         </v-text-field>
@@ -500,6 +521,7 @@ watch(isSpanduk, (spandukBaru) => {
           density="compact"
           variant="outlined"
           hide-details
+          :disabled="spkDikunciEdit"
           class="mb-2"
         />
 
@@ -618,12 +640,20 @@ watch(isSpanduk, (spandukBaru) => {
                     </option>
                   </select>
                 </td>
-                <td><input v-model="item.ket" class="cell-input" /></td>
+                <td>
+                  <input
+                    v-model="item.ket"
+                    class="cell-input"
+                    :class="{ 'cell-ro': terkunciPenuh }"
+                    :readonly="terkunciPenuh"
+                  />
+                </td>
                 <td class="text-center">
                   <v-btn
                     size="x-small"
                     variant="text"
                     color="error"
+                    :disabled="terkunciPenuh"
                     @click="formData.details.splice(index, 1)"
                   >
                     <IconTrash :size="14" :stroke-width="1.7" />
@@ -653,7 +683,11 @@ watch(isSpanduk, (spandukBaru) => {
             Tambah Baris
           </v-btn>
           <span v-if="qtyTerkunci" class="text-caption text-grey-darken-1 ml-3">
-            Qty dikunci dari MKB (Keterangan BARU)
+            {{
+              isSpanduk
+                ? "Bahan dan qty dikunci dari pemakaian bahan SPK. Kekurangan: buat permintaan baru dengan Keterangan TAMBAHAN."
+                : "Qty dikunci dari MKB (Keterangan BARU)"
+            }}
           </span>
           <v-spacer />
           <div class="text-caption font-weight-bold">

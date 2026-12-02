@@ -116,6 +116,7 @@ import {
   IconQrcode,
   IconTicket,
   IconShieldLock,
+  IconBoxMultiple,
 } from "@tabler/icons-vue";
 import { useMemoInternal } from "@/composables/useMemoInternal";
 
@@ -606,7 +607,12 @@ export const createMenuItems = (): NavItem[] => {
             },
           ],
         },
-        { divider: true },
+        {
+          title: "Pemakaian Bahan",
+          to: "/spanduk/pemakaian-bahan",
+          icon: IconBoxMultiple,
+          menuId: 2001,
+        },
         {
           title: "Cetak BAST MAP",
           to: "/spanduk/bast-map",

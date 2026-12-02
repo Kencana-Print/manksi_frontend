@@ -1748,6 +1748,39 @@ const router = createRouter({
         title: "Cetak Form Mutasi (Sample)",
       },
     },
+    {
+      path: "/spanduk/pemakaian-bahan",
+      name: "SpandukPemakaianBahan",
+      component: () => import("@/views/spanduk/PemakaianBahanView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2001",
+        title: "Pemakaian Bahan",
+      },
+    },
+    {
+      path: "/spanduk/pemakaian-bahan/create",
+      name: "SpandukPemakaianBahanCreate",
+      component: () => import("@/views/spanduk/PemakaianBahanFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2001",
+        title: "Tambah Pemakaian Bahan",
+      },
+    },
+    {
+      path: "/spanduk/pemakaian-bahan/edit/:nomor",
+      name: "SpandukPemakaianBahanEdit",
+      component: () => import("@/views/spanduk/PemakaianBahanFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2001",
+        title: "Ubah Pemakaian Bahan",
+      },
+    },
     // {
     //   path: "/spanduk/mutasi-produksi",
     //   name: "SpandukMutasiProduksi",

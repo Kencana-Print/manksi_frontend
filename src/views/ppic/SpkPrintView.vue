@@ -810,6 +810,18 @@ onMounted(async () => {
                   <td class="w-colon-so">:</td>
                   <td colspan="3">{{ spk.spk_kain }}</td>
                 </tr>
+                <tr v-if="spk.spk_bhn_butuh_yard != null">
+                  <td class="w-label-so">Butuh Bahan</td>
+                  <td class="w-colon-so">:</td>
+                  <td colspan="3" class="fw-so">
+                    {{
+                      Number(spk.spk_bhn_butuh_yard).toLocaleString("id-ID", {
+                        maximumFractionDigits: 3,
+                      })
+                    }}
+                    Yard
+                  </td>
+                </tr>
                 <tr>
                   <td class="w-label-so">Gramasi</td>
                   <td class="w-colon-so">:</td>

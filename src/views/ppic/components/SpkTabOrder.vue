@@ -62,13 +62,18 @@ const toleransiBahan = computed(
 );
 
 // Kebutuhan bahan = (Panjang + Toleransi) x Jumlah SO (meter lari, lebar tidak dihitung)
-const kebutuhanBahan = computed(
+// Sama dengan METER_PER_YARD di spkFormService.js (pembulatan lapangan)
+const FAKTOR_YARD = 0.9;
+const kebutuhanMentah = computed(
   () =>
-    Math.round(
-      ((Number(props.formData.so_panjang) || 0) + toleransiBahan.value) *
-        (Number(props.formData.so_jumlah) || 0) *
-        1000,
-    ) / 1000,
+    ((Number(props.formData.so_panjang) || 0) + toleransiBahan.value) *
+    (Number(props.formData.so_jumlah) || 0),
+);
+const kebutuhanBahan = computed(
+  () => Math.round(kebutuhanMentah.value * 1000) / 1000,
+);
+const kebutuhanYard = computed(
+  () => Math.round((kebutuhanMentah.value / FAKTOR_YARD) * 1000) / 1000,
 );
 const selisihStok = computed(
   () => (Number(props.formData.so_bhn_stok) || 0) - kebutuhanBahan.value,
@@ -933,19 +938,21 @@ onMounted(async () => {
       >
         <div class="sec-title">Pemakaian Bahan</div>
         <template v-if="formData.so_bhn_kode">
+          <div class="pb-bahan">
+            {{ formData.so_bhn_kode }} - {{ formData.so_bhn_nama }}
+          </div>
           <table class="pb-table">
             <thead>
               <tr>
-                <th>Bahan</th>
                 <th class="tr">Panjang</th>
                 <th class="tr">Toleransi</th>
                 <th class="tr">Jml SO</th>
                 <th class="tr">Butuh (Mtr)</th>
+                <th class="tr">Butuh (Yard)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>{{ formData.so_bhn_kode }} - {{ formData.so_bhn_nama }}</td>
                 <td class="tr">
                   {{ fmtQty(Number(formData.so_panjang) || 0) }}
                 </td>
@@ -954,11 +961,13 @@ onMounted(async () => {
                   {{ fmtQty(Number(formData.so_jumlah) || 0) }}
                 </td>
                 <td class="tr fw-bold">{{ fmtQty(kebutuhanBahan) }}</td>
+                <td class="tr fw-bold">{{ fmtQty(kebutuhanYard) }}</td>
               </tr>
             </tbody>
           </table>
           <div class="mkb-empty" style="padding: 6px 0 0; text-align: left">
-            Butuh = (Panjang + Toleransi) × Jml SO
+            Butuh (Mtr) = (Panjang + Toleransi) × Jml SO. Butuh (Yard) = Butuh
+            (Mtr) ÷ 0.9
           </div>
         </template>
         <div v-else class="mkb-empty">Bahan belum dipilih.</div>
@@ -1047,7 +1056,7 @@ onMounted(async () => {
   gap: 8px;
 }
 .order-right {
-  width: 320px;
+  width: 480px;
   flex-shrink: 0;
 }
 
@@ -1409,15 +1418,23 @@ onMounted(async () => {
 .pb-table th {
   background: #1565c0;
   color: white;
-  padding: 4px 6px;
+  padding: 5px 8px;
   font-weight: 600;
   text-align: left;
+  white-space: nowrap;
 }
 .pb-table th.tr {
   text-align: right;
 }
 .pb-table td {
-  padding: 4px 6px;
+  padding: 5px 8px;
   border-bottom: 1px solid #f0f0f0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pb-bahan {
+  font-weight: 600;
+  color: #212121;
+  margin-bottom: 6px;
 }
 </style>
