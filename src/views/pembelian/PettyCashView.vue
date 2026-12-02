@@ -1224,7 +1224,7 @@ const pdHeaders = [
             tersedia: <strong>{{ numFmt(infoLaci.tersedia) }}</strong>
           </div>
           <div v-if="infoLaci.atmMilik.length">
-            ATM Anda:
+            ATM sumber dana:
             <span v-for="(a, i) in infoLaci.atmMilik" :key="a.kode">
               {{ a.nama }} ({{ numFmt(a.saldo) }}){{
                 i < infoLaci.atmMilik.length - 1 ? ", " : ""

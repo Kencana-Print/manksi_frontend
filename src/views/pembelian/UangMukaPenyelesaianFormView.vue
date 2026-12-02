@@ -1276,7 +1276,13 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <table class="rl-table">
             <thead>
               <tr>
-                <th v-for="c in kolomTampil" :key="c.key">{{ c.label }}</th>
+                <th
+                  v-for="c in kolomTampil"
+                  :key="c.key"
+                  :class="{ 'col-sumber': c.key === 'sumber' }"
+                >
+                  {{ c.label }}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -1353,7 +1359,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                 <td class="tr fw">{{ fmt(d.total) }}</td>
 
                 <!-- Sumber dana (khusus Penyerahan Dana Belanja): laci Kas atau ATM -->
-                <td v-if="form.mode_pd">
+                <td v-if="form.mode_pd" class="col-sumber">
                   <select
                     v-if="d.ga !== 1"
                     class="cell-inp"
@@ -2522,6 +2528,10 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
 .rl-table th:nth-child(25),
 .rl-table td:nth-child(25) {
   width: 28px;
+}
+.rl-table th.col-sumber,
+.rl-table td.col-sumber {
+  width: 160px;
 }
 /* ── Freeze kolom 1–7 (Kode s/d Qty Beli) ── */
 .rl-table th:nth-child(-n + 7),
