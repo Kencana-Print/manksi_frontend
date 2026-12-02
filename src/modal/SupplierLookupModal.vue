@@ -22,7 +22,7 @@
           clearable
           class="mb-4 flex-shrink-0"
           hide-details
-          @keyup.enter="fetchSuppliers"
+          @keyup.enter="fetchSuppliers(searchTerm)"
         ></v-text-field>
 
         <v-data-table
@@ -111,11 +111,14 @@ const headers = [
 
 // --- API & Logic (TETAP SAMA) ---
 
-const fetchSuppliers = async (query: string) => {
+const fetchSuppliers = async (query = "") => {
     isLoading.value = true;
     try {
-        const response = await api.get<ApiResponse>('/supplier', { params: { q: query } });
-        suppliers.value = response.data.data || []; 
+        const q = typeof query === "string" ? query.trim() : searchTerm.value.trim();
+        const response = await api.get<any>('/lookups/supplier', {
+            params: { q, page: 1, limit: 200 },
+        });
+        suppliers.value = response.data?.data?.items || response.data?.data || [];
     } catch (error) {
         const err = error as AxiosError<{ message?: string }>;
         
@@ -139,10 +142,9 @@ const filteredSuppliers = computed(() => {
     }
     const lowerCaseSearch = searchTerm.value.toLowerCase();
     return suppliers.value.filter(supplier => 
-      // FIX: Menggunakan Kode, Nama, Kota
-      supplier.Kode.toLowerCase().includes(lowerCaseSearch) ||
-      supplier.Nama.toLowerCase().includes(lowerCaseSearch) ||
-      supplier.Kota.toLowerCase().includes(lowerCaseSearch)
+      (supplier.Kode || '').toLowerCase().includes(lowerCaseSearch) ||
+      (supplier.Nama || '').toLowerCase().includes(lowerCaseSearch) ||
+      (supplier.Kota || '').toLowerCase().includes(lowerCaseSearch)
     );
 });
 
@@ -152,7 +154,7 @@ const selectSupplier = (supplier: Supplier) => {
     emit('close'); // Tutup modal
 };
 
-onMounted(fetchSuppliers);
+onMounted(() => fetchSuppliers(searchTerm.value));
 
 // Tambahkan watch untuk memuat ulang data saat searchTerm berubah (Opsional)
 /* Jika Anda ingin pencarian dilakukan setiap kali user mengetik, gunakan watch dengan debounce:

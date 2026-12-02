@@ -366,8 +366,8 @@
                                 <th style="width: 60px" class="tr">Roll</th>
                                 <th style="width: 60px" class="tr">P (m)</th>
                                 <th style="width: 60px" class="tr">L (m)</th>
-                                <th style="width: 75px" class="tr">M²/Roll</th>
-                                <th style="width: 75px" class="tr">Qty Roll</th>
+                                <th style="width: 75px" class="tr">M²</th>
+                                <th style="width: 75px" class="tr">Qty</th>
                                 <th style="width: 115px" class="tr">Harga</th>
                                 <th style="width: 65px" class="tr">Diskon%</th>
                                 <th style="width: 120px" class="tr">Total</th>
@@ -852,7 +852,6 @@ const authStore = useAuthStore();
 
 // ASUMSI: Konstanta dari Delphi
 const API_BASE_URL = "/mmt/po-bahan-mmt";
-const API_SUPPLIER_DETAIL = "/supplier/detail";
 const API_UNFULFILLED_MB_DETAIL = `${API_BASE_URL}/unfulfilled-mb-detail`;
 const API_MASTER_BAHAN_DETAIL_SINGLE = "/master/bahan/mmt";
 
@@ -976,19 +975,7 @@ const handleAccManager = async () => {
 
 const isPerM2 = (item: DetailItem): boolean => {
     const sHrg = (item.satuanHarga || "").toLowerCase().trim();
-    if (sHrg === "m2" || sHrg === "m²") return true;
-    if (
-        sHrg === "roll" ||
-        sHrg === "qty" ||
-        sHrg === "pcs" ||
-        sHrg === "lembar"
-    )
-        return false;
-    const panjang = Number(item.panjang) || 0;
-    const lebar = Number(item.lebar) || 0;
-    const m2Luas =
-        Number(item.m2) || (panjang * lebar > 0 ? panjang * lebar : 0);
-    return m2Luas > 0;
+    return sHrg === "m2" || sHrg === "m²";
 };
 
 const calculateTotal = (item: DetailItem): number => {
@@ -1154,19 +1141,31 @@ const formatCurrency = (value: number) => {
 };
 
 const handleSupKodeExit = async () => {
-    if (!formData.supKode) return;
+    const kode = formData.supKode.trim();
+    if (!kode) return;
     try {
-        const response = await api.get(
-            `${API_SUPPLIER_DETAIL}/${formData.supKode}`,
+        const response = await api.get("/lookups/supplier", {
+            params: { q: kode, page: 1, limit: 20 },
+        });
+        const list = response.data?.data?.items || [];
+        const detail = list.find(
+            (item: any) =>
+                String(item.Kode || item.kode || "").toUpperCase() ===
+                kode.toUpperCase(),
         );
-        const detail = response.data;
-        formData.supNama = detail.Nama;
-        formData.supAlamat = detail.Alamat;
-        formData.supKota = detail.Kota;
+        if (!detail) {
+            throw new Error("Kode Supplier tidak ditemukan.");
+        }
+        formData.supKode = detail.Kode || detail.kode || kode;
+        formData.supNama = detail.Nama || detail.nama || "";
+        formData.supAlamat = detail.Alamat || detail.alamat || "";
+        formData.supKota = detail.Kota || detail.kota || "";
     } catch (error) {
         toast.error("Kode Supplier tidak ditemukan.");
         formData.supKode = "";
         formData.supNama = "";
+        formData.supAlamat = "";
+        formData.supKota = "";
     }
 };
 
@@ -1821,12 +1820,9 @@ const loaddataall = async (nomor: string) => {
             const m2Calculated = p * l;
             const m2Value = Number(d.m2 || d.M2) || m2Calculated;
 
-            let sHrg = (d.satuanHarga || d.brg_satuan_harga || d.sat_hrg || "")
+            const sHrg = (d.satuanHarga || d.brg_satuan_harga || d.sat_hrg || "")
                 .toLowerCase()
                 .trim();
-            if (!sHrg && m2Value > 0) {
-                sHrg = "m2";
-            }
 
             const item: DetailItem = {
                 ...createEmptyDetail(),
