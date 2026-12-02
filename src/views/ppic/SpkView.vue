@@ -327,6 +327,23 @@ const onDelete = async (item: any) => {
   }
 };
 
+// Ukuran SPK spanduk: gabungan Panjang x Lebar (sama seperti surat jalan).
+// Kalau Panjang/Lebar kosong, pakai isi kolom Ukuran bawaan.
+const fmtDim = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? String(n) : "";
+};
+const ukuranGabungan = (it: {
+  Panjang?: unknown;
+  Lebar?: unknown;
+  Ukuran?: string;
+}) => {
+  const p = fmtDim(it.Panjang);
+  const l = fmtDim(it.Lebar);
+  if (p && l) return `${p} x ${l}`;
+  return it.Ukuran || "";
+};
+
 const onExport = async () => {
   if (!items.value?.length)
     return toast.warning("Tidak ada data untuk diekspor.");
@@ -481,6 +498,7 @@ const onExport = async () => {
     columns,
     items.value.map((it: any) => ({
       ...it,
+      Ukuran: ukuranGabungan(it),
       Tanggal: formatTanggalSingkat(it.Tanggal),
       Dateline: formatTanggalSingkat(it.Dateline),
     })),
@@ -1028,6 +1046,8 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
         {{ item.Nama }}
       </span>
     </template>
+
+    <template #item.Ukuran="{ item }">{{ ukuranGabungan(item) }}</template>
 
     <template #item.IsSO="{ item }">
       <v-chip v-if="item.IsSO" size="x-small" color="primary" variant="tonal"
