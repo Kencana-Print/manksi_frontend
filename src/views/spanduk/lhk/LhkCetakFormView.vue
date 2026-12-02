@@ -62,6 +62,7 @@ interface KaryawanRow {
 }
 
 interface KainRow {
+  spk: string;
   kode: string;
   nama: string;
   lebar: string;
@@ -88,6 +89,7 @@ interface FormState {
 }
 
 const num = (v: unknown) => Number(v) || 0;
+const normSpk = (s: string) => s.trim().toUpperCase();
 
 const barisKosong = (): FormRow => ({
   spk: "",
@@ -101,7 +103,8 @@ const barisKosong = (): FormRow => ({
   plgInfo: "",
 });
 
-const barisKainKosong = (): KainRow => ({
+const barisKainKosong = (spk = ""): KainRow => ({
+  spk,
   kode: "",
   nama: "",
   lebar: "",
@@ -156,7 +159,11 @@ const bangunPayload = (data: FormState): LhkCetakPayload => ({
   // Baris kain tanpa bahan tidak dikirim
   Kain: data.kain
     .filter((r) => r.kode !== "")
-    .map((r) => ({ Kode_Bahan: r.kode, Qty_Meter: num(r.qtyMeter) })),
+    .map((r) => ({
+      Nomor_SPK: r.spk.trim(),
+      Kode_Bahan: r.kode,
+      Qty_Meter: num(r.qtyMeter),
+    })),
 });
 
 const {
@@ -186,7 +193,10 @@ const {
       plgOtomatis: r.Plangkan_Otomatis === true,
       plgInfo: "",
     }));
+    // Kain lama tanpa SPK: kalau LHK hanya punya satu SPK, otomatis dinempelkan
+    const spkTunggal = d.Detail.length === 1 ? d.Detail[0].Nomor_SPK : "";
     const kain: KainRow[] = d.Kain.map((k) => ({
+      spk: k.Nomor_SPK || spkTunggal,
       kode: k.Kode_Bahan,
       nama: k.Nama_Bahan ?? "",
       lebar: k.Lebar ?? "",
@@ -347,9 +357,14 @@ const addRow = () => {
 };
 
 const removeRow = (idx: number) => {
+  const spkDihapus = formData.value.items[idx]?.spk.trim() ?? "";
   formData.value.items.splice(idx, 1);
   if (formData.value.items.length === 0) {
     formData.value.items.push(barisKosong());
+  }
+  // Kain milik SPK yang dihapus ikut dibuang
+  if (spkDihapus) {
+    hapusKainSpk(spkDihapus);
   }
 };
 
@@ -378,12 +393,19 @@ const isiBarisDariSpk = async (
   try {
     const info = await lhkForm.getInfoSpk(nomor);
     const row = formData.value.items[idx];
+
+    // Baris diganti ke SPK/MAP lain: kain milik SPK lama ikut dibuang
+    const spkLama = row.spk.trim();
+    if (spkLama && normSpk(spkLama) !== normSpk(info.Nomor_SPK)) {
+      hapusKainSpk(spkLama);
+    }
+
     row.spk = info.Nomor_SPK;
     row.nama = info.Nama_SPK ?? "";
     row.jumlahOrder = num(info.Jumlah_Order);
     row.panjang = num(info.Panjang);
     row.lebar = num(info.Lebar);
-    isiKainDariSpk(info.Kode_Bahan, info.Is_Spk);
+    isiKainDariSpk(info.Nomor_SPK, info.Kode_Bahan, info.Is_Spk);
     row.plgOtomatis = info.Plangkan_Otomatis === true;
     row.jmlPlangkan = row.plgOtomatis ? num(info.Plangkan) : 0;
     row.plgInfo = row.plgOtomatis
@@ -458,7 +480,12 @@ const totalPlangkan = computed(() =>
   formData.value.items.reduce((a, r) => a + num(r.jmlPlangkan), 0),
 );
 
-// ── Pemakaian kain ──
+// ── Pemakaian kain (per SPK/MAP) ──
+// Daftar SPK/MAP yang sudah terisi di grid atas; jadi pilihan kolom SPK di grid kain
+const opsiSpk = computed<string[]>(() =>
+  formData.value.items.map((r) => r.spk.trim()).filter((s) => s !== ""),
+);
+
 // Kain yang tersimpan di LHK tetap tampil walau sudah dinonaktifkan di master
 const opsiKain = computed<KainOption[]>(() => {
   const ekstra: KainOption[] = formData.value.kain
@@ -477,12 +504,25 @@ const opsiKain = computed<KainOption[]>(() => {
 const labelKain = (o: KainOption) =>
   `${o.Kode} - ${o.Nama}${o.Lebar ? ` (${o.Lebar})` : ""}`;
 
-const kainDipakaiBarisLain = (kode: string, idx: number) =>
-  formData.value.kain.some((r, i) => i !== idx && r.kode === kode);
+// Bahan yang sama boleh dipakai SPK berbeda, tapi tidak dua kali di SPK yang sama
+const kainDipakaiBarisLain = (kode: string, idx: number) => {
+  const spk = normSpk(formData.value.kain[idx]?.spk ?? "");
+  return formData.value.kain.some(
+    (r, i) => i !== idx && r.kode === kode && normSpk(r.spk) === spk,
+  );
+};
+
+// Buang semua baris kain milik satu SPK (SPK dihapus/diganti di grid atas)
+const hapusKainSpk = (spk: string) => {
+  const sisa = formData.value.kain.filter(
+    (r) => normSpk(r.spk) !== normSpk(spk),
+  );
+  formData.value.kain = sisa.length > 0 ? sisa : [barisKainKosong()];
+};
 
 // Kain otomatis dari bahan SPK (qty tetap diisi manual). Hanya SPK: bahannya
 // divalidasi saat SO ke SPK. MAP memakai input bebas marketing, jadi kain dipilih manual.
-const isiKainDariSpk = (kode: string, isSpk: boolean) => {
+const isiKainDariSpk = (spk: string, kode: string, isSpk: boolean) => {
   if (!isSpk) {
     return;
   }
@@ -498,21 +538,31 @@ const isiKainDariSpk = (kode: string, isSpk: boolean) => {
     return;
   }
   const kain = formData.value.kain;
-  if (kain.some((r) => r.kode === kode)) {
+  if (kain.some((r) => r.kode === kode && normSpk(r.spk) === normSpk(spk))) {
     return;
   }
-  let idx = kain.findIndex((r) => r.kode === "" && num(r.qtyMeter) === 0);
+  // Pakai baris kosong yang belum bertuan atau milik SPK ini; kalau tidak ada, tambah baris
+  let idx = kain.findIndex(
+    (r) =>
+      r.kode === "" &&
+      num(r.qtyMeter) === 0 &&
+      (r.spk === "" || normSpk(r.spk) === normSpk(spk)),
+  );
   if (idx < 0) {
-    kain.push(barisKainKosong());
+    kain.push(barisKainKosong(spk));
     idx = kain.length - 1;
   }
+  kain[idx].spk = spk;
   kain[idx].kode = kode;
   kain[idx].nama = o.Nama;
   kain[idx].lebar = o.Lebar ?? "";
 };
 
 const addKain = () => {
-  formData.value.kain.push(barisKainKosong());
+  const daftar = opsiSpk.value;
+  formData.value.kain.push(
+    barisKainKosong(daftar.length === 1 ? daftar[0] : ""),
+  );
 };
 
 const removeKain = (idx: number) => {
@@ -522,11 +572,25 @@ const removeKain = (idx: number) => {
   }
 };
 
+const onKainSpkChange = (idx: number) => {
+  const row = formData.value.kain[idx];
+  if (row.kode && kainDipakaiBarisLain(row.kode, idx)) {
+    toast.warning(`Bahan ${row.kode} sudah ada untuk SPK/MAP ${row.spk}.`);
+    row.kode = "";
+    row.nama = "";
+    row.lebar = "";
+  }
+};
+
 const onKainChange = async (idx: number) => {
   const row = formData.value.kain[idx];
   const o = opsiKain.value.find((x) => x.Kode === row.kode);
   row.nama = o?.Nama ?? "";
   row.lebar = o?.Lebar ?? "";
+  // Hanya satu SPK/MAP di LHK: SPK kain otomatis
+  if (row.kode && !row.spk && opsiSpk.value.length === 1) {
+    row.spk = opsiSpk.value[0];
+  }
   if (row.kode) {
     await fokusKunci(`${idx}_kqty`);
   }
@@ -632,6 +696,8 @@ const validateSave = () => {
     }
   }
 
+  const daftarSpk = new Set(terisi.map(({ r }) => normSpk(r.spk)));
+  const kunciKain = new Map<string, number>();
   for (const [i, r] of formData.value.kain.entries()) {
     const no = i + 1;
     const q = num(r.qtyMeter);
@@ -642,6 +708,25 @@ const validateSave = () => {
       }
       continue;
     }
+    if (!r.spk.trim()) {
+      toast.warning(`Kain baris ${no}: SPK/MAP belum dipilih.`);
+      return;
+    }
+    if (!daftarSpk.has(normSpk(r.spk))) {
+      toast.warning(
+        `Kain baris ${no}: SPK/MAP ${r.spk} tidak ada di rincian SPK/MAP.`,
+      );
+      return;
+    }
+    const kunci = `${normSpk(r.spk)}|${r.kode}`;
+    const pertama = kunciKain.get(kunci);
+    if (pertama !== undefined) {
+      toast.warning(
+        `Kain baris ${no}: bahan ${r.kode} sama dengan baris ${pertama} untuk SPK/MAP ${r.spk}.`,
+      );
+      return;
+    }
+    kunciKain.set(kunci, no);
     if (q <= 0) {
       toast.warning(`Kain baris ${no}: qty (meter) harus lebih dari 0.`);
       return;
@@ -651,10 +736,17 @@ const validateSave = () => {
       return;
     }
   }
-  // Wajib untuk LHK baru; LHK lama (tanpa sesi) boleh tanpa kain
-  if (!isLegacy.value && !formData.value.kain.some((r) => r.kode !== "")) {
-    toast.warning("Minimal satu baris kain harus diisi.");
-    return;
+  // Wajib untuk LHK baru: tiap SPK/MAP minimal satu baris kain. LHK lama (tanpa sesi) dikecualikan.
+  if (!isLegacy.value) {
+    for (const { r, no } of terisi) {
+      const adaKain = formData.value.kain.some(
+        (k) => k.kode !== "" && normSpk(k.spk) === normSpk(r.spk),
+      );
+      if (!adaKain) {
+        toast.warning(`Baris ${no}: SPK/MAP ${r.spk} belum punya baris kain.`);
+        return;
+      }
+    }
   }
 
   showSaveDialog.value = true;
@@ -799,7 +891,10 @@ const tutupSetelahSimpan = () => {
         <div class="sep" />
 
         <div class="fr">
-          <label class="lbl" title="Jumlah Output Produksi (meter) semua baris">
+          <label
+            class="lbl lbl-wrap"
+            title="Jumlah Output Produksi (meter) semua baris"
+          >
             Akumulasi Total (m)
           </label>
           <input
@@ -938,20 +1033,21 @@ const tutupSetelahSimpan = () => {
           </div>
         </div>
 
-        <!-- Grid Pemakaian Kain -->
+        <!-- Grid Pemakaian Kain (per SPK/MAP) -->
         <div class="blok" style="flex: 0 0 auto">
           <div class="tbl-header">
-            <span class="tbl-title">Pemakaian Kain</span>
+            <span class="tbl-title">Pemakaian Kain per SPK / MAP</span>
             <button type="button" class="btn-add" @click="addKain">
               + Tambah Baris
             </button>
           </div>
-          <div class="tbl-wrap" style="max-height: 150px; min-height: 60px">
-            <table class="gt" style="min-width: 620px">
+          <div class="tbl-wrap" style="max-height: 170px; min-height: 60px">
+            <table class="gt" style="min-width: 780px">
               <thead>
                 <tr>
                   <th style="width: 32px" class="tc">No</th>
-                  <th style="width: 360px">Kain</th>
+                  <th style="width: 160px">SPK / MAP</th>
+                  <th style="width: 350px">Kain</th>
                   <th style="width: 70px" class="tr">Lebar</th>
                   <th style="width: 110px" class="tr bg-yellow">Qty (meter)</th>
                   <th style="width: 32px" class="tc"></th>
@@ -960,6 +1056,18 @@ const tutupSetelahSimpan = () => {
               <tbody>
                 <tr v-for="(row, idx) in formData.kain" :key="idx">
                   <td class="tc gt-lbl">{{ idx + 1 }}</td>
+                  <td class="p0">
+                    <select
+                      v-model="row.spk"
+                      class="ci"
+                      @change="onKainSpkChange(idx)"
+                    >
+                      <option value="">Pilih SPK/MAP...</option>
+                      <option v-for="s in opsiSpk" :key="s" :value="s">
+                        {{ s }}
+                      </option>
+                    </select>
+                  </td>
                   <td class="p0">
                     <select
                       v-model="row.kode"
@@ -1004,7 +1112,7 @@ const tutupSetelahSimpan = () => {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="3" class="tr fw">Total</td>
+                  <td colspan="4" class="tr fw">Total</td>
                   <td class="tr fw">{{ fmt2(totalKain) }}</td>
                   <td />
                 </tr>
@@ -1184,6 +1292,10 @@ const tutupSetelahSimpan = () => {
   color: #333;
   font-size: 11px;
   white-space: nowrap;
+}
+.lbl-wrap {
+  white-space: normal;
+  line-height: 1.15;
 }
 .sep {
   height: 1px;

@@ -45,6 +45,8 @@ export interface LhkCetakDetailRow {
 
 export interface LhkCetakKainRow {
   Nomor: string;
+  // '' = kain lama (sebelum kain per SPK)
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Nama_Bahan: string | null;
   Lebar: number | string | null;

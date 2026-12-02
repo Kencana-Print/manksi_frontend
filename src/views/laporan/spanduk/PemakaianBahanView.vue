@@ -65,6 +65,7 @@ const sel = (item: unknown, key: string): unknown => (item as Baris)[key];
 const headers = computed(() => [
   { title: "Tanggal", key: "Tanggal", width: 100 },
   { title: "Nomor LHK", key: "Nomor_LHK", width: 150 },
+  { title: "Nomor SPK", key: "Nomor_SPK", width: 150 },
   { title: "Sesi", key: "Sesi", width: 80 },
   { title: "Pabrik", key: "Kode_Pabrik", width: 90 },
   { title: "Kode Bahan", key: "Kode_Bahan", width: 120 },
@@ -104,6 +105,7 @@ async function onExport() {
   const kolom: ExcelColumn[] = [
     { header: "TANGGAL", key: "Tanggal", width: 12 },
     { header: "NOMOR LHK", key: "Nomor_LHK", width: 20 },
+    { header: "NOMOR SPK", key: "Nomor_SPK", width: 20 },
     { header: "SESI", key: "SesiL", width: 9 },
     { header: "PABRIK", key: "Kode_Pabrik", width: 10 },
     { header: "KODE BAHAN", key: "Kode_Bahan", width: 14 },

@@ -34,6 +34,8 @@ export interface LhkCetakKaryawan {
 }
 
 export interface LhkCetakKain {
+  // '' = kain lama (tersimpan sebelum kain per SPK)
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Nama_Bahan: string | null;
   Lebar: string | null;
@@ -66,7 +68,7 @@ export interface LhkCetakPayload {
   Kar_Harian: number;
   Detail: { Nomor_SPK: string; Qty_Cetak: number; Jml_Plangkan: number }[];
   Karyawan: { Nik: string }[];
-  Kain: { Kode_Bahan: string; Qty_Meter: number }[];
+  Kain: { Nomor_SPK: string; Kode_Bahan: string; Qty_Meter: number }[];
 }
 
 export interface InfoSpk {

@@ -43,6 +43,7 @@ interface ExportKainRow {
   Tanggal: string;
   Kode_Pabrik: string;
   Nama_Pabrik: string;
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Nama_Bahan: string;
   Lebar: string;
@@ -250,7 +251,13 @@ const kolomDetail: ExcelColumn[] = [
     align: "right",
     numFmt: NUM,
   },
-  { header: "Panjang (m)", key: "Panjang", width: 12, align: "right", numFmt: NUM },
+  {
+    header: "Panjang (m)",
+    key: "Panjang",
+    width: 12,
+    align: "right",
+    numFmt: NUM,
+  },
   { header: "Lebar (m)", key: "Lebar", width: 12, align: "right", numFmt: NUM },
   {
     header: "Qty Cetak (pcs)",
@@ -280,6 +287,7 @@ const kolomKain: ExcelColumn[] = [
   { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
   { header: "Kode Pabrik", key: "Kode_Pabrik", width: 14 },
   { header: "Nama Pabrik", key: "Nama_Pabrik", width: 28 },
+  { header: "Nomor SPK", key: "Nomor_SPK", width: 20 },
   { header: "Kode Bahan", key: "Kode_Bahan", width: 14 },
   { header: "Nama Kain", key: "Nama_Bahan", width: 36 },
   { header: "Lebar", key: "Lebar", width: 10, align: "right" },
@@ -448,6 +456,7 @@ const exportDetail = async () => {
         Tanggal: formatTanggalSingkat(item.Tanggal),
         Kode_Pabrik: item.Kode_Pabrik ?? "",
         Nama_Pabrik: item.Nama_Pabrik ?? "",
+        Nomor_SPK: k.Nomor_SPK ?? "",
         Kode_Bahan: k.Kode_Bahan,
         Nama_Bahan: k.Nama_Bahan ?? "",
         Lebar: k.Lebar === null ? "" : String(k.Lebar),
@@ -613,9 +622,10 @@ const numFmt = (v: number | string | null) =>
         <div class="expand-title mt-3 mb-2">
           Pemakaian Kain - {{ item.Nomor }}
         </div>
-        <table class="detail-table" style="max-width: 560px">
+        <table class="detail-table" style="max-width: 700px">
           <thead>
             <tr>
+              <th width="140">Nomor SPK</th>
               <th width="100">Kode</th>
               <th>Nama Kain</th>
               <th width="80" class="tr">Lebar</th>
@@ -623,14 +633,18 @@ const numFmt = (v: number | string | null) =>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="k in kainMap[item.Nomor]" :key="k.Kode_Bahan">
+            <tr
+              v-for="k in kainMap[item.Nomor]"
+              :key="`${k.Nomor_SPK}|${k.Kode_Bahan}`"
+            >
+              <td>{{ k.Nomor_SPK || "-" }}</td>
               <td>{{ k.Kode_Bahan }}</td>
               <td class="font-weight-bold">{{ k.Nama_Bahan }}</td>
               <td class="tr">{{ k.Lebar }}</td>
               <td class="tr">{{ numFmt(k.Qty_Meter) }}</td>
             </tr>
             <tr v-if="!kainMap[item.Nomor]?.length">
-              <td colspan="4" class="text-center text-grey py-3 font-italic">
+              <td colspan="5" class="text-center text-grey py-3 font-italic">
                 Belum ada data kain (LHK lama atau dari aplikasi desktop).
               </td>
             </tr>
@@ -671,7 +685,8 @@ const numFmt = (v: number | string | null) =>
       <v-dialog v-model="dlgApv" max-width="460" persistent>
         <v-card v-if="apvItem">
           <v-card-title class="dlg-title">
-            {{ apvAksi === "TOLAK" ? "Tolak" : "Setujui" }} Kelebihan Kain (SPV) -
+            {{ apvAksi === "TOLAK" ? "Tolak" : "Setujui" }} Kelebihan Kain (SPV)
+            -
             {{ apvItem.Nomor }}
           </v-card-title>
           <v-card-text class="dlg-body">
