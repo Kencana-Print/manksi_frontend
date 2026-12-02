@@ -19,6 +19,7 @@ import type {
   SaveResponse,
 } from "@/services/spanduk/bastMapSpandukFormService";
 import api from "@/services/api";
+import { getFileUrl } from "@/utils/fileUrl";
 
 const route = useRoute();
 const router = useRouter();
