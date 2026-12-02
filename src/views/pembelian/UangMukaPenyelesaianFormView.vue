@@ -1279,7 +1279,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                 <th
                   v-for="c in kolomTampil"
                   :key="c.key"
-                  :class="{ 'col-sumber': c.key === 'sumber' }"
+                  :class="`col-${c.key}`"
                 >
                   {{ c.label }}
                 </th>
@@ -1504,7 +1504,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                 <td>
                   <span class="cell-text">{{ d.kdbrg || "-" }}</span>
                 </td>
-                <td>
+                <td class="col-bpb">
                   <div
                     v-if="mbTerkait(d)"
                     class="d-flex align-center gap-1"
@@ -1524,7 +1524,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                   <span v-else class="cell-text">-</span>
                 </td>
 
-                <td class="tc">
+                <td class="tc col-aksi">
                   <button
                     v-if="d.ga === 0 || (d.ga === 1 && d.edit === 0)"
                     class="del-btn"
@@ -2532,6 +2532,14 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
 .rl-table th.col-sumber,
 .rl-table td.col-sumber {
   width: 160px;
+}
+.rl-table th.col-bpb,
+.rl-table td.col-bpb {
+  width: 130px;
+}
+.rl-table th.col-aksi,
+.rl-table td.col-aksi {
+  width: 40px;
 }
 /* ── Freeze kolom 1–7 (Kode s/d Qty Beli) ── */
 .rl-table th:nth-child(-n + 7),
