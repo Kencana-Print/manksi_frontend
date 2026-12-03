@@ -59,12 +59,18 @@ const GUDANG_DEFAULT: GudangTetap = {
   kode: "GJ001",
   nama: "GUDANG BARANG JADI JERON",
 };
+// Default gudang = gudang jadi hasil login (sesuai cabang + divisi);
+// fallback ke GUDANG_DEFAULT bila belum terisi
+const gudangDefaultLogin = (): GudangTetap =>
+  auth.gudangJadi.kode
+    ? { kode: auth.gudangJadi.kode, nama: auth.gudangJadi.nama }
+    : GUDANG_DEFAULT;
 const gudangTetap = computed(
   () => route.meta.gudangTetap as GudangTetap | undefined,
 );
 const modeSpanduk = computed(() => !!gudangTetap.value);
-const filterGudang = ref((gudangTetap.value ?? GUDANG_DEFAULT).kode);
-const filterGudangNama = ref((gudangTetap.value ?? GUDANG_DEFAULT).nama);
+const filterGudang = ref((gudangTetap.value ?? gudangDefaultLogin()).kode);
+const filterGudangNama = ref((gudangTetap.value ?? gudangDefaultLogin()).nama);
 const KODE_GUDANG_SPANDUK = "WH002";
 // Tampilan (judul, kolom Size): menu Spanduk ATAU gudang WH002 dipilih
 const tampilSpanduk = computed(
@@ -116,7 +122,7 @@ watch(
   () => route.name,
   (nama) => {
     if (!NAMA_ROUTE_BROWSE.includes(String(nama))) return;
-    const g = gudangTetap.value ?? GUDANG_DEFAULT;
+    const g = gudangTetap.value ?? gudangDefaultLogin();
     filterGudang.value = g.kode;
     filterGudangNama.value = g.nama;
     detailCache.value = {};
