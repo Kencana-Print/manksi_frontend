@@ -104,8 +104,11 @@ const tabsStore = useTabsStore();
 // Path tab form ini disimpan saat setup, sebab route.path berubah setelah router.push
 const currentPath = route.path;
 
-// Mode PD dari nama route (dikenali sebelum data dimuat); hak menu ikut route
-const isPd = computed(() => route.name === "PettyCashPenyelesaian");
+// Mode PD dari nama route (dikenali sebelum data dimuat); hak menu ikut route.
+// Dibekukan saat setup: route.name berubah begitu router.push dijalankan, padahal
+// onMounted masih berjalan (ada await) dan form sedang menutup.
+const isPdAwal = route.name === "PettyCashPenyelesaian";
+const isPd = computed(() => isPdAwal);
 const MENU_ID = computed(() => (isPd.value ? "973" : "315"));
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -942,9 +945,9 @@ const confirmSave = async () => {
   }
 };
 
-const kembaliKe = () => {
+const kembaliKe = async () => {
+  await router.push({ name: isPd.value ? "PettyCash" : "UangMuka" });
   tabsStore.closeTab(currentPath);
-  router.push({ name: isPd.value ? "PettyCash" : "UangMuka" });
 };
 const cetakSelesai = () => {
   window.open(

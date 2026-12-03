@@ -2381,11 +2381,22 @@ interface TargetDetailItem {
   terbayar: number;
 }
 
+interface TargetDetailKelompok {
+  debet: number;
+  sisa: number;
+}
+
+interface TargetDetailRingkasan {
+  baru: TargetDetailKelompok;
+  lama: TargetDetailKelompok;
+}
+
 const showTargetDetailDialog = ref(false);
 const isTargetDetailLoading = ref(false);
 const targetDetailSalNama = ref("");
 const targetDetailItems = ref<TargetDetailItem[]>([]);
 const targetDetailLabel = ref("");
+const targetDetailRingkasan = ref<TargetDetailRingkasan | null>(null);
 
 const openTargetDetail = async (row: {
   salKode: string;
@@ -2395,6 +2406,7 @@ const openTargetDetail = async (row: {
   showTargetDetailDialog.value = true;
   isTargetDetailLoading.value = true;
   targetDetailItems.value = [];
+  targetDetailRingkasan.value = null;
   try {
     const res = await dashboardService.getTargetCollectionDetail({
       salKode: row.salKode,
@@ -2403,19 +2415,36 @@ const openTargetDetail = async (row: {
     });
     targetDetailItems.value = res.data.data?.items || [];
     targetDetailLabel.value = res.data.data?.targetBulanLabel || "";
-  } catch (e: any) {
-    alert(e?.response?.data?.message || "Gagal memuat detail invoice.");
+    targetDetailRingkasan.value = res.data.data?.ringkasan || null;
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response
+      ?.data?.message;
+    alert(msg || "Gagal memuat detail invoice.");
   } finally {
     isTargetDetailLoading.value = false;
   }
 };
 
-const targetDetailTotal = computed(() =>
-  targetDetailItems.value.reduce((sum, it) => sum + it.debet, 0),
-);
-const targetDetailSisaTotal = computed(() =>
-  targetDetailItems.value.reduce((sum, it) => sum + it.sisa, 0),
-);
+// Subtotal per kelompok: dipakai baris footer dialog.
+// Sisa Baru = "Piutang Saat Ini", Sisa Lama = "Target Piutang Lama" di tabel summary.
+const targetDetailSubtotal = computed(() => {
+  const r = targetDetailRingkasan.value;
+  if (!r) return [];
+  return [
+    {
+      label: "Invoice Baru",
+      debet: r.baru.debet,
+      terbayar: r.baru.debet - r.baru.sisa,
+      sisa: r.baru.sisa,
+    },
+    {
+      label: "Piutang Lama",
+      debet: r.lama.debet,
+      terbayar: r.lama.debet - r.lama.sisa,
+      sisa: r.lama.sisa,
+    },
+  ];
+});
 
 // ── Dialog: Set Potensial (multi-select, 2 tab) ──
 const showSetPotensiDialog = ref(false);
@@ -12832,9 +12861,11 @@ const sisaClass = (item: any) => {
           </div>
           <template v-else>
             <div class="text-caption text-grey mb-2">
-              Invoice terbit bulan {{ targetDetailLabel }}
+              Invoice terbit bulan {{ targetDetailLabel }}.
               <span class="td-badge-old">LAMA</span> = invoice sebelum bulan
-              tersebut (sisa per akhir bulan lalu)
+              tersebut (sisa per akhir bulan lalu). Sisa Invoice Baru = Piutang
+              Saat Ini, Sisa Piutang Lama = Target Piutang Lama di tabel
+              summary.
             </div>
             <table class="td-detail-table" style="min-width: 780px">
               <thead>
@@ -12880,20 +12911,16 @@ const sisaClass = (item: any) => {
                 </tr>
               </tbody>
               <tfoot v-if="targetDetailItems.length">
-                <tr>
-                  <td colspan="3" class="tr fw">TOTAL</td>
+                <tr v-for="st in targetDetailSubtotal" :key="st.label">
+                  <td colspan="3" class="tr fw">Subtotal {{ st.label }}</td>
                   <td class="tr fw">
-                    {{ targetDetailTotal.toLocaleString("id-ID") }}
+                    {{ st.debet.toLocaleString("id-ID") }}
                   </td>
                   <td class="tr fw" style="color: var(--dsh-good)">
-                    {{
-                      targetDetailItems
-                        .reduce((s, it) => s + it.terbayar, 0)
-                        .toLocaleString("id-ID")
-                    }}
+                    {{ st.terbayar.toLocaleString("id-ID") }}
                   </td>
                   <td class="tr fw">
-                    {{ targetDetailSisaTotal.toLocaleString("id-ID") }}
+                    {{ st.sisa.toLocaleString("id-ID") }}
                   </td>
                 </tr>
               </tfoot>
