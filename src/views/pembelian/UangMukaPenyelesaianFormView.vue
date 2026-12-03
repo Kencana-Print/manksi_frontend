@@ -307,8 +307,13 @@ const perluSisa = computed(
 );
 
 const hitungTotal = (d: PenyelesaianDetail) => {
-  d.total = d.qty * d.harga;
-  if ((d.nominal_atm || 0) > d.total) d.nominal_atm = d.total;
+  const totalLama = d.total;
+  d.total = Math.round(d.qty * d.harga * 100) / 100;
+  const atm = Number(d.nominal_atm) || 0;
+  const pakaiAtm = !!d.sumber && d.sumber !== form.value.rek_kode;
+  // Baris yang tadinya 100% ATM tetap 100% ATM saat qty/harga berubah
+  if (pakaiAtm && Math.abs(atm - totalLama) < 0.005) d.nominal_atm = d.total;
+  else if (atm > d.total) d.nominal_atm = d.total;
 };
 
 const onVerifiedChange = (d: PenyelesaianDetail) => {
@@ -976,6 +981,9 @@ const parseNum = (v: string) =>
 
 const formatNum = (v: number) => new Intl.NumberFormat("id-ID").format(v || 0);
 
+// Teks input saat fokus: desimal pakai koma, karena parseNum membuang titik
+const teksInput = (v: number) => (v ? String(v).replace(".", ",") : "");
+
 const onHargaInput = (d: PenyelesaianDetail, e: Event) => {
   d.harga = parseNum((e.target as HTMLInputElement).value);
   hitungTotal(d);
@@ -985,7 +993,7 @@ const onHargaBlur = (d: PenyelesaianDetail, e: Event) => {
 };
 const onHargaFocus = (d: PenyelesaianDetail, e: Event) => {
   const input = e.target as HTMLInputElement;
-  input.value = d.harga ? String(d.harga) : "";
+  input.value = teksInput(d.harga);
   requestAnimationFrame(() => {
     const len = input.value.length;
     input.setSelectionRange(len, len);
@@ -1001,7 +1009,7 @@ const onNominalAtmBlur = (d: PenyelesaianDetail, e: Event) => {
 };
 const onNominalAtmFocus = (d: PenyelesaianDetail, e: Event) => {
   const input = e.target as HTMLInputElement;
-  input.value = d.nominal_atm ? String(d.nominal_atm) : "";
+  input.value = teksInput(d.nominal_atm || 0);
   requestAnimationFrame(() => {
     const len = input.value.length;
     input.setSelectionRange(len, len);
@@ -1028,7 +1036,7 @@ const onQtyBlur = (d: PenyelesaianDetail, e: Event) => {
 };
 const onQtyFocus = (d: PenyelesaianDetail, e: Event) => {
   const input = e.target as HTMLInputElement;
-  input.value = d.qty ? String(d.qty) : "";
+  input.value = teksInput(d.qty);
   requestAnimationFrame(() => {
     const len = input.value.length;
     input.setSelectionRange(len, len);
