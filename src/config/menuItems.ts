@@ -400,12 +400,12 @@ export const createMenuItems = (): NavItem[] => {
           icon: IconShoppingBagPlus,
           menuId: 144,
         },
-        {
-          title: "Uang Muka",
-          icon: IconCashBanknote,
-          to: "/pembelian/uang-muka",
-          menuId: 315,
-        },
+        // {
+        //   title: "Uang Muka",
+        //   icon: IconCashBanknote,
+        //   to: "/pembelian/uang-muka",
+        //   menuId: 315,
+        // },
         {
           title: "Petty Cash",
           icon: IconCash,

@@ -657,6 +657,11 @@ const toggleVouOne = (v: VoucherOption) => {
     ? vouTerpilih.value.filter((x) => x !== v.nomor)
     : [...vouTerpilih.value, v.nomor];
 };
+// Keterangan voucher disalin sebagai default (bisa diubah). Dipotong 200 karakter
+// karena server menolak keterangan baris/header lebih dari itu, dan maxlength di
+// input tidak berlaku untuk nilai yang diisi lewat kode.
+const ketVoucher = (v: VoucherOption): string =>
+  (v.keterangan || "").trim().slice(0, 200);
 const tambahkanVoucher = () => {
   const pilih = vouList.value.filter(
     (v) => vouTerpilih.value.includes(v.nomor) && !vouSudahAda(v),
@@ -682,7 +687,7 @@ const tambahkanVoucher = () => {
       tglRencana: "",
       fakturPajak: "",
       invoice: "",
-      keterangan: "",
+      keterangan: ketVoucher(v),
       vouNomor: v.nomor,
       pjtNomor: "",
       bank: v.bank,
@@ -690,6 +695,11 @@ const tambahkanVoucher = () => {
       atasnama: v.atasnama,
       jumlahRekening: v.jumlahRekening,
     });
+  }
+  // Header default dari voucher pertama yang dipanggil, hanya bila header masih kosong
+  if (!form.value.keterangan.trim()) {
+    const pertama = pilih.map(ketVoucher).find((k) => k);
+    if (pertama) form.value.keterangan = pertama;
   }
   showVoucher.value = false;
   toast.success(`${pilih.length} voucher ditambahkan.`);
