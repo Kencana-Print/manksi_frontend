@@ -81,7 +81,7 @@ const headers = computed(() => [
     width: 120,
     align: "end" as const,
   })),
-  { title: "Jumlah (m)", key: "Qty_Meter", width: 110, align: "end" as const },
+  { title: "Jumlah (yd)", key: "Qty_Yard", width: 110, align: "end" as const },
 ]);
 
 // Ratakan Gudang{} jadi kolom g_<kode> agar bisa disortir/difilter BaseBrowse
@@ -99,7 +99,9 @@ const browseRef = ref<{ getFilteredItems?: () => Baris[] } | null>(null);
 async function onExport() {
   const list = browseRef.value?.getFilteredItems?.() ?? tampil.value;
   const gudang = data.value.gudang;
-  const total = list.reduce((a, r) => a + (Number(r.Qty_Meter) || 0), 0);
+  const total =
+    Math.round(list.reduce((a, r) => a + (Number(r.Qty_Yard) || 0), 0) * 100) /
+    100;
 
   // Kolom non-gudang tanpa subHeader (di-merge vertikal); gudang: header pita + subHeader nama gudang
   const kolom: ExcelColumn[] = [
@@ -130,8 +132,8 @@ async function onExport() {
       align: "right",
     })),
     {
-      header: "JUMLAH",
-      key: "Qty_Meter",
+      header: "JUMLAH (YARD)",
+      key: "Qty_Yard",
       width: 14,
       numFmt: "#,##0.00",
       align: "right",
@@ -143,7 +145,7 @@ async function onExport() {
     Tanggal: formatTanggal(r.Tanggal as string),
     SesiL: sesiLabel(r.Sesi),
   }));
-  rows.push({ Nomor_LHK: "TOTAL", Qty_Meter: total, _total: true });
+  rows.push({ Nomor_LHK: "TOTAL", Qty_Yard: total, _total: true });
 
   // Blok tanda tangan (baris data, karena exportExcel tidak punya footer)
   rows.push(
@@ -224,8 +226,8 @@ async function onExport() {
     <template #item.Tanggal="{ item }">{{
       formatTanggal(sel(item, "Tanggal") as string)
     }}</template>
-    <template #item.Qty_Meter="{ item }">{{
-      fmt(sel(item, "Qty_Meter"))
+    <template #item.Qty_Yard="{ item }">{{
+      fmt(sel(item, "Qty_Yard"))
     }}</template>
     <template
       v-for="g in data.gudang"

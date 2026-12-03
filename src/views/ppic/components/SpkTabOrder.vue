@@ -75,8 +75,9 @@ const kebutuhanBahan = computed(
 const kebutuhanYard = computed(
   () => Math.round((kebutuhanMentah.value / FAKTOR_YARD) * 1000) / 1000,
 );
+// Stok bahan spanduk dalam yard, jadi dibandingkan dengan Butuh (Yard)
 const selisihStok = computed(
-  () => (Number(props.formData.so_bhn_stok) || 0) - kebutuhanBahan.value,
+  () => (Number(props.formData.so_bhn_stok) || 0) - kebutuhanYard.value,
 );
 const butuhQtyReady = computed(() =>
   String(props.formData.spk_bhn_status || "").startsWith("Ready sebagian"),
@@ -767,7 +768,7 @@ onMounted(async () => {
         <div class="sec-title">Cek Stok Bahan</div>
         <template v-if="formData.so_bhn_kode">
           <div class="fr">
-            <label class="lbl">Stok Saat Ini</label>
+            <label class="lbl">Stok Saat Ini (Yard)</label>
             <input
               :value="fmtQty(Number(formData.so_bhn_stok) || 0)"
               readonly
@@ -775,7 +776,7 @@ onMounted(async () => {
               style="width: 110px"
             />
             <span class="sep-txt">Mtr</span>
-            <label class="lbl ml-2" style="width: 60px">Selisih</label>
+            <label class="lbl ml-2" style="width: 60px">Selisih (Yard)</label>
             <input
               :value="fmtQty(selisihStok)"
               readonly
