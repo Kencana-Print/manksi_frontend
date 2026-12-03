@@ -53,6 +53,16 @@ const canDeleteOrder = computed(() => {
   return flags?.cmo === 1 || userKode === "RIYA";
 });
 
+const isCmo3 = computed(() => {
+  const v = String(authStore.user?.flags?.cmo3 ?? "");
+  return v === "1" || v.toUpperCase() === "Y";
+});
+
+// SO divisi 3 yang sudah di-approve CMO → terkunci untuk non-CMO
+const selectedKunci = computed(
+  () => !isCmo3.value && selected.value.some((i) => i.KunciCmo === 1),
+);
+
 const canLihatCus = computed(() => authStore.user?.flags.lihatCus === 1);
 const canLihatHarga = computed(() => authStore.canLihatHarga);
 const baseBrowseRef = ref<InstanceType<typeof BaseBrowse> | null>(null);
@@ -419,7 +429,13 @@ onBeforeUnmount(() => {
 });
 
 const onAdd = () => router.push("/penjualan/sales-order/create");
-const onEdit = (item: any) => {
+const onEdit = (item: { Nomor: string; KunciCmo?: number }) => {
+  if (!isCmo3.value && item.KunciCmo === 1) {
+    toast.warning(
+      "SO Kaosan yang sudah di-approve CMO hanya bisa diubah oleh CMO.",
+    );
+    return;
+  }
   router.push(`/penjualan/sales-order/edit/${encodeURIComponent(item.Nomor)}`);
 };
 
@@ -1232,8 +1248,8 @@ const submitRevisiPin = async () => {
     v-model:selected="selected"
     v-model:filter-state="filterState"
     :can-insert="canInsert"
-    :can-edit="canEdit"
-    :can-delete="canDelete && canDeleteOrder"
+    :can-edit="canEdit && !selectedKunci"
+    :can-delete="canDelete && canDeleteOrder && !selectedKunci"
     :can-export="canExport"
     item-value="Nomor"
     :row-props-fn="rowPropsFn"
@@ -1502,7 +1518,7 @@ const submitRevisiPin = async () => {
       </v-btn>
 
       <v-btn
-        v-if="selected.length === 1 && selected[0].HasSpkPpic"
+        v-if="selected.length === 1 && selected[0].HasSpkPpic && !selectedKunci"
         size="small"
         color="deep-purple"
         @click="openRevisiDialog"
@@ -1531,7 +1547,7 @@ const submitRevisiPin = async () => {
             /></template>
             <v-list-item-title>Approval SO</v-list-item-title>
           </v-list-item>
-          <v-list-item @click="openGantiQtyDialog">
+          <v-list-item @click="openGantiQtyDialog" :disabled="selectedKunci">
             <template #prepend
               ><IconSwitchHorizontal :size="14" class="mr-2 text-info"
             /></template>
@@ -1539,20 +1555,26 @@ const submitRevisiPin = async () => {
               >Pengajuan Ganti Qty & Jenis Kain</v-list-item-title
             >
           </v-list-item>
-          <v-list-item @click="openPembatalanDialog">
+          <v-list-item @click="openPembatalanDialog" :disabled="selectedKunci">
             <template #prepend
               ><IconBan :size="14" class="mr-2 text-error"
             /></template>
             <v-list-item-title>Form Pembatalan SO</v-list-item-title>
           </v-list-item>
           <v-divider class="my-1"></v-divider>
-          <v-list-item @click="openCloseSpk" :disabled="!canDelete">
+          <v-list-item
+            @click="openCloseSpk"
+            :disabled="!canDelete || selectedKunci"
+          >
             <template #prepend
               ><IconLockSquare :size="14" class="mr-2 text-warning"
             /></template>
             <v-list-item-title>Close SO</v-list-item-title>
           </v-list-item>
-          <v-list-item @click="onBatalCloseSpk" :disabled="!canDelete">
+          <v-list-item
+            @click="onBatalCloseSpk"
+            :disabled="!canDelete || selectedKunci"
+          >
             <template #prepend
               ><IconX :size="14" class="mr-2 text-error"
             /></template>
@@ -1816,7 +1838,9 @@ const submitRevisiPin = async () => {
         <div class="font-weight-bold text-primary mt-1">
           {{ selectedItem?.Nomor }}
         </div>
-        <div class="text-caption text-grey mt-1 mb-3">{{ selectedItem?.Nama }}</div>
+        <div class="text-caption text-grey mt-1 mb-3">
+          {{ selectedItem?.Nama }}
+        </div>
         <v-textarea
           v-model="approveKeterangan"
           label="Keterangan Produksi (Opsional)"

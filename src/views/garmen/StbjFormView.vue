@@ -21,6 +21,7 @@ import KoliBarcodeDialog from "./KoliBarcodeDialog.vue";
 interface DetailRow {
   _key: number;
   Packing: string;
+  TglPacking?: string; // tgl & jam pengkolian (YYYY-MM-DD HH:mm:ss), hanya baris dari packing
   SpkNomor: string;
   NamaSpk: string;
   Ukuran: string;
@@ -132,6 +133,7 @@ const showKoliConfirm = ref(false);
 const showKoliDialog = ref(false);
 const isLoadingPacking = ref(false);
 const activeTab = ref(0);
+const tanggalAwal = ref(""); // tanggal STBJ saat dibuka di mode ubah
 
 // ── useForm ────────────────────────────────────────────────────────────
 const {
@@ -157,6 +159,7 @@ const {
     const res = await svc.getById(nomorEdit);
     const d = res.data.data;
     const h = d.header;
+    tanggalAwal.value = h.stbj_tanggal || "";
     return {
       Nomor: h.stbj_nomor || "",
       Tanggal: h.stbj_tanggal || todayLocal(),
@@ -168,6 +171,7 @@ const {
       Detail: (d.detail || []).map((r: any) => ({
         _key: _key++,
         Packing: r.Packing || "",
+        TglPacking: r.TglPacking || "",
         SpkNomor: r.SpkNomor || "",
         NamaSpk: r.NamaSpk || "",
         Ukuran: r.Ukuran || "",
@@ -230,6 +234,31 @@ const KODE_GUDANG_SPANDUK = "WH002";
 const modeSpanduk = computed(
   () => !!gudangTetap.value || fd.value.GudangKode === KODE_GUDANG_SPANDUK,
 );
+
+// ── Lock backdate STBJ WH003 ───────────────────────────────────────────
+// Tanggal pengkolian terbaru dari baris packing di grid (YYYY-MM-DD)
+const tglPackingTerbaru = computed(() => {
+  if (!isWH003.value) return "";
+  const list = fd.value.Detail.filter(
+    (r) => r.SpkNomor && r.Packing && r.TglPacking,
+  )
+    .map((r) => (r.TglPacking || "").slice(0, 10))
+    .sort();
+  return list.length ? list[list.length - 1] : "";
+});
+// Picker dibatasi hanya saat tambah; mode ubah dicek saat simpan
+const batasMinTanggal = computed(() =>
+  !isEditMode.value ? tglPackingTerbaru.value : "",
+);
+const batasMaxTanggal = computed(() =>
+  !isEditMode.value && tglPackingTerbaru.value ? todayLocal() : "",
+);
+// 'YYYY-MM-DD HH:mm:ss' -> 'DD-MM-YYYY HH:mm'
+const fmtWaktu = (s?: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(s || "");
+  return m ? `${m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}` : "";
+};
+const fmtTgl = (s: string) => s.split("-").reverse().join("-");
 
 // ── Lookup Modals ──────────────────────────────────────────────────────
 const showGdgPModal = ref(false);
@@ -497,6 +526,7 @@ const fetchAndAddPacking = async (packNomor: string): Promise<boolean> => {
     fd.value.Detail.push({
       _key: _key++,
       Packing: r.Packing,
+      TglPacking: r.TglPacking || "",
       SpkNomor: r.SpkNomor,
       NamaSpk: r.NamaSpk,
       Ukuran: r.Ukuran,
@@ -616,6 +646,7 @@ const confirmLoadPacking = async () => {
       fd.value.Detail.push({
         _key: _key++,
         Packing: r.nomor,
+        TglPacking: r.tgl_packing || "",
         SpkNomor: r.spk,
         NamaSpk: r.spk_nama,
         Ukuran: r.spk_ukuran,
@@ -694,6 +725,22 @@ const validateSave = () => {
   if (!fd.value.GudangProduksiKode) {
     toast.warning("Gudang Produksi tidak boleh kosong.");
     return;
+  }
+  if (isWH003.value && tglPackingTerbaru.value) {
+    const tgl = fd.value.Tanggal.slice(0, 10);
+    const tanggalBerubah = !isEditMode.value || tgl !== tanggalAwal.value;
+    if (tanggalBerubah) {
+      if (tgl > todayLocal()) {
+        toast.warning("Tanggal STBJ tidak boleh melebihi hari ini.");
+        return;
+      }
+      if (tgl < tglPackingTerbaru.value) {
+        toast.warning(
+          `Tanggal STBJ tidak boleh sebelum tanggal pengkolian (${fmtTgl(tglPackingTerbaru.value)}).`,
+        );
+        return;
+      }
+    }
   }
   if (!validDtl.length) {
     toast.warning("Detail harus diisi.");
@@ -867,7 +914,20 @@ const dcBeda = computed(
         </div>
         <div class="fg mt4">
           <label class="lb w100">Tanggal</label>
-          <input type="date" v-model="fd.Tanggal" class="inp" />
+          <input
+            type="date"
+            v-model="fd.Tanggal"
+            class="inp"
+            :min="batasMinTanggal || undefined"
+            :max="batasMaxTanggal || undefined"
+          />
+        </div>
+        <div v-if="tglPackingTerbaru" class="fg mt4">
+          <label class="lb w100"></label>
+          <span class="note"
+            >Backdate maks. sampai tgl pengkolian
+            {{ fmtTgl(tglPackingTerbaru) }}</span
+          >
         </div>
         <div class="fg mt4">
           <label class="lb w100">Gudang</label>
@@ -1052,6 +1112,9 @@ const dcBeda = computed(
                     <tr>
                       <th style="width: 24px">#</th>
                       <th v-if="isWH003" style="width: 110px">No. Packing</th>
+                      <th v-if="isWH003" style="width: 112px">
+                        Tgl Pengkolian
+                      </th>
                       <th style="width: 120px">No. SPK</th>
                       <th style="min-width: 150px">Nama SPK</th>
                       <th style="width: 130px">Ukuran</th>
@@ -1088,6 +1151,14 @@ const dcBeda = computed(
                       <td v-if="isWH003">
                         <input
                           :value="row.Packing"
+                          readonly
+                          class="ci mono"
+                          style="color: #6a1b9a; font-size: 10px"
+                        />
+                      </td>
+                      <td v-if="isWH003">
+                        <input
+                          :value="fmtWaktu(row.TglPacking)"
                           readonly
                           class="ci mono"
                           style="color: #6a1b9a; font-size: 10px"
