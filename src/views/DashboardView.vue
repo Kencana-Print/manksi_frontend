@@ -2072,6 +2072,40 @@ const potensiSummary = ref<PotensiSummary>({
   totalBatal: 0,
 });
 
+// ── Filter periode (bulan ditandai). "ALL" = semua periode ──
+const potensiPeriodeKey = ref<string>(
+  `${new Date().getFullYear()}-${new Date().getMonth() + 1}`,
+);
+const potensiPeriodeOptions = computed(() => {
+  const opts: { key: string; label: string }[] = [
+    { key: "ALL", label: "Semua periode" },
+  ];
+  const now = new Date();
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    opts.push({
+      key: `${d.getFullYear()}-${d.getMonth() + 1}`,
+      label: `${BULAN_LABEL[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`,
+    });
+  }
+  return opts;
+});
+const potensiPeriodeParam = ():
+  | { bulan: number; tahun: number }
+  | undefined => {
+  if (potensiPeriodeKey.value === "ALL") return undefined;
+  const [tahun, bulan] = potensiPeriodeKey.value.split("-").map(Number);
+  return { bulan, tahun };
+};
+const potensiPeriodeSuffix = () => {
+  const p = potensiPeriodeParam();
+  return p
+    ? `${p.tahun}-${String(p.bulan).padStart(2, "0")}`
+    : new Date().toISOString().substring(0, 10);
+};
+// Naik tiap ganti periode, supaya respons request lama dibuang
+let potensiReqSeq = 0;
+
 const POTENSI_PAGE_SIZE = 20;
 const potensiList = ref<PotensiItem[]>([]);
 const potensiOffset = ref(0);
@@ -2082,21 +2116,24 @@ let potensiScrollObserver: IntersectionObserver | null = null;
 
 const loadMorePotensiList = async () => {
   if (!potensiHasMore.value || isLoadingMorePotensi.value) return;
+  const seq = potensiReqSeq;
   isLoadingMorePotensi.value = true;
   try {
     loadFailed.Potensi = false;
     const res = await dashboardService.getPotensiList(
       POTENSI_PAGE_SIZE,
       potensiOffset.value,
+      potensiPeriodeParam(),
     );
+    if (seq !== potensiReqSeq) return;
     const rows: PotensiItem[] = res.data.data.items ?? [];
     potensiList.value.push(...rows);
     potensiOffset.value += rows.length;
     if (rows.length < POTENSI_PAGE_SIZE) potensiHasMore.value = false;
   } catch {
-    loadFailed.Potensi = true;
+    if (seq === potensiReqSeq) loadFailed.Potensi = true;
   } finally {
-    isLoadingMorePotensi.value = false;
+    if (seq === potensiReqSeq) isLoadingMorePotensi.value = false;
   }
 };
 
@@ -2113,8 +2150,10 @@ const setupPotensiListObserver = () => {
 };
 
 const fetchPotensiSummary = async () => {
+  const seq = potensiReqSeq;
   try {
-    const res = await dashboardService.getPotensiSummary();
+    const res = await dashboardService.getPotensiSummary(potensiPeriodeParam());
+    if (seq !== potensiReqSeq) return;
     if (res.data?.data) potensiSummary.value = res.data.data;
   } catch {
     /* silent */
@@ -2129,7 +2168,11 @@ const exportPotensiExcel = async () => {
     let offset = 0;
     const pageSize = 200;
     while (true) {
-      const res = await dashboardService.getPotensiList(pageSize, offset);
+      const res = await dashboardService.getPotensiList(
+        pageSize,
+        offset,
+        potensiPeriodeParam(),
+      );
       const rows: PotensiItem[] = res.data.data.items ?? [];
       all.push(...rows);
       offset += rows.length;
@@ -2156,7 +2199,7 @@ const exportPotensiExcel = async () => {
     }));
 
     await exportExcelSingle(
-      `Proyeksi_Potensial_${new Date().toISOString().substring(0, 10)}.xlsx`,
+      `Proyeksi_Potensial_${potensiPeriodeSuffix()}.xlsx`,
       "Proyeksi Potensial",
       [
         { header: "Nomor", key: "nomor", width: 16 },
@@ -2197,22 +2240,120 @@ let potensiBatalScrollObserver: IntersectionObserver | null = null;
 
 const loadMorePotensiBatalList = async () => {
   if (!potensiBatalHasMore.value || isLoadingMorePotensiBatal.value) return;
+  const seq = potensiReqSeq;
   isLoadingMorePotensiBatal.value = true;
   try {
     loadFailed.PotensiBatal = false;
     const res = await dashboardService.getPotensiBatalList(
       PB2_PAGE_SIZE,
       potensiBatalOffset.value,
+      potensiPeriodeParam(),
     );
+    if (seq !== potensiReqSeq) return;
     const rows: PotensiBatalItem[] = res.data.data.items ?? [];
     potensiBatalList.value.push(...rows);
     potensiBatalOffset.value += rows.length;
     if (rows.length < PB2_PAGE_SIZE) potensiBatalHasMore.value = false;
   } catch {
-    loadFailed.PotensiBatal = true;
+    if (seq === potensiReqSeq) loadFailed.PotensiBatal = true;
   } finally {
-    isLoadingMorePotensiBatal.value = false;
+    if (seq === potensiReqSeq) isLoadingMorePotensiBatal.value = false;
   }
+};
+
+const isExportingPotensiBatal = ref(false);
+const exportPotensiBatalExcel = async () => {
+  isExportingPotensiBatal.value = true;
+  try {
+    const all: PotensiBatalItem[] = [];
+    let offset = 0;
+    const pageSize = 200;
+    while (true) {
+      const res = await dashboardService.getPotensiBatalList(
+        pageSize,
+        offset,
+        potensiPeriodeParam(),
+      );
+      const rows: PotensiBatalItem[] = res.data.data.items ?? [];
+      all.push(...rows);
+      offset += rows.length;
+      if (rows.length < pageSize) break;
+    }
+
+    if (!all.length) {
+      alert("Tidak ada data Proyeksi Potensial Batal untuk diexport.");
+      return;
+    }
+
+    const rows = all.map((item) => ({
+      nomor: item.pot_nomor,
+      tanggalDitandai: formatTanggalJam(item.date_create),
+      tanggalBatal: formatTanggalJam(item.TanggalBatal),
+      sumber: item.Sumber,
+      noSumber: item.NomorSumber,
+      namaItem: item.pot_nama_item,
+      customer: item.cus_nama || "-",
+      sales: item.sal_nama || "-",
+      userCreate: item.user_create,
+      dibatalkanOleh: item.user_modified || "",
+      harga: Number(item.pot_harga) || 0,
+      alasanBatal: item.pot_alasan_batal || "",
+    }));
+
+    await exportExcelSingle(
+      `Proyeksi_Potensial_Batal_${potensiPeriodeSuffix()}.xlsx`,
+      "Potensial Batal",
+      [
+        { header: "Nomor", key: "nomor", width: 16 },
+        { header: "Tgl Ditandai", key: "tanggalDitandai", width: 16 },
+        { header: "Tgl Batal", key: "tanggalBatal", width: 16 },
+        { header: "Sumber", key: "sumber", width: 12 },
+        { header: "No. Sumber", key: "noSumber", width: 16 },
+        { header: "Nama Item", key: "namaItem", width: 28 },
+        { header: "Customer", key: "customer", width: 22 },
+        { header: "Sales", key: "sales", width: 18 },
+        { header: "User Create", key: "userCreate", width: 14 },
+        { header: "Dibatalkan Oleh", key: "dibatalkanOleh", width: 16 },
+        {
+          header: "Harga",
+          key: "harga",
+          width: 16,
+          numFmt: '"Rp"#,##0',
+          align: "right",
+        },
+        { header: "Alasan Batal", key: "alasanBatal", width: 30 },
+      ],
+      rows,
+    );
+  } catch (e: any) {
+    console.error(e);
+    alert(
+      "Gagal export Proyeksi Potensial Batal: " + (e?.message ?? String(e)),
+    );
+  } finally {
+    isExportingPotensiBatal.value = false;
+  }
+};
+
+// Muat ulang summary + dua list sesuai periode terpilih
+const reloadPotensi = async () => {
+  potensiReqSeq++;
+  potensiList.value = [];
+  potensiOffset.value = 0;
+  potensiHasMore.value = true;
+  isLoadingMorePotensi.value = false;
+  potensiBatalList.value = [];
+  potensiBatalOffset.value = 0;
+  potensiBatalHasMore.value = true;
+  isLoadingMorePotensiBatal.value = false;
+  await Promise.allSettled([
+    fetchPotensiSummary(),
+    loadMorePotensiList(),
+    loadMorePotensiBatalList(),
+  ]);
+  await nextTick();
+  setupPotensiListObserver();
+  setupPotensiBatalListObserver();
 };
 
 const setupPotensiBatalListObserver = () => {
@@ -2441,17 +2582,7 @@ const submitSetPotensi = async () => {
     }));
     await dashboardService.setPotensiBulk(items);
     showSetPotensiDialog.value = false;
-    potensiList.value = [];
-    potensiOffset.value = 0;
-    potensiHasMore.value = true;
-    potensiBatalList.value = [];
-    potensiBatalOffset.value = 0;
-    potensiBatalHasMore.value = true;
-    await Promise.allSettled([
-      fetchPotensiSummary(),
-      loadMorePotensiList(),
-      loadMorePotensiBatalList(),
-    ]);
+    await reloadPotensi();
   } catch (e: any) {
     alert(e?.response?.data?.message || "Gagal menyimpan potensi.");
   } finally {
@@ -2488,14 +2619,7 @@ const submitBatalPotensi = async () => {
       batalPotensiAlasan.value.trim(),
     );
     showBatalPotensiDialog.value = false;
-    potensiList.value = [];
-    potensiOffset.value = 0;
-    potensiHasMore.value = true;
-    await Promise.allSettled([
-      fetchPotensiSummary(),
-      loadMorePotensiList(),
-      loadMorePotensiBatalList(),
-    ]);
+    await reloadPotensi();
   } catch (e: any) {
     alert(e?.response?.data?.message || "Gagal membatalkan potensi.");
   } finally {
@@ -7382,8 +7506,21 @@ const sisaClass = (item: any) => {
                 <span class="panel-header-sub ml-1"
                   >(ditandai manual Sales/MO)</span
                 >
+                <select
+                  v-model="potensiPeriodeKey"
+                  class="gj-filter-sel ml-auto"
+                  @change="reloadPotensi"
+                >
+                  <option
+                    v-for="o in potensiPeriodeOptions"
+                    :key="o.key"
+                    :value="o.key"
+                  >
+                    {{ o.label }}
+                  </option>
+                </select>
                 <button
-                  class="knj-detail-btn ml-auto"
+                  class="knj-detail-btn ml-2"
                   style="
                     border-color: var(--dsh-warn-soft);
                     color: var(--dsh-warn);
@@ -7545,7 +7682,7 @@ const sisaClass = (item: any) => {
                 <DashState
                   v-else
                   kind="empty"
-                  message="Belum ada penawaran/MAP yang ditandai potensial."
+                  message="Belum ada penawaran/MAP yang ditandai potensial pada periode ini."
                 />
               </div>
             </div>
@@ -7568,9 +7705,21 @@ const sisaClass = (item: any) => {
                   class="mr-1"
                 />
                 Proyeksi Potensial — Batal
+                <button
+                  class="knj-detail-btn ml-auto"
+                  style="border-color: var(--dsh-line); color: var(--dsh-ink-2)"
+                  :disabled="isExportingPotensiBatal"
+                  @click="exportPotensiBatalExcel"
+                >
+                  <IconFileSpreadsheet
+                    :size="12"
+                    style="vertical-align: middle; margin-right: 2px"
+                  />
+                  {{ isExportingPotensiBatal ? "Mengexport..." : "Export" }}
+                </button>
                 <span
                   v-if="potensiSummary.totalBatal"
-                  class="badge-count ml-auto"
+                  class="badge-count ml-2"
                   style="background: var(--dsh-ink-2)"
                 >
                   {{ shortNum(potensiSummary.totalBatal) }}
@@ -7647,7 +7796,7 @@ const sisaClass = (item: any) => {
                 <DashState
                   v-else
                   kind="empty"
-                  message="Belum ada potensi yang dibatalkan."
+              message="Belum ada potensi yang dibatalkan pada periode ini."
                 />
               </div>
             </div>

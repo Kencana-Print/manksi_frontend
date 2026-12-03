@@ -29,6 +29,11 @@ export const STATUS_BELI_PILIHAN: readonly string[] = [
   "CLOSE",
 ];
 
+export interface PotensiPeriode {
+  bulan: number;
+  tahun: number;
+}
+
 export const dashboardService = {
   getSpkUrgent: () => api.get("/dashboard/spk-urgent"),
   getSaldoKas: () => api.get("/dashboard/saldo-kas"),
@@ -89,12 +94,16 @@ export const dashboardService = {
     api.patch(`/dashboard/potensi/${encodeURIComponent(nomor)}/batal`, {
       alasan,
     }),
-  getPotensiSummary: (startDate?: string, endDate?: string) =>
-    api.get("/dashboard/potensi-summary", { params: { startDate, endDate } }),
-  getPotensiList: (limit = 20, offset = 0) =>
-    api.get("/dashboard/potensi-list", { params: { limit, offset } }),
-  getPotensiBatalList: (limit = 20, offset = 0) =>
-    api.get("/dashboard/potensi-batal-list", { params: { limit, offset } }),
+  getPotensiSummary: (periode?: PotensiPeriode) =>
+    api.get("/dashboard/potensi-summary", { params: periode }),
+  getPotensiList: (limit = 20, offset = 0, periode?: PotensiPeriode) =>
+    api.get("/dashboard/potensi-list", {
+      params: { limit, offset, ...periode },
+    }),
+  getPotensiBatalList: (limit = 20, offset = 0, periode?: PotensiPeriode) =>
+    api.get("/dashboard/potensi-batal-list", {
+      params: { limit, offset, ...periode },
+    }),
   getPiutangDashboard: () => api.get("/dashboard/piutang-dashboard"),
   getPiutangOverdue: (limit = 20, offset = 0) =>
     api.get("/dashboard/piutang-overdue", { params: { limit, offset } }),
