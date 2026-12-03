@@ -17,6 +17,7 @@ import {
     IconCircleX,
 } from "@tabler/icons-vue";
 import api from "@/services/api";
+import { hitungPoExternal } from "@/utils/poExternalMmtCalc";
 
 // Modals Lookup Manksi
 import SpkLookupModal from "@/modal/SpkLookupModal.vue";
@@ -158,26 +159,6 @@ const isPeriodClosed = computed(() => {
 const isFormReadOnly = computed(() => {
     return ["WAIT", "TOLAK"].includes(xminta5.value) || isPeriodClosed.value;
 });
-
-// --- Formula Kalkulasi Total Header (Replika Delphi) ---
-const hitungKalkulasiHeader = () => {
-    const { joKode, divisi, panjang, lebar, jmlPo, tarif, tipeHitung } =
-        formData.value;
-    let tot = 0;
-
-    if (tipeHitung === "pcs" || joKode === "LM" || joKode === "LN") {
-        tot = jmlPo * tarif;
-    } else if (
-        divisi === "MMT" ||
-        divisi === "5" ||
-        (divisi as unknown as number) === 5
-    ) {
-        tot = panjang * lebar * jmlPo * tarif;
-    } else {
-        tot = panjang * jmlPo * tarif;
-    }
-    formData.value.totalHeader = Math.round(tot);
-};
 
 // --- Formula Kalkulasi Baris Item Custom ---
 const hitungRowCustom = (index: number) => {
@@ -412,20 +393,6 @@ const {
     onSuccessRoute: "/mmt/finance/po-external",
 });
 
-// --- Auto-kalkulasi totalHeader ---
-watch(
-    () => [
-        formData.value.jmlPo,
-        formData.value.tarif,
-        formData.value.panjang,
-        formData.value.lebar,
-        formData.value.joKode,
-        formData.value.divisi,
-        formData.value.tipeHitung,
-    ],
-    () => hitungKalkulasiHeader(),
-);
-
 // --- Keyboard Shortcuts (F-Keys) ---
 const handleKeydown = (e: KeyboardEvent) => {
     if (e.key === "F1") {
@@ -472,6 +439,56 @@ const removeRowCustom = (idx: number) => {
 
 const totalCustomSum = computed(() =>
     formData.value.custom.reduce((s, it) => s + (Number(it.total) || 0), 0),
+);
+
+// --- Komputasi Potongan Bahan & Total Nota Utama ---
+const totalBahanPotongan = computed(() => {
+    if (!formData.value.bahanSendiri) return 0;
+    return formData.value.custom
+        .filter((it) => it.nama && it.nama.trim() !== "" && Number(it.total) !== 0)
+        .reduce((s, it) => s + (Number(it.total) || 0), 0);
+});
+
+// --- Hasil kalkulasi total header (untuk disiapkan di banner) ---
+const hitungHeaderCalc = computed(() => {
+    const { joKode, divisi, panjang, lebar, jmlPo, tarif, tipeHitung } =
+        formData.value;
+    return hitungPoExternal({
+        tipeHitung,
+        joKode,
+        divisi,
+        panjang,
+        lebar,
+        jumlah: jmlPo,
+        tarif,
+        bahanSendiri: formData.value.bahanSendiri,
+        custom: formData.value.custom,
+    });
+});
+
+// --- Formula Kalkulasi Total Header ---
+const hitungKalkulasiHeader = () => {
+    const { totalNota, potonganDiterapkan, totalKotor } =
+        hitungHeaderCalc.value;
+    // Jika Bahan Sendiri aktif dan potongan valid, kurangi; kalau potongan >= total kotor -> total tetap kotor
+    formData.value.totalHeader =
+        potonganDiterapkan ? totalNota : totalKotor;
+};
+
+// --- Auto-kalkulasi totalHeader ---
+watch(
+    () => [
+        formData.value.jmlPo,
+        formData.value.tarif,
+        formData.value.panjang,
+        formData.value.lebar,
+        formData.value.joKode,
+        formData.value.divisi,
+        formData.value.tipeHitung,
+        formData.value.bahanSendiri,
+        totalBahanPotongan.value,
+    ],
+    () => hitungKalkulasiHeader(),
 );
 
 // --- Detail Row Handlers: Alokasi Kota ---
