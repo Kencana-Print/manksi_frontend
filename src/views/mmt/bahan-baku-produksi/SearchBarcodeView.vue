@@ -25,6 +25,7 @@ interface InventoryItem {
     Nama_Bahan: string;
     Gudang: string;
     Stok_Sistem: number | string;
+    Lebar?: number | string;
     Satuan?: string;
     status_aktif?: string;
 }
@@ -238,7 +239,10 @@ const handleScanCheck = async () => {
         const res = await api.get(
             "/mmt/bahan-baku-produksi/barcode/search/quick-check",
             {
-                params: { barcode: rawBarcode },
+                params: {
+                    barcode: rawBarcode,
+                    gdg_kode: selectedGudang.value || undefined,
+                },
             },
         );
 
@@ -367,6 +371,13 @@ const handleExportExcel = async () => {
                 align: "right",
             },
             {
+                header: "Lebar (m)",
+                key: "Lebar",
+                width: 10,
+                numFmt: "#,##0.00",
+                align: "right",
+            },
+            {
                 header: "Status Scan",
                 key: "Status_Scan",
                 width: 14,
@@ -380,6 +391,7 @@ const handleExportExcel = async () => {
             Nama_Bahan: item.Nama_Bahan || "-",
             Gudang: item.Gudang || "-",
             Stok_Sistem: Number(item.Stok_Sistem || 0),
+            Lebar: Number(item.Lebar || 0),
             Status_Scan: scannedBarcodes.value.has(item.Barcode)
                 ? "TER-SCAN"
                 : "BELUM",
@@ -394,7 +406,10 @@ const handleExportExcel = async () => {
         );
         toast.success("Export Excel berhasil diunduh.");
     } catch (err: any) {
-        toast.error("Gagal export Excel: " + (err.message || err));
+        toast.error(
+            "Gagal export Excel: " +
+                (err?.response?.data?.message || err?.message || err),
+        );
     }
 };
 
@@ -487,6 +502,7 @@ onMounted(() => {
                         <option value="">Semua Gudang</option>
                         <option value="WH-16">WH-16 (Utama MMT)</option>
                         <option value="GPM">GPM (Produksi)</option>
+                        <option value="WH-21">WH-21 (Bahan Sisa)</option>
                     </select>
                 </div>
 
@@ -640,6 +656,17 @@ onMounted(() => {
                                 <span class="info-val stok-big">
                                     {{
                                         Number(lastScanned.Stok_Sistem).toFixed(
+                                            2,
+                                        )
+                                    }}
+                                    m
+                                </span>
+                            </div>
+                            <div class="info-row">
+                                <span class="info-lbl">Lebar:</span>
+                                <span class="info-val font-weight-semibold">
+                                    {{
+                                        Number(lastScanned.Lebar || 0).toFixed(
                                             2,
                                         )
                                     }}
@@ -803,7 +830,10 @@ onMounted(() => {
                                         Gudang
                                     </th>
                                     <th style="width: 110px" class="text-end">
-                                        Stok Sistem
+                                        Stok Sistem (m)
+                                    </th>
+                                    <th style="width: 90px" class="text-end">
+                                        Lebar (m)
                                     </th>
                                     <th style="width: 70px" class="text-center">
                                         Aksi
@@ -883,7 +913,15 @@ onMounted(() => {
                                         {{
                                             Number(item.Stok_Sistem).toFixed(2)
                                         }}
-                                        m
+                                    </td>
+
+                                    <!-- Lebar -->
+                                    <td
+                                        class="text-end font-monospace text-caption"
+                                    >
+                                        {{
+                                            Number(item.Lebar || 0).toFixed(2)
+                                        }}
                                     </td>
 
                                     <!-- Aksi -->
@@ -921,7 +959,7 @@ onMounted(() => {
 
                                 <tr v-if="filteredList.length === 0">
                                     <td
-                                        colspan="7"
+                                        colspan="8"
                                         class="text-center py-6 text-grey"
                                     >
                                         <v-icon

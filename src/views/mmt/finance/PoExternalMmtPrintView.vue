@@ -130,8 +130,22 @@
             <tr class="font-weight-bold table-footer-row">
               <td colspan="5" class="text-right">TOTAL QTY:</td>
               <td class="text-right">{{ formatNumber(totalQty) }} PCS</td>
-              <td colspan="2" class="text-right">GRAND TOTAL</td>
+              <td colspan="2" class="text-right">SUBTOTAL</td>
               <td class="text-right text-primary">
+                {{ formatRupiah(subtotalKotor) }}
+              </td>
+            </tr>
+            <tr v-if="potonganBahanPrint > 0" class="font-weight-bold table-footer-row">
+              <td colspan="5" class="text-right">POTONGAN BAHAN</td>
+              <td class="text-right text-error">
+                - {{ formatRupiah(potonganBahanPrint) }}
+              </td>
+              <td colspan="2"></td>
+              <td colspan="1"></td>
+            </tr>
+            <tr class="font-weight-bold table-footer-row">
+              <td colspan="5" class="text-right">GRAND TOTAL</td>
+              <td colspan="2" class="text-right text-primary">
                 {{ formatRupiah(grandTotal) }}
               </td>
             </tr>
@@ -240,6 +254,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import api from "@/services/api";
 import { format, parseISO, isValid } from "date-fns";
+import { hitungPoExternal } from "@/utils/poExternalMmtCalc";
 
 const route = useRoute();
 const router = useRouter();
@@ -383,8 +398,28 @@ const fetchPrintData = async () => {
   }
 };
 
+// --- Komputasi total header untuk cetak ---
+const hitungHeaderPrint = computed(() => {
+  if (!poData.value || !poData.value.poe_nomor) return null;
+  return hitungPoExternal({
+    tipeHitung: poData.value.poe_tipe_hitung || "pcs",
+    joKode: poData.value.joKode || "",
+    divisi: poData.value.divisi || "",
+    panjang: poData.value.panjang || 0,
+    lebar: poData.value.lebar || 0,
+    jumlah: poData.value.poe_jumlah || 0,
+    tarif: poData.value.poe_tarif || 0,
+    bahanSendiri: poData.value.poe_bahansendiri === "Y",
+    custom: poData.value.custom || [],
+  });
+});
+
+// --- Data item cetak (menggunakan total dari hitungHeaderPrint agar selalu konsisten) ---
 const poItems = computed(() => {
   if (!poData.value || !poData.value.poe_nomor) return [];
+
+  const calc = hitungHeaderPrint.value;
+  if (!calc) return [];
 
   return [
     {
@@ -395,7 +430,7 @@ const poItems = computed(() => {
       Jumlah: poData.value.poe_jumlah || 0,
       Satuan: "PCS",
       Harga: poData.value.poe_tarif || 0,
-      TotalSub: poData.value.poe_total || 0,
+      TotalSub: calc.totalKotor,
     },
   ];
 });
@@ -404,11 +439,15 @@ const totalQty = computed(() => {
   return poItems.value.reduce((sum, item) => sum + Number(item.Jumlah || 0), 0);
 });
 
+const subtotalKotor = computed(() => hitungHeaderPrint.value?.totalKotor ?? 0);
+const potonganBahanPrint = computed(
+  () => hitungHeaderPrint.value?.potonganBahan ?? 0,
+);
+const potonganDiterapkanPrint = computed(
+  () => hitungHeaderPrint.value?.potonganDiterapkan ?? false,
+);
 const grandTotal = computed(() => {
-  return poItems.value.reduce(
-    (sum, item) => sum + Number(item.TotalSub || item.Jumlah * item.Harga || 0),
-    0,
-  );
+  return hitungHeaderPrint.value?.totalNota ?? subtotalKotor.value;
 });
 
 // Jumlah baris alokasi per kolom sebelum dipindah ke kolom berikutnya
