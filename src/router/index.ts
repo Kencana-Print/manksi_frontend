@@ -4554,7 +4554,7 @@ const router = createRouter({
       component: () => import("@/views/mmt/finance/PoExternalMmtPrintView.vue"),
       meta: {
         title: "Cetak PO External MMT",
-        layout: "DefaultLayout",
+        layout: "BlankLayout",
         requiresAuth: true,
         menuId: "5505",
         browseRoute: "PoExternalMmtBrowse",
