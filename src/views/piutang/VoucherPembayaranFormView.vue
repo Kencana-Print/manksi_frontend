@@ -466,6 +466,14 @@ const pakaiRekap = async () => {
   form.value.nomorPajak = u.fakturPajak;
   form.value.nomorInvoice = u.invoice || "";
   form.value.statusPpn = await tentukanPpn(u.baris);
+  // Default keterangan header = keterangan baris rekap pertama yang terisi.
+  // Hanya kalau header masih kosong; user tetap bisa mengubahnya.
+  if (!form.value.keterangan.trim()) {
+    const ketRekap = u.baris
+      .map((b) => (b.keterangan || "").trim())
+      .find((k) => k);
+    if (ketRekap) form.value.keterangan = ketRekap;
+  }
 
   detail.value = u.baris.map((b) => ({
     ...createDetailRow(b.tipe === "RET" ? "RTG" : b.tipe),
@@ -847,6 +855,10 @@ const validateSave = () => {
     toast.warning("Supplier belum diisi.");
     return;
   }
+  if (!form.value.keterangan.trim()) {
+    toast.warning("Keterangan voucher wajib diisi.");
+    return;
+  }
   const filled = detail.value.filter((d) => d.tipe && d.nomor);
   if (!filled.length) {
     toast.warning("Detail nota harus diisi minimal satu baris.");
@@ -1028,7 +1040,9 @@ const executeClose = () => {
             <input type="date" v-model="form.tanggal" class="f-inp" />
           </div>
           <div class="f-field">
-            <label class="f-lbl">Keterangan</label>
+            <label class="f-lbl">
+              Keterangan <span style="color: #c62828">*</span>
+            </label>
             <input
               v-model="form.keterangan"
               class="f-inp"

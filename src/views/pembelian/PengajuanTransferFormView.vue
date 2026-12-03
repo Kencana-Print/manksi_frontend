@@ -321,6 +321,9 @@ const selectVoucher = async (v: any) => {
   const d = form.value.detail[idx];
   d.trs = v.nomor;
   d.nominal = Number(v.nominal) || 0;
+  // Keterangan voucher jadi default keterangan baris (bisa diubah user)
+  if (!String(d.ket || "").trim() && v.keterangan)
+    d.ket = String(v.keterangan).trim().slice(0, 250);
   showVoucherModal.value = false;
   showRekapVouModal.value = false;
 
@@ -341,6 +344,7 @@ interface RekapVoucherOption {
   tanggal: string;
   supKode: string;
   supplier: string;
+  keterangan: string;
   nominal: number;
   rekapNomor: string;
   tglRencana: string;
