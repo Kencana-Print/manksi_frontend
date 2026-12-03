@@ -13,7 +13,10 @@ import type {
   LhkCetakPayload,
   PabrikOption,
   SaveResponse,
+  SjHasilMaklonBaru,
 } from "@/services/spanduk/lhk/lhkCetakFormService";
+import MaklonSearchModal from "@/components/lookups/MaklonSearchModal.vue";
+import BarangGarmenSearchModal from "@/components/lookups/BarangGarmenSearchModal.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -48,6 +51,27 @@ interface FormRow {
   jmlPlangkan: number;
   plgOtomatis: boolean; // dari HP: read-only, server yang menghitung
   plgInfo: string;
+}
+
+interface MaklonHasilRow {
+  id: number | null;
+  kode: string;
+  nama: string;
+  qty: number;
+  bs: number;
+  nomorSj: string | null;
+  diterima: boolean;
+}
+
+interface MaklonRow {
+  nomor: string;
+  kodePolos: string;
+  satuan: string;
+  qtyMasuk: number;
+  ket: string;
+  rencana: number;
+  hasilLain: number; // hasil dari LHK lain (DTF/Cetak) untuk Maklon ini
+  hasil: MaklonHasilRow[];
 }
 
 interface KaryawanRow {
@@ -86,6 +110,7 @@ interface FormState {
   items: FormRow[];
   karyawan: KaryawanRow[];
   kain: KainRow[];
+  maklon: MaklonRow[];
 }
 
 const num = (v: unknown) => Number(v) || 0;
@@ -128,6 +153,7 @@ const defaultData = (): FormState => ({
   items: [barisKosong()],
   karyawan: [],
   kain: [barisKainKosong()],
+  maklon: [],
 });
 
 // ── State UI ──
@@ -139,6 +165,10 @@ const menungguApproval = ref(false);
 const pabrikOpts = ref<PabrikOption[]>([]);
 const kainOpts = ref<KainOption[]>([]);
 const isLoadingKaryawan = ref(false);
+const showMaklonModal = ref(false);
+const showHasilModal = ref(false);
+const hasilTarget = ref<{ mi: number; hi: number | null }>({ mi: 0, hi: null });
+const sjBaru = ref<SjHasilMaklonBaru[]>([]);
 
 const bangunPayload = (data: FormState): LhkCetakPayload => ({
   Tanggal: data.header.tanggal,
@@ -164,6 +194,21 @@ const bangunPayload = (data: FormState): LhkCetakPayload => ({
       Kode_Bahan: r.kode,
       Qty_Meter: num(r.qtyMeter),
     })),
+  Maklon: data.maklon.map((m) => ({
+    Nomor_Maklon: m.nomor,
+    Kode_Polos: m.kodePolos,
+    Qty_Masuk: num(m.qtyMasuk),
+    Satuan: m.satuan,
+    Keterangan: m.ket.trim(),
+    Hasil: m.hasil
+      .filter((h) => h.kode !== "")
+      .map((h) => ({
+        Id: h.id,
+        Kode_Hasil: h.kode,
+        Qty_Hasil: num(h.qty),
+        Bs_Afval: num(h.bs),
+      })),
+  })),
 });
 
 const {
@@ -202,6 +247,40 @@ const {
       lebar: k.Lebar ?? "",
       qtyMeter: num(k.Qty_Meter),
     }));
+    const maklon: MaklonRow[] = (d.Maklon ?? []).map((m) => ({
+      nomor: m.Nomor_Maklon,
+      kodePolos: m.Kode_Polos,
+      satuan: m.Satuan ?? "",
+      qtyMasuk: num(m.Qty_Masuk),
+      ket: m.Keterangan ?? "",
+      rencana: 0,
+      hasilLain: 0,
+      hasil: m.Hasil.map((h) => ({
+        id: h.Id,
+        kode: h.Kode_Hasil,
+        nama: h.Nama_Hasil ?? "",
+        qty: num(h.Qty_Hasil),
+        bs: num(h.Bs_Afval),
+        nomorSj: h.Nomor_Sj,
+        diterima: h.Diterima,
+      })),
+    }));
+    // Rencana dan hasil LHK lain diambil dari autofill (LHK ini dikecualikan)
+    await Promise.all(
+      maklon.map(async (m) => {
+        try {
+          const a = await lhkForm.getMaklonAutofill(
+            m.nomor,
+            d.Kode_Pabrik ?? "",
+            d.Nomor,
+          );
+          m.rencana = num(a.rencana);
+          m.hasilLain = num(a.sudahHasil);
+        } catch {
+          // progres tidak tampil, data LHK tetap termuat
+        }
+      }),
+    );
     return {
       header: {
         nomor: d.Nomor,
@@ -228,6 +307,7 @@ const {
         lembur: num(k.Lembur),
       })),
       kain: kain.length > 0 ? kain : [barisKainKosong()],
+      maklon,
     };
   },
   submitApi: async (data: FormState): Promise<SaveResponse> => {
@@ -242,6 +322,7 @@ const {
     nomorTerakhir.value = nomor;
     formData.value.header.nomor = nomor;
     menungguApproval.value = res.data?.data?.Menunggu_Approval === true;
+    sjBaru.value = res.data?.data?.Sj_Hasil_Maklon ?? [];
     showSelesai.value = true;
   },
   onFormReset: () => {
@@ -348,6 +429,10 @@ const onSesiChange = () => {
 const onPabrikChange = () => {
   const h = formData.value.header;
   h.namaPabrik = namaPabrikDari(h.kodePabrik);
+  if (formData.value.maklon.length > 0) {
+    formData.value.maklon = [];
+    toast.info("Lokasi berubah, daftar Maklon dikosongkan.");
+  }
   void muatKaryawan();
 };
 
@@ -667,8 +752,8 @@ const validateSave = () => {
   const terisi = formData.value.items
     .map((r, i) => ({ r, no: i + 1 }))
     .filter(({ r }) => r.spk.trim() !== "");
-  if (terisi.length === 0) {
-    toast.warning("Minimal satu baris SPK/MAP harus diisi.");
+  if (terisi.length === 0 && formData.value.maklon.length === 0) {
+    toast.warning("Minimal satu baris SPK/MAP atau Maklon harus diisi.");
     return;
   }
 
@@ -749,7 +834,181 @@ const validateSave = () => {
     }
   }
 
+  for (const m of formData.value.maklon) {
+    const q = num(m.qtyMasuk);
+    if (q <= 0 || !desimalOk(q, 3)) {
+      toast.warning(
+        `Maklon ${m.nomor}: qty masuk harus lebih dari 0, maksimal 3 desimal.`,
+      );
+      return;
+    }
+    const hasil = m.hasil.filter((h) => h.kode !== "");
+    if (hasil.length === 0) {
+      toast.warning(`Maklon ${m.nomor}: minimal satu item hasil harus diisi.`);
+      return;
+    }
+    for (const h of hasil) {
+      const qh = num(h.qty);
+      const bs = num(h.bs);
+      if (qh < 0 || bs < 0 || !desimalOk(qh, 2) || !desimalOk(bs, 2)) {
+        toast.warning(
+          `Maklon ${m.nomor} (${h.kode}): qty hasil dan BS/afval tidak negatif, maksimal 2 desimal.`,
+        );
+        return;
+      }
+      if (qh <= 0 && bs <= 0) {
+        toast.warning(
+          `Maklon ${m.nomor} (${h.kode}): qty hasil atau BS/afval harus diisi.`,
+        );
+        return;
+      }
+    }
+  }
+
   showSaveDialog.value = true;
+};
+
+// ── Maklon ──
+const openLookupMaklon = () => {
+  if (!formData.value.header.kodePabrik) {
+    toast.warning("Pilih Lokasi terlebih dahulu.");
+    return;
+  }
+  showMaklonModal.value = true;
+};
+
+const onMaklonSelected = async (v: { Nomor?: string }) => {
+  const nomor = String(v?.Nomor ?? "").trim();
+  if (!nomor) {
+    return;
+  }
+  if (formData.value.maklon.some((m) => normSpk(m.nomor) === normSpk(nomor))) {
+    toast.warning(`Maklon ${nomor} sudah ada di daftar.`);
+    return;
+  }
+  try {
+    const a = await lhkForm.getMaklonAutofill(
+      nomor,
+      formData.value.header.kodePabrik,
+      isEditMode.value ? String(route.params.nomor) : "",
+    );
+    if (a.selesai) {
+      toast.warning(
+        `Maklon ${nomor} sudah terpenuhi sesuai rencana (${a.sudahHasil}/${a.rencana}).`,
+      );
+      return;
+    }
+    if (a.multiItem) {
+      toast.warning(
+        `Maklon ${nomor} punya lebih dari 1 bahan polos. Qty masuk digabung, cek manual.`,
+      );
+    }
+    const hasil: MaklonHasilRow[] =
+      a.targetJadiOptions.length > 0
+        ? a.targetJadiOptions.map((o) => ({
+            id: null,
+            kode: o.Kode,
+            nama: o.Nama ?? "",
+            qty: 0,
+            bs: 0,
+            nomorSj: null,
+            diterima: false,
+          }))
+        : [hasilKosong()];
+    formData.value.maklon.push({
+      nomor,
+      kodePolos: a.kodePolos,
+      satuan: a.satuan,
+      qtyMasuk: num(a.qtyMasuk),
+      ket: "",
+      rencana: num(a.rencana),
+      hasilLain: num(a.sudahHasil),
+      hasil,
+    });
+  } catch (e) {
+    toast.error(lhkForm.pesanError(e, "Gagal memuat data Maklon."));
+  }
+};
+
+const hasilKosong = (): MaklonHasilRow => ({
+  id: null,
+  kode: "",
+  nama: "",
+  qty: 0,
+  bs: 0,
+  nomorSj: null,
+  diterima: false,
+});
+
+const hapusMaklon = (mi: number) => {
+  const m = formData.value.maklon[mi];
+  if (m?.hasil.some((h) => h.nomorSj)) {
+    toast.warning(
+      `Maklon ${m.nomor} sudah punya SJ Hasil Maklon, tidak bisa dihapus dari LHK.`,
+    );
+    return;
+  }
+  formData.value.maklon.splice(mi, 1);
+};
+
+const bukaHasil = (mi: number, hi: number | null) => {
+  hasilTarget.value = { mi, hi };
+  showHasilModal.value = true;
+};
+
+const onHasilSelected = (item: { Kode?: string; Nama?: string }) => {
+  const { mi, hi } = hasilTarget.value;
+  const m = formData.value.maklon[mi];
+  const kode = String(item?.Kode ?? "");
+  if (!m || !kode) {
+    return;
+  }
+  if (normSpk(kode) === normSpk(m.kodePolos)) {
+    toast.warning("Item hasil tidak boleh sama dengan bahan polos.");
+    return;
+  }
+  if (m.hasil.some((h, i) => i !== hi && normSpk(h.kode) === normSpk(kode))) {
+    toast.warning(`Item ${kode} sudah ada di Maklon ${m.nomor}.`);
+    return;
+  }
+  if (hi === null) {
+    m.hasil.push({ ...hasilKosong(), kode, nama: item.Nama ?? "" });
+  } else {
+    m.hasil[hi].kode = kode;
+    m.hasil[hi].nama = item.Nama ?? "";
+  }
+};
+
+const hapusHasil = (mi: number, hi: number) => {
+  const m = formData.value.maklon[mi];
+  if (m.hasil.length > 1) {
+    m.hasil.splice(hi, 1);
+  } else {
+    m.hasil[0] = hasilKosong();
+  }
+};
+
+const progresMaklon = (m: MaklonRow) => {
+  const baru = m.hasil.reduce((a, h) => a + num(h.qty) + num(h.bs), 0);
+  const total = m.hasilLain + baru;
+  return {
+    total,
+    rencana: m.rencana,
+    selesai: m.rencana > 0 && total >= m.rencana,
+  };
+};
+
+const desimalOk = (n: number, maks: number) => {
+  const f = 10 ** maks;
+  return Math.abs(n * f - Math.round(n * f)) < 1e-6;
+};
+
+const cetakSj = (nomor: string) => {
+  const url = router.resolve({
+    name: "SjHasilMakloonPrint",
+    params: { nomor },
+  }).href;
+  window.open(url, "_blank");
 };
 
 // ── Setelah simpan: tutup, atau input baru ──
@@ -1129,6 +1388,157 @@ const tutupSetelahSimpan = () => {
           </template>
         </div>
 
+        <!-- Maklon (tujuan lokasi LHK) -->
+        <div class="blok" style="flex: 0 0 auto">
+          <div class="tbl-header tbl-header-maklon">
+            <span class="tbl-title">
+              Maklon tujuan {{ formData.header.kodePabrik || "-" }}
+            </span>
+            <button type="button" class="btn-add" @click="openLookupMaklon">
+              + Panggil Maklon
+            </button>
+          </div>
+          <div class="tbl-wrap" style="max-height: 320px; min-height: 40px">
+            <div v-if="formData.maklon.length === 0" class="kosong">
+              Belum ada Maklon. Klik Panggil Maklon untuk memproses barang polos
+              dari Maklon.
+            </div>
+            <div
+              v-for="(m, mi) in formData.maklon"
+              :key="m.nomor"
+              class="mk-card"
+            >
+              <div class="mk-head">
+                <b>{{ m.nomor }}</b>
+                <span
+                  >Polos: <b>{{ m.kodePolos }}</b></span
+                >
+                <span class="mk-lbl">Qty Masuk</span>
+                <input
+                  v-model.number="m.qtyMasuk"
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  class="inp tr bg-yellow-light"
+                  style="width: 90px"
+                  v-select-on-focus
+                />
+                <span>{{ m.satuan }}</span>
+                <input
+                  v-model="m.ket"
+                  class="inp"
+                  style="flex: 1; min-width: 120px"
+                  maxlength="200"
+                  placeholder="Keterangan (opsional)"
+                />
+                <span
+                  v-if="m.rencana"
+                  class="mk-prog"
+                  :class="progresMaklon(m).selesai ? 'done' : 'open'"
+                >
+                  Hasil {{ fmt2(progresMaklon(m).total) }} /
+                  {{ fmt2(progresMaklon(m).rencana) }}
+                </span>
+                <button type="button" class="btn-del" @click="hapusMaklon(mi)">
+                  ✕
+                </button>
+              </div>
+              <table class="gt" style="min-width: 640px">
+                <thead>
+                  <tr>
+                    <th style="width: 32px" class="tc">No</th>
+                    <th style="width: 150px">Item Hasil</th>
+                    <th style="width: 260px">Nama</th>
+                    <th style="width: 90px" class="tr bg-yellow">Qty Hasil</th>
+                    <th style="width: 90px" class="tr bg-yellow">BS/Afval</th>
+                    <th style="width: 130px" class="tc">SJ Hasil</th>
+                    <th style="width: 32px" class="tc"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(h, hi) in m.hasil" :key="hi">
+                    <td class="tc gt-lbl">{{ hi + 1 }}</td>
+                    <td class="p0">
+                      <div class="cell-grp">
+                        <input :value="h.kode" class="ci ro" readonly />
+                        <button
+                          type="button"
+                          class="ci-btn"
+                          title="Pilih item hasil"
+                          :disabled="h.diterima"
+                          @click="bukaHasil(mi, hi)"
+                        >
+                          <IconSearch :size="11" />
+                        </button>
+                      </div>
+                    </td>
+                    <td class="p0 td-wrap">
+                      <div class="ci-wrap ro" :title="h.nama">{{ h.nama }}</div>
+                    </td>
+                    <td class="p0">
+                      <input
+                        v-model.number="h.qty"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="ci tr"
+                        :class="h.diterima ? 'ro' : 'bg-yellow-light'"
+                        :disabled="h.diterima"
+                        v-select-on-focus
+                      />
+                    </td>
+                    <td class="p0">
+                      <input
+                        v-model.number="h.bs"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="ci tr"
+                        :class="h.diterima ? 'ro' : 'bg-yellow-light'"
+                        :disabled="h.diterima"
+                        v-select-on-focus
+                      />
+                    </td>
+                    <td class="tc">
+                      <span
+                        v-if="h.nomorSj"
+                        class="sj-badge"
+                        :class="{ terima: h.diterima }"
+                        :title="
+                          h.diterima
+                            ? 'Sudah diterima gudang, tidak bisa diubah'
+                            : h.nomorSj
+                        "
+                      >
+                        {{ h.diterima ? "DITERIMA" : h.nomorSj }}
+                      </span>
+                    </td>
+                    <td class="tc">
+                      <button
+                        v-if="!h.nomorSj"
+                        type="button"
+                        class="btn-del"
+                        @click="hapusHasil(mi, hi)"
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="mk-add">
+                <button
+                  type="button"
+                  class="mk-link"
+                  @click="bukaHasil(mi, null)"
+                >
+                  + Tambah Item Hasil
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Grid Karyawan -->
         <div class="blok" style="flex: 1; min-height: 0">
           <div class="tbl-header tbl-header-sub">
@@ -1215,6 +1625,18 @@ const tutupSetelahSimpan = () => {
     filter-mode="lhk-design"
     @selected="onSpkSelected"
   />
+  <MaklonSearchModal
+    v-model="showMaklonModal"
+    endpoint="/spanduk/lhk/lhk-cetak-form/lookups/maklon"
+    :extra-params="{ pabrik: formData.header.kodePabrik }"
+    @selected="onMaklonSelected"
+  />
+  <BarangGarmenSearchModal
+    v-model="showHasilModal"
+    jenis="ACCESORIES"
+    :cabang="formData.header.kodePabrik"
+    @selected="onHasilSelected"
+  />
 
   <!-- Setelah simpan -->
   <v-dialog v-model="showSelesai" max-width="400" persistent>
@@ -1230,6 +1652,21 @@ const tutupSetelahSimpan = () => {
         <div v-if="menungguApproval" class="text-body-2 text-warning mb-2">
           LHK ini menunggu approval SPV karena pemakaian kain melebihi kebutuhan
           dan belum aktif sebelum disetujui.
+        </div>
+        <div v-if="sjBaru.length" class="text-body-2 mb-2 text-left">
+          <div class="mb-1">SJ Hasil Maklon otomatis terbit:</div>
+          <div
+            v-for="s in sjBaru"
+            :key="s.Nomor_Sj"
+            class="d-flex justify-space-between align-center mb-1"
+          >
+            <span
+              >{{ s.Nomor_Maklon }} → <b>{{ s.Nomor_Sj }}</b></span
+            >
+            <v-btn size="x-small" color="primary" @click="cetakSj(s.Nomor_Sj)">
+              Cetak
+            </v-btn>
+          </div>
         </div>
         <div class="text-body-2 text-grey-darken-1">
           Mau input LHK Cetak baru?
@@ -1255,7 +1692,7 @@ const tutupSetelahSimpan = () => {
   font-family: "Segoe UI", system-ui, sans-serif;
   font-size: 11px;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow-y: auto;
   min-width: 0;
   width: 100%;
 }
@@ -1546,5 +1983,61 @@ const tutupSetelahSimpan = () => {
   color: #c62828;
   font-weight: 700;
   background: #ffebee;
+}
+.tbl-header-maklon {
+  background: #e65100;
+}
+.mk-card {
+  border-bottom: 2px solid #bdbdbd;
+}
+.mk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: #fff8e1;
+  font-size: 11px;
+}
+.mk-lbl {
+  font-weight: 600;
+}
+.mk-prog {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.mk-prog.open {
+  background: #fff3e0;
+  color: #e65100;
+}
+.mk-prog.done {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.mk-add {
+  padding: 2px 8px;
+  background: #fafafa;
+}
+.mk-link {
+  border: none;
+  background: transparent;
+  color: #1565c0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sj-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #e65100;
+  background: #fff3e0;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.sj-badge.terima {
+  color: #2e7d32;
+  background: #e8f5e9;
 }
 </style>
