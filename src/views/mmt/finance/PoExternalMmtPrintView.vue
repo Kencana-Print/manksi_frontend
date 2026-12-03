@@ -391,7 +391,7 @@ const fetchPrintData = async () => {
   try {
     const res = await api.get(`/mmt/po-external-mmt/print/${nomorPo}`);
     poData.value = res.data.header || {};
-    poData.value.custom = res.data.custom || [];
+    poData.value.custom = res.data.items || [];
     poAlokasi.value = res.data.alokasi || [];
     resolveDesignImage();
   } catch (err) {
