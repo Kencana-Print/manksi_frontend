@@ -2047,7 +2047,7 @@ const skipCetak = () => {
       <v-card-title
         class="pa-3 text-subtitle-1 text-white"
         style="background: #00695c"
-        >F4 — Petty Cash</v-card-title
+        >F4 — Petty Cash (sudah direkap Purchasing)</v-card-title
       >
       <v-card-text class="pa-3">
         <input
@@ -2086,7 +2086,7 @@ const skipCetak = () => {
               </tr>
               <tr v-if="pcState.allItems.length === 0">
                 <td colspan="5" class="text-center text-grey py-3">
-                  Tidak ada hasil
+                  Tidak ada petty cash yang sudah direkap Purchasing
                 </td>
               </tr>
             </tbody>
