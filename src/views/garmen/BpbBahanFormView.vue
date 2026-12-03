@@ -484,7 +484,7 @@ const setItemFieldRef = (el: any, idx: number, col: string) => {
 const kolomAktif = computed(() =>
   isSpanduk.value
     ? ITEM_EDITABLE_COLS.filter(
-        (c) => !["gramasi", "warna", "setting"].includes(c),
+        (c) => !["jumlahmeter", "gramasi", "warna", "setting"].includes(c),
       )
     : [...ITEM_EDITABLE_COLS],
 );
@@ -517,9 +517,15 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const jumlahSatuanPo = (r: BpbRowRef): number =>
   Number(r.yardmeter ? r.jumlahyard : r.jumlah) || 0;
 
-// Meter (stok masuk) dan Terima Skrg dihitung dari yard, pembulatan sama dengan server
-const hitungMeterDariYard = (idx: number) => {
+// Stok masuk dihitung dari yard. Spanduk (PO yard): stok = yard, tanpa konversi.
+// Bahan METER non-spanduk: meter = yard × 0,9144 (perilaku lama).
+const hitungStokDariYard = (idx: number) => {
   const row = formData.value.items[idx];
+  if (row.yardmeter) {
+    row.jumlah = round2(Number(row.jumlahyard || 0));
+    row.jumlahmeter = 0;
+    return;
+  }
   row.jumlahmeter = round2(Number(row.jumlahyard || 0) * YARD_TO_METER);
   row.jumlah = row.jumlahmeter;
 };
@@ -538,7 +544,7 @@ const onJumlahYardChange = (idx: number) => {
   const row = formData.value.items[idx];
   if (!row.yardmeter && !isMeterBased(row)) return;
   row.jumlahyard = round2(Number(row.jumlahyard || 0));
-  hitungMeterDariYard(idx);
+  hitungStokDariYard(idx);
   onJumlahChange(idx);
 };
 
@@ -605,7 +611,7 @@ const onPoTerimaChange = (idx: number) => {
 
   if (itemRow.yardmeter) {
     itemRow.jumlahyard = Math.max(0, round2(totalTerima));
-    hitungMeterDariYard(formData.value.items.indexOf(itemRow));
+    hitungStokDariYard(formData.value.items.indexOf(itemRow));
     return;
   }
 
@@ -1199,7 +1205,9 @@ const printBarcodeAll = (): boolean => {
                 <th style="width: 72px" class="tr">Terima</th>
                 <th style="width: 72px" class="tr text-red">Kurang</th>
                 <th style="width: 75px" class="tr bg-yellow">Jml YARD</th>
-                <th style="width: 75px" class="tr bg-yellow">Jml METER</th>
+                <th v-if="!isSpanduk" style="width: 75px" class="tr bg-yellow">
+                  Jml METER
+                </th>
                 <th
                   style="width: 80px"
                   class="tr bg-yellow"
@@ -1286,7 +1294,7 @@ const printBarcodeAll = (): boolean => {
                     class="ci tr fw bg-yellow-light"
                     :readonly="!yardBisaDiisi(item)"
                     :class="{ ro: !yardBisaDiisi(item) }"
-                    title="Isi Yard → Meter & Terima Skrg otomatis terhitung (PO yard Spanduk / bahan METER)"
+                    title="Stok masuk. Spanduk = yard"
                     :ref="
                       (el) => setItemFieldRef(el, Number(idx), 'jumlahyard')
                     "
@@ -1297,7 +1305,7 @@ const printBarcodeAll = (): boolean => {
                     v-select-on-focus
                   />
                 </td>
-                <td class="p0">
+                <td v-if="!isSpanduk" class="p0">
                   <input
                     v-model.number="item.jumlahmeter"
                     type="number"
@@ -1305,11 +1313,7 @@ const printBarcodeAll = (): boolean => {
                     class="ci tr fw bg-yellow-light"
                     :readonly="!meterBisaDiisi(item)"
                     :class="{ ro: !meterBisaDiisi(item) }"
-                    :title="
-                      item.yardmeter
-                        ? 'Otomatis dari Yard × 0,9144 (stok masuk dalam meter)'
-                        : 'Isi Meter → Yard & Terima Skrg otomatis terhitung (khusus bahan METER)'
-                    "
+                    title="Isi Meter → Yard & Terima Skrg otomatis terhitung (khusus bahan METER)"
                     :ref="
                       (el) => setItemFieldRef(el, Number(idx), 'jumlahmeter')
                     "
@@ -1328,7 +1332,7 @@ const printBarcodeAll = (): boolean => {
                     :readonly="isQc || item.yardmeter"
                     :class="{ ro: isQc || item.yardmeter }"
                     :title="
-                      item.yardmeter ? 'Stok masuk (meter) = Yard × 0,9144' : ''
+                      item.yardmeter ? 'Stok masuk (yard) = Jml YARD' : ''
                     "
                     :ref="(el) => setItemFieldRef(el, Number(idx), 'jumlah')"
                     @blur="onJumlahChange(Number(idx))"
@@ -1522,7 +1526,7 @@ const printBarcodeAll = (): boolean => {
                     <th>Nama Bahan</th>
                     <th style="width: 130px" class="tc">Barcode ID</th>
                     <th style="width: 90px" class="tr bg-yellow">
-                      {{ isSpanduk ? "Qty/Roll (Mtr)" : "Qty/Roll" }}
+                      {{ isSpanduk ? "Qty/Roll (Yd)" : "Qty/Roll" }}
                     </th>
                     <th style="width: 30px" class="tc"></th>
                   </tr>

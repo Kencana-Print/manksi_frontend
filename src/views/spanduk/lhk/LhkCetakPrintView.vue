@@ -160,6 +160,7 @@ const totalKain = computed(() =>
       <table v-if="kain.length > 0" class="detail-table kain-table">
         <thead>
           <tr>
+            <th width="105">Nomor SPK</th>
             <th width="70">Kode</th>
             <th>Nama Kain</th>
             <th width="60">Lebar</th>
@@ -167,7 +168,8 @@ const totalKain = computed(() =>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="k in kain" :key="k.Kode_Bahan">
+          <tr v-for="k in kain" :key="`${k.Nomor_SPK}|${k.Kode_Bahan}`">
+            <td class="tc">{{ k.Nomor_SPK || "-" }}</td>
             <td class="tc">{{ k.Kode_Bahan }}</td>
             <td>{{ k.Nama_Bahan }}</td>
             <td class="tr">{{ k.Lebar }}</td>
@@ -176,7 +178,7 @@ const totalKain = computed(() =>
         </tbody>
         <tfoot>
           <tr>
-            <td colspan="3" class="tr fw">Total</td>
+            <td colspan="4" class="tr fw">Total</td>
             <td class="tr fw">{{ fmt(totalKain) }}</td>
           </tr>
         </tfoot>
@@ -279,7 +281,7 @@ const totalKain = computed(() =>
   margin: 12px 0 4px;
 }
 .kain-table {
-  width: 60%;
+  width: 85%;
 }
 
 .print-footer {

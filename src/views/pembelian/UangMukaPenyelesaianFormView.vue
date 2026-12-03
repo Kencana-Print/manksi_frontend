@@ -1104,9 +1104,10 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <span>No. BBK ATM</span><b class="mono">{{ form.no_bbk_atm }}</b>
         </div>
         <div class="laci-info">
-          Pilih sumber dana per baris di kolom Sumber Dana. Bagian Kas keluar
-          lewat BKK dan tidak boleh melebihi saldo laci. Bagian ATM keluar lewat
-          BBK dan boleh minus.
+          Pilih sumber dana per baris di kolom Sumber Dana. Semua belanja keluar
+          lewat satu BKK dari laci. Bagian yang bersumber ATM lebih dulu
+          dipindahkan ke laci lewat BBK (kredit ATM) dan BKM otomatis. Hanya
+          bagian Kas yang dibatasi saldo laci; ATM boleh minus.
         </div>
       </div>
 
@@ -1276,7 +1277,13 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <table class="rl-table">
             <thead>
               <tr>
-                <th v-for="c in kolomTampil" :key="c.key">{{ c.label }}</th>
+                <th
+                  v-for="c in kolomTampil"
+                  :key="c.key"
+                  :class="`col-${c.key}`"
+                >
+                  {{ c.label }}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -1353,7 +1360,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                 <td class="tr fw">{{ fmt(d.total) }}</td>
 
                 <!-- Sumber dana (khusus Penyerahan Dana Belanja): laci Kas atau ATM -->
-                <td v-if="form.mode_pd">
+                <td v-if="form.mode_pd" class="col-sumber">
                   <select
                     v-if="d.ga !== 1"
                     class="cell-inp"
@@ -1498,7 +1505,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                 <td>
                   <span class="cell-text">{{ d.kdbrg || "-" }}</span>
                 </td>
-                <td>
+                <td class="col-bpb">
                   <div
                     v-if="mbTerkait(d)"
                     class="d-flex align-center gap-1"
@@ -1518,7 +1525,7 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                   <span v-else class="cell-text">-</span>
                 </td>
 
-                <td class="tc">
+                <td class="tc col-aksi">
                   <button
                     v-if="d.ga === 0 || (d.ga === 1 && d.edit === 0)"
                     class="del-btn"
@@ -2522,6 +2529,18 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
 .rl-table th:nth-child(25),
 .rl-table td:nth-child(25) {
   width: 28px;
+}
+.rl-table th.col-sumber,
+.rl-table td.col-sumber {
+  width: 160px;
+}
+.rl-table th.col-bpb,
+.rl-table td.col-bpb {
+  width: 130px;
+}
+.rl-table th.col-aksi,
+.rl-table td.col-aksi {
+  width: 40px;
 }
 /* ── Freeze kolom 1–7 (Kode s/d Qty Beli) ── */
 .rl-table th:nth-child(-n + 7),

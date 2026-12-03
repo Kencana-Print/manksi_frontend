@@ -684,9 +684,12 @@ const terapkanGudangAwal = () => {
     filterState.value.gudangNama = gudangTetap.value.nama;
     return;
   }
-  const def = gudangList.value.find((g) => g.Kode === "GJ001");
-  filterState.value.gudang = def?.Kode ?? "";
-  filterState.value.gudangNama = def?.Nama ?? "";
+  // Default = gudang jadi hasil login (sesuai cabang + divisi),
+  // fallback ke GJ001 bila belum terisi
+  const kode = authStore.gudangJadi.kode || "GJ001";
+  const def = gudangList.value.find((g) => g.Kode === kode);
+  filterState.value.gudang = def?.Kode ?? kode;
+  filterState.value.gudangNama = def?.Nama ?? (authStore.gudangJadi.nama || "");
 };
 
 onMounted(async () => {

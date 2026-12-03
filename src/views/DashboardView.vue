@@ -440,6 +440,7 @@ const PANEL_META: Record<string, { label: string; tab: string }> = {
   },
   Sb: { label: "Stok bebas", tab: "gudang-bahan" },
   Bk: { label: "Buffer bahan & aksesoris KAOSAN", tab: "gudang-bahan" },
+  PoKk: { label: "PO bahan mendekati komitmen kirim", tab: "pembelian" },
   BahanKurang: { label: "Bahan kurang untuk produksi", tab: "gudang" },
   SpkBelumMkb: { label: "SO belum ada MKB", tab: "gudang" },
   Outstanding: { label: "Outstanding PO mitra", tab: "gudang" },
@@ -551,6 +552,7 @@ watch(activeTab, async (tab) => {
     if (!pembelianLoaded.value) await loadPembelianData();
     await nextTick();
     setupObObserver();
+    setupPokkObserver();
   }
   if (tab === "ppic") {
     if (!ppicLoaded.value) await loadPpicData();
@@ -598,7 +600,7 @@ const showPenawaran = computed(
 );
 const showPoBpb = computed(
   () =>
-    ["PEMBELIAN", "GUDANG", "PPIC"].includes(bagian.value) ||
+    ["PEMBELIAN", "GUDANG", "PPIC", "FINANCE"].includes(bagian.value) ||
     isSuperViewer.value,
 );
 const showPiutang = computed(() =>
@@ -606,9 +608,8 @@ const showPiutang = computed(() =>
 );
 const showGudangBahan = computed(
   () =>
-    ["PEMBELIAN", "GUDANG", "PPIC"].includes(bagian.value) ||
-    isSuperViewer.value ||
-    authStore.user?.kode?.toUpperCase() === "NANDA",
+    ["PEMBELIAN", "GUDANG", "PPIC", "FINANCE"].includes(bagian.value) ||
+    isSuperViewer.value,
 );
 const showBarangJadi = computed(
   () =>
@@ -2072,6 +2073,40 @@ const potensiSummary = ref<PotensiSummary>({
   totalBatal: 0,
 });
 
+// ── Filter periode (bulan ditandai). "ALL" = semua periode ──
+const potensiPeriodeKey = ref<string>(
+  `${new Date().getFullYear()}-${new Date().getMonth() + 1}`,
+);
+const potensiPeriodeOptions = computed(() => {
+  const opts: { key: string; label: string }[] = [
+    { key: "ALL", label: "Semua periode" },
+  ];
+  const now = new Date();
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    opts.push({
+      key: `${d.getFullYear()}-${d.getMonth() + 1}`,
+      label: `${BULAN_LABEL[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`,
+    });
+  }
+  return opts;
+});
+const potensiPeriodeParam = ():
+  | { bulan: number; tahun: number }
+  | undefined => {
+  if (potensiPeriodeKey.value === "ALL") return undefined;
+  const [tahun, bulan] = potensiPeriodeKey.value.split("-").map(Number);
+  return { bulan, tahun };
+};
+const potensiPeriodeSuffix = () => {
+  const p = potensiPeriodeParam();
+  return p
+    ? `${p.tahun}-${String(p.bulan).padStart(2, "0")}`
+    : new Date().toISOString().substring(0, 10);
+};
+// Naik tiap ganti periode, supaya respons request lama dibuang
+let potensiReqSeq = 0;
+
 const POTENSI_PAGE_SIZE = 20;
 const potensiList = ref<PotensiItem[]>([]);
 const potensiOffset = ref(0);
@@ -2082,21 +2117,24 @@ let potensiScrollObserver: IntersectionObserver | null = null;
 
 const loadMorePotensiList = async () => {
   if (!potensiHasMore.value || isLoadingMorePotensi.value) return;
+  const seq = potensiReqSeq;
   isLoadingMorePotensi.value = true;
   try {
     loadFailed.Potensi = false;
     const res = await dashboardService.getPotensiList(
       POTENSI_PAGE_SIZE,
       potensiOffset.value,
+      potensiPeriodeParam(),
     );
+    if (seq !== potensiReqSeq) return;
     const rows: PotensiItem[] = res.data.data.items ?? [];
     potensiList.value.push(...rows);
     potensiOffset.value += rows.length;
     if (rows.length < POTENSI_PAGE_SIZE) potensiHasMore.value = false;
   } catch {
-    loadFailed.Potensi = true;
+    if (seq === potensiReqSeq) loadFailed.Potensi = true;
   } finally {
-    isLoadingMorePotensi.value = false;
+    if (seq === potensiReqSeq) isLoadingMorePotensi.value = false;
   }
 };
 
@@ -2113,8 +2151,10 @@ const setupPotensiListObserver = () => {
 };
 
 const fetchPotensiSummary = async () => {
+  const seq = potensiReqSeq;
   try {
-    const res = await dashboardService.getPotensiSummary();
+    const res = await dashboardService.getPotensiSummary(potensiPeriodeParam());
+    if (seq !== potensiReqSeq) return;
     if (res.data?.data) potensiSummary.value = res.data.data;
   } catch {
     /* silent */
@@ -2129,7 +2169,11 @@ const exportPotensiExcel = async () => {
     let offset = 0;
     const pageSize = 200;
     while (true) {
-      const res = await dashboardService.getPotensiList(pageSize, offset);
+      const res = await dashboardService.getPotensiList(
+        pageSize,
+        offset,
+        potensiPeriodeParam(),
+      );
       const rows: PotensiItem[] = res.data.data.items ?? [];
       all.push(...rows);
       offset += rows.length;
@@ -2156,7 +2200,7 @@ const exportPotensiExcel = async () => {
     }));
 
     await exportExcelSingle(
-      `Proyeksi_Potensial_${new Date().toISOString().substring(0, 10)}.xlsx`,
+      `Proyeksi_Potensial_${potensiPeriodeSuffix()}.xlsx`,
       "Proyeksi Potensial",
       [
         { header: "Nomor", key: "nomor", width: 16 },
@@ -2197,22 +2241,120 @@ let potensiBatalScrollObserver: IntersectionObserver | null = null;
 
 const loadMorePotensiBatalList = async () => {
   if (!potensiBatalHasMore.value || isLoadingMorePotensiBatal.value) return;
+  const seq = potensiReqSeq;
   isLoadingMorePotensiBatal.value = true;
   try {
     loadFailed.PotensiBatal = false;
     const res = await dashboardService.getPotensiBatalList(
       PB2_PAGE_SIZE,
       potensiBatalOffset.value,
+      potensiPeriodeParam(),
     );
+    if (seq !== potensiReqSeq) return;
     const rows: PotensiBatalItem[] = res.data.data.items ?? [];
     potensiBatalList.value.push(...rows);
     potensiBatalOffset.value += rows.length;
     if (rows.length < PB2_PAGE_SIZE) potensiBatalHasMore.value = false;
   } catch {
-    loadFailed.PotensiBatal = true;
+    if (seq === potensiReqSeq) loadFailed.PotensiBatal = true;
   } finally {
-    isLoadingMorePotensiBatal.value = false;
+    if (seq === potensiReqSeq) isLoadingMorePotensiBatal.value = false;
   }
+};
+
+const isExportingPotensiBatal = ref(false);
+const exportPotensiBatalExcel = async () => {
+  isExportingPotensiBatal.value = true;
+  try {
+    const all: PotensiBatalItem[] = [];
+    let offset = 0;
+    const pageSize = 200;
+    while (true) {
+      const res = await dashboardService.getPotensiBatalList(
+        pageSize,
+        offset,
+        potensiPeriodeParam(),
+      );
+      const rows: PotensiBatalItem[] = res.data.data.items ?? [];
+      all.push(...rows);
+      offset += rows.length;
+      if (rows.length < pageSize) break;
+    }
+
+    if (!all.length) {
+      alert("Tidak ada data Proyeksi Potensial Batal untuk diexport.");
+      return;
+    }
+
+    const rows = all.map((item) => ({
+      nomor: item.pot_nomor,
+      tanggalDitandai: formatTanggalJam(item.date_create),
+      tanggalBatal: formatTanggalJam(item.TanggalBatal),
+      sumber: item.Sumber,
+      noSumber: item.NomorSumber,
+      namaItem: item.pot_nama_item,
+      customer: item.cus_nama || "-",
+      sales: item.sal_nama || "-",
+      userCreate: item.user_create,
+      dibatalkanOleh: item.user_modified || "",
+      harga: Number(item.pot_harga) || 0,
+      alasanBatal: item.pot_alasan_batal || "",
+    }));
+
+    await exportExcelSingle(
+      `Proyeksi_Potensial_Batal_${potensiPeriodeSuffix()}.xlsx`,
+      "Potensial Batal",
+      [
+        { header: "Nomor", key: "nomor", width: 16 },
+        { header: "Tgl Ditandai", key: "tanggalDitandai", width: 16 },
+        { header: "Tgl Batal", key: "tanggalBatal", width: 16 },
+        { header: "Sumber", key: "sumber", width: 12 },
+        { header: "No. Sumber", key: "noSumber", width: 16 },
+        { header: "Nama Item", key: "namaItem", width: 28 },
+        { header: "Customer", key: "customer", width: 22 },
+        { header: "Sales", key: "sales", width: 18 },
+        { header: "User Create", key: "userCreate", width: 14 },
+        { header: "Dibatalkan Oleh", key: "dibatalkanOleh", width: 16 },
+        {
+          header: "Harga",
+          key: "harga",
+          width: 16,
+          numFmt: '"Rp"#,##0',
+          align: "right",
+        },
+        { header: "Alasan Batal", key: "alasanBatal", width: 30 },
+      ],
+      rows,
+    );
+  } catch (e: any) {
+    console.error(e);
+    alert(
+      "Gagal export Proyeksi Potensial Batal: " + (e?.message ?? String(e)),
+    );
+  } finally {
+    isExportingPotensiBatal.value = false;
+  }
+};
+
+// Muat ulang summary + dua list sesuai periode terpilih
+const reloadPotensi = async () => {
+  potensiReqSeq++;
+  potensiList.value = [];
+  potensiOffset.value = 0;
+  potensiHasMore.value = true;
+  isLoadingMorePotensi.value = false;
+  potensiBatalList.value = [];
+  potensiBatalOffset.value = 0;
+  potensiBatalHasMore.value = true;
+  isLoadingMorePotensiBatal.value = false;
+  await Promise.allSettled([
+    fetchPotensiSummary(),
+    loadMorePotensiList(),
+    loadMorePotensiBatalList(),
+  ]);
+  await nextTick();
+  setupPotensiListObserver();
+  setupPotensiBatalListObserver();
 };
 
 const setupPotensiBatalListObserver = () => {
@@ -2441,17 +2583,7 @@ const submitSetPotensi = async () => {
     }));
     await dashboardService.setPotensiBulk(items);
     showSetPotensiDialog.value = false;
-    potensiList.value = [];
-    potensiOffset.value = 0;
-    potensiHasMore.value = true;
-    potensiBatalList.value = [];
-    potensiBatalOffset.value = 0;
-    potensiBatalHasMore.value = true;
-    await Promise.allSettled([
-      fetchPotensiSummary(),
-      loadMorePotensiList(),
-      loadMorePotensiBatalList(),
-    ]);
+    await reloadPotensi();
   } catch (e: any) {
     alert(e?.response?.data?.message || "Gagal menyimpan potensi.");
   } finally {
@@ -2488,14 +2620,7 @@ const submitBatalPotensi = async () => {
       batalPotensiAlasan.value.trim(),
     );
     showBatalPotensiDialog.value = false;
-    potensiList.value = [];
-    potensiOffset.value = 0;
-    potensiHasMore.value = true;
-    await Promise.allSettled([
-      fetchPotensiSummary(),
-      loadMorePotensiList(),
-      loadMorePotensiBatalList(),
-    ]);
+    await reloadPotensi();
   } catch (e: any) {
     alert(e?.response?.data?.message || "Gagal membatalkan potensi.");
   } finally {
@@ -4680,12 +4805,136 @@ const loadPembelianData = async () => {
       .getOutstandingBeliSummary()
       .catch(() => null);
     obSummary.value = res?.data?.data ?? {};
-    await loadMoreOb();
+    await Promise.allSettled([loadMoreOb(), reloadPokk()]);
     pembelianLoaded.value = true;
   } finally {
     isLoadingPembelian.value = false;
   }
 };
+
+// ── Pembelian: PO Bahan mendekati komitmen kirim ──
+interface PoKomitmenSummary {
+  jmlPo: number;
+  jmlBaris: number;
+  belumDatang: number;
+  parsial: number;
+  terlambat: number;
+}
+interface PoKomitmenItem {
+  Nomor: string;
+  TglPo: string;
+  Supplier: string | null;
+  Status: "BELUM DATANG" | "PARSIAL";
+  Nourut: number;
+  Bahan: string | null;
+  Qty: number;
+  Terima: number;
+  Sisa: number;
+  Satuan: string | null;
+  Ref: string;
+  NamaRef: string;
+  TglKomitmen: string;
+  Periode: string;
+  SisaHari: number;
+}
+
+const POKK_PAGE_SIZE = 20;
+const POKK_HARI_OPTIONS = [
+  { value: "3", label: "≤ 3 hari" },
+  { value: "7", label: "≤ 7 hari" },
+  { value: "14", label: "≤ 14 hari" },
+  { value: "ALL", label: "Semua" },
+];
+const pokkHari = ref("7");
+const pokkSummary = ref<PoKomitmenSummary>({
+  jmlPo: 0,
+  jmlBaris: 0,
+  belumDatang: 0,
+  parsial: 0,
+  terlambat: 0,
+});
+const pokkList = ref<PoKomitmenItem[]>([]);
+const pokkTotal = ref(0);
+const pokkOffset = ref(0);
+const pokkHasMore = ref(true);
+const isLoadingMorePoKk = ref(false);
+const pokkSentinelEl = ref<HTMLElement | null>(null);
+let pokkScrollObserver: IntersectionObserver | null = null;
+let pokkReqId = 0; // cegah respons filter lama menimpa filter baru
+
+const pokkHariParam = (): number | undefined =>
+  pokkHari.value === "ALL" ? undefined : Number(pokkHari.value);
+
+const pokkSisaLabel = (n: number): string =>
+  n < 0 ? `Telat ${Math.abs(n)} hari` : n === 0 ? "Hari ini" : `H-${n}`;
+const pokkSisaColor = (n: number): string =>
+  n < 0 ? "var(--dsh-bad)" : n <= 2 ? "var(--dsh-warn)" : "var(--dsh-ink-2)";
+
+const loadMorePokk = async () => {
+  if (!pokkHasMore.value || isLoadingMorePoKk.value) return;
+  isLoadingMorePoKk.value = true;
+  const myReq = pokkReqId;
+  loadFailed.PoKk = false;
+  try {
+    const res = await dashboardService.getPoKomitmenKirimList(
+      POKK_PAGE_SIZE,
+      pokkOffset.value,
+      pokkHariParam(),
+    );
+    if (myReq !== pokkReqId) return;
+    const d = res.data?.data;
+    const rows: PoKomitmenItem[] = d?.items ?? [];
+    pokkList.value.push(...rows);
+    pokkTotal.value = d?.total ?? pokkTotal.value;
+    pokkOffset.value += rows.length;
+    if (rows.length < POKK_PAGE_SIZE) pokkHasMore.value = false;
+  } catch {
+    if (myReq === pokkReqId) {
+      pokkHasMore.value = false;
+      loadFailed.PoKk = true;
+    }
+  } finally {
+    if (myReq === pokkReqId) isLoadingMorePoKk.value = false;
+  }
+};
+
+const fetchPokkSummary = async () => {
+  const myReq = pokkReqId;
+  try {
+    const res =
+      await dashboardService.getPoKomitmenKirimSummary(pokkHariParam());
+    if (myReq !== pokkReqId) return;
+    if (res.data?.data) pokkSummary.value = res.data.data;
+  } catch {
+    /* silent */
+  }
+};
+
+const setupPokkObserver = () => {
+  if (pokkScrollObserver) pokkScrollObserver.disconnect();
+  if (!pokkSentinelEl.value) return;
+  pokkScrollObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries[0].isIntersecting) loadMorePokk();
+    },
+    { threshold: 0.1 },
+  );
+  pokkScrollObserver.observe(pokkSentinelEl.value);
+};
+
+const reloadPokk = async () => {
+  pokkReqId++;
+  pokkList.value = [];
+  pokkTotal.value = 0;
+  pokkOffset.value = 0;
+  pokkHasMore.value = true;
+  isLoadingMorePoKk.value = false;
+  await Promise.allSettled([fetchPokkSummary(), loadMorePokk()]);
+  await nextTick();
+  setupPokkObserver();
+};
+
+watch(pokkHari, reloadPokk);
 
 // ── Dashboard PPIC: SPK tahun berjalan yang masih outstanding sewing ──
 interface PpicOutstandingRow {
@@ -5017,6 +5266,7 @@ const loadDashboard = async () => {
       await loadPembelianData();
       await nextTick();
       setupObObserver();
+      setupPokkObserver();
     } else if (activeTab.value === "ppic") {
       ppicLoaded.value = false;
       await loadPpicData();
@@ -5071,12 +5321,7 @@ onMounted(async () => {
     showPoBpb.value
   ) {
     activeTab.value = "gudang";
-  } else if (
-    !showPenawaran.value &&
-    showPiutang.value &&
-    !showPoBpb.value &&
-    !showGudangBahan.value
-  ) {
+  } else if (!showPenawaran.value && showPiutang.value) {
     activeTab.value = "finance";
   } else if (
     showPenawaran.value &&
@@ -7382,8 +7627,21 @@ const sisaClass = (item: any) => {
                 <span class="panel-header-sub ml-1"
                   >(ditandai manual Sales/MO)</span
                 >
+                <select
+                  v-model="potensiPeriodeKey"
+                  class="gj-filter-sel ml-auto"
+                  @change="reloadPotensi"
+                >
+                  <option
+                    v-for="o in potensiPeriodeOptions"
+                    :key="o.key"
+                    :value="o.key"
+                  >
+                    {{ o.label }}
+                  </option>
+                </select>
                 <button
-                  class="knj-detail-btn ml-auto"
+                  class="knj-detail-btn ml-2"
                   style="
                     border-color: var(--dsh-warn-soft);
                     color: var(--dsh-warn);
@@ -7545,7 +7803,7 @@ const sisaClass = (item: any) => {
                 <DashState
                   v-else
                   kind="empty"
-                  message="Belum ada penawaran/MAP yang ditandai potensial."
+                  message="Belum ada penawaran/MAP yang ditandai potensial pada periode ini."
                 />
               </div>
             </div>
@@ -7568,9 +7826,21 @@ const sisaClass = (item: any) => {
                   class="mr-1"
                 />
                 Proyeksi Potensial — Batal
+                <button
+                  class="knj-detail-btn ml-auto"
+                  style="border-color: var(--dsh-line); color: var(--dsh-ink-2)"
+                  :disabled="isExportingPotensiBatal"
+                  @click="exportPotensiBatalExcel"
+                >
+                  <IconFileSpreadsheet
+                    :size="12"
+                    style="vertical-align: middle; margin-right: 2px"
+                  />
+                  {{ isExportingPotensiBatal ? "Mengexport..." : "Export" }}
+                </button>
                 <span
                   v-if="potensiSummary.totalBatal"
-                  class="badge-count ml-auto"
+                  class="badge-count ml-2"
                   style="background: var(--dsh-ink-2)"
                 >
                   {{ shortNum(potensiSummary.totalBatal) }}
@@ -7647,7 +7917,7 @@ const sisaClass = (item: any) => {
                 <DashState
                   v-else
                   kind="empty"
-                  message="Belum ada potensi yang dibatalkan."
+                  message="Belum ada potensi yang dibatalkan pada periode ini."
                 />
               </div>
             </div>
@@ -11973,6 +12243,139 @@ const sisaClass = (item: any) => {
             </div>
           </div>
         </div>
+
+        <div class="manksi-panel content-panel mt-2">
+          <div class="panel-header panel-header--orange">
+            <IconAlertTriangle :size="14" :stroke-width="1.7" class="mr-1" />
+            PO Bahan Mendekati Komitmen Kirim
+            <span class="panel-header-sub ml-1"
+              >(belum datang &amp; parsial · patokan Kesepakatan Komitmen
+              Kirim)</span
+            >
+            <select v-model="pokkHari" class="gj-filter-sel ml-auto">
+              <option
+                v-for="o in POKK_HARI_OPTIONS"
+                :key="o.value"
+                :value="o.value"
+              >
+                {{ o.label }}
+              </option>
+            </select>
+          </div>
+          <div class="panel-body">
+            <div class="pen-summary-bar">
+              <div class="pen-stat">
+                <span class="pen-stat-val text-primary">{{
+                  pokkSummary.jmlPo
+                }}</span>
+                <span class="pen-stat-lbl">PO</span>
+              </div>
+              <div class="pen-stat">
+                <span class="pen-stat-val" style="color: var(--dsh-bad)">{{
+                  pokkSummary.belumDatang
+                }}</span>
+                <span class="pen-stat-lbl">Baris Belum</span>
+              </div>
+              <div class="pen-stat">
+                <span class="pen-stat-val" style="color: var(--dsh-warn)">{{
+                  pokkSummary.parsial
+                }}</span>
+                <span class="pen-stat-lbl">Baris Parsial</span>
+              </div>
+              <div class="pen-stat">
+                <span class="pen-stat-val" style="color: var(--dsh-bad)">{{
+                  pokkSummary.terlambat
+                }}</span>
+                <span class="pen-stat-lbl">Lewat Komitmen</span>
+              </div>
+            </div>
+            <div style="overflow: auto; max-height: 460px">
+              <table class="gb-tbl gb-tbl--sticky" style="min-width: 1280px">
+                <thead>
+                  <tr>
+                    <th style="width: 130px">No. PO</th>
+                    <th style="width: 90px">Tgl PO</th>
+                    <th style="width: 170px">Supplier</th>
+                    <th class="tc" style="width: 100px">Status</th>
+                    <th>Bahan</th>
+                    <th class="tr" style="width: 90px">Qty PO</th>
+                    <th class="tr" style="width: 90px">Terima</th>
+                    <th class="tr" style="width: 100px">Kurang</th>
+                    <th style="width: 220px">SO / MAP</th>
+                    <th class="tc" style="width: 100px">Komitmen</th>
+                    <th class="tc" style="width: 110px">Sisa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in pokkList" :key="`${r.Nomor}-${r.Nourut}`">
+                    <td style="font-weight: 700">{{ r.Nomor }}</td>
+                    <td>{{ r.TglPo }}</td>
+                    <td>{{ r.Supplier || "-" }}</td>
+                    <td class="tc">
+                      <span
+                        class="rp-badge"
+                        :style="
+                          r.Status === 'BELUM DATANG'
+                            ? 'background: var(--dsh-bad-soft); color: var(--dsh-bad)'
+                            : 'background: var(--dsh-warn-soft); color: var(--dsh-warn)'
+                        "
+                      >
+                        {{ r.Status === "BELUM DATANG" ? "Belum" : "Parsial" }}
+                      </span>
+                    </td>
+                    <td>{{ r.Bahan || "-" }}</td>
+                    <td class="tr">
+                      {{ r.Qty.toLocaleString("id-ID") }} {{ r.Satuan }}
+                    </td>
+                    <td class="tr">{{ r.Terima.toLocaleString("id-ID") }}</td>
+                    <td
+                      class="tr"
+                      style="font-weight: 700; color: var(--dsh-bad)"
+                    >
+                      {{ r.Sisa.toLocaleString("id-ID") }} {{ r.Satuan }}
+                    </td>
+                    <td>
+                      <div style="font-weight: 600">{{ r.Ref }}</div>
+                      <div style="font-size: 10px; color: var(--dsh-ink-3)">
+                        {{ r.NamaRef }}
+                      </div>
+                    </td>
+                    <td class="tc">{{ r.TglKomitmen }}</td>
+                    <td
+                      class="tc"
+                      :style="{
+                        color: pokkSisaColor(r.SisaHari),
+                        fontWeight: 700,
+                      }"
+                    >
+                      {{ pokkSisaLabel(r.SisaHari) }}
+                    </td>
+                  </tr>
+                  <tr v-if="!pokkList.length && !isLoadingMorePoKk">
+                    <td colspan="11" class="text-center text-grey py-3">
+                      Tidak ada PO yang mendekati komitmen kirim
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div
+                ref="pokkSentinelEl"
+                style="padding: 6px; text-align: center"
+              >
+                <span v-if="isLoadingMorePoKk" class="pen-loading"
+                  >Memuat...</span
+                >
+                <span
+                  v-else-if="!pokkHasMore && pokkList.length"
+                  class="pen-end"
+                >
+                  {{ pokkList.length }} dari {{ pokkTotal }} baris PO
+                  ditampilkan
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
       </v-window-item>
 
       <v-window-item value="ppic">
@@ -12069,7 +12472,7 @@ const sisaClass = (item: any) => {
                 terlalu kecil.
               </div>
               <div style="overflow: auto; max-height: 560px">
-                <table class="gb-tbl" style="min-width: 960px">
+                <table class="gb-tbl gb-tbl--sticky" style="min-width: 960px">
                   <thead>
                     <tr>
                       <th style="width: 160px">No. SPK</th>
@@ -14401,6 +14804,13 @@ const sisaClass = (item: any) => {
 }
 .gb-tbl .tc {
   text-align: center;
+}
+/* Header tetap terlihat saat isi di-scroll (pakai di dalam wadah ber-max-height) */
+.gb-tbl--sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 var(--dsh-line);
 }
 .gb-badge {
   display: inline-block;

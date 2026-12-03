@@ -7,9 +7,17 @@ import {
   IconDatabaseOff,
 } from "@tabler/icons-vue";
 
-const props = defineProps<{
-  modelValue: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean;
+    endpoint?: string;
+    extraParams?: Record<string, string>;
+  }>(),
+  {
+    endpoint: "/garmen/dtf/lhk-so-dtf-form/lookup-maklon",
+    extraParams: () => ({}),
+  },
+);
 const emit = defineEmits(["update:modelValue", "selected"]);
 
 const search = ref("");
@@ -54,8 +62,9 @@ const formatDate = (val: string) => {
 const fetchData = async () => {
   isLoading.value = true;
   try {
-    const res = await api.get("/garmen/dtf/lhk-so-dtf-form/lookup-maklon", {
+    const res = await api.get(props.endpoint, {
       params: {
+        ...props.extraParams,
         keyword: search.value,
         page: currentPage.value,
         limit: perPage.value,

@@ -45,10 +45,28 @@ export interface LhkCetakDetailRow {
 
 export interface LhkCetakKainRow {
   Nomor: string;
+  // '' = kain lama (sebelum kain per SPK)
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Nama_Bahan: string | null;
   Lebar: number | string | null;
   Qty_Meter: number | string;
+}
+
+export interface LhkCetakMaklonRow {
+  Nomor: string;
+  Nomor_Maklon: string;
+  Kode_Polos: string;
+  Nama_Polos: string | null;
+  Qty_Masuk: number | string;
+  Satuan: string | null;
+  Kode_Hasil: string | null;
+  Nama_Hasil: string | null;
+  Qty_Hasil: number | string | null;
+  Bs_Afval: number | string | null;
+  Nomor_Sj: string | null;
+  // 1 = sudah diterima gudang cabang asal
+  Diterima: number;
 }
 
 export const getBrowse = async (
@@ -79,6 +97,17 @@ export const getKain = async (
   const res = await api.get<ApiResponse<LhkCetakKainRow[]>>(`${BASE}/kain`, {
     params: { tglAwal, tglAkhir },
   });
+  return res.data.data;
+};
+
+export const getMaklon = async (
+  tglAwal: string,
+  tglAkhir: string,
+): Promise<LhkCetakMaklonRow[]> => {
+  const res = await api.get<ApiResponse<LhkCetakMaklonRow[]>>(
+    `${BASE}/maklon`,
+    { params: { tglAwal, tglAkhir } },
+  );
   return res.data.data;
 };
 

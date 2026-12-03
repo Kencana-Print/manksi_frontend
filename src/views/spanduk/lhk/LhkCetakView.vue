@@ -10,6 +10,7 @@ import type {
   LhkCetakRow,
   LhkCetakDetailRow,
   LhkCetakKainRow,
+  LhkCetakMaklonRow,
   AksiApproval,
 } from "@/services/spanduk/lhk/lhkCetakService";
 import {
@@ -38,11 +39,29 @@ interface ExportMasterRow {
   Input_Terlambat: string;
 }
 
+interface ExportMaklonRow {
+  Nomor: string;
+  Tanggal: string;
+  Kode_Pabrik: string;
+  Nomor_Maklon: string;
+  Kode_Polos: string;
+  Nama_Polos: string;
+  Qty_Masuk: number;
+  Satuan: string;
+  Kode_Hasil: string;
+  Nama_Hasil: string;
+  Qty_Hasil: number;
+  Bs_Afval: number;
+  Nomor_SJ: string;
+  Status: string;
+}
+
 interface ExportKainRow {
   Nomor: string;
   Tanggal: string;
   Kode_Pabrik: string;
   Nama_Pabrik: string;
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Nama_Bahan: string;
   Lebar: string;
@@ -88,6 +107,7 @@ const filterState = ref({
 // --- DETAIL: dimuat sekali untuk seluruh periode, dikelompokkan per nomor ---
 const detailMap = ref<Record<string, LhkCetakDetailRow[]>>({});
 const kainMap = ref<Record<string, LhkCetakKainRow[]>>({});
+const maklonMap = ref<Record<string, LhkCetakMaklonRow[]>>({});
 const expandedRows = ref<unknown[]>([]);
 
 const muatData = async (): Promise<LhkCetakRow[]> => {
@@ -101,10 +121,11 @@ const muatData = async (): Promise<LhkCetakRow[]> => {
     return [];
   }
 
-  const [master, detail, kain] = await Promise.all([
+  const [master, detail, kain, maklon] = await Promise.all([
     lhkService.getBrowse(dtAwal, dtAkhir),
     lhkService.getDetail(dtAwal, dtAkhir),
     lhkService.getKain(dtAwal, dtAkhir),
+    lhkService.getMaklon(dtAwal, dtAkhir),
   ]);
 
   const peta: Record<string, LhkCetakDetailRow[]> = {};
@@ -118,6 +139,12 @@ const muatData = async (): Promise<LhkCetakRow[]> => {
     (petaKain[row.Nomor] ??= []).push(row);
   }
   kainMap.value = petaKain;
+
+  const petaMaklon: Record<string, LhkCetakMaklonRow[]> = {};
+  for (const row of maklon) {
+    (petaMaklon[row.Nomor] ??= []).push(row);
+  }
+  maklonMap.value = petaMaklon;
 
   expandedRows.value = [];
   return master;
@@ -250,7 +277,13 @@ const kolomDetail: ExcelColumn[] = [
     align: "right",
     numFmt: NUM,
   },
-  { header: "Panjang (m)", key: "Panjang", width: 12, align: "right", numFmt: NUM },
+  {
+    header: "Panjang (m)",
+    key: "Panjang",
+    width: 12,
+    align: "right",
+    numFmt: NUM,
+  },
   { header: "Lebar (m)", key: "Lebar", width: 12, align: "right", numFmt: NUM },
   {
     header: "Qty Cetak (pcs)",
@@ -280,6 +313,7 @@ const kolomKain: ExcelColumn[] = [
   { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
   { header: "Kode Pabrik", key: "Kode_Pabrik", width: 14 },
   { header: "Nama Pabrik", key: "Nama_Pabrik", width: 28 },
+  { header: "Nomor SPK", key: "Nomor_SPK", width: 20 },
   { header: "Kode Bahan", key: "Kode_Bahan", width: 14 },
   { header: "Nama Kain", key: "Nama_Bahan", width: 36 },
   { header: "Lebar", key: "Lebar", width: 10, align: "right" },
@@ -290,6 +324,41 @@ const kolomKain: ExcelColumn[] = [
     align: "right",
     numFmt: NUM,
   },
+];
+
+const kolomMaklon: ExcelColumn[] = [
+  { header: "Nomor", key: "Nomor", width: 20 },
+  { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
+  { header: "Kode Pabrik", key: "Kode_Pabrik", width: 14 },
+  { header: "Nomor Maklon", key: "Nomor_Maklon", width: 20 },
+  { header: "Kode Polos", key: "Kode_Polos", width: 14 },
+  { header: "Nama Polos", key: "Nama_Polos", width: 30 },
+  {
+    header: "Qty Masuk",
+    key: "Qty_Masuk",
+    width: 12,
+    align: "right",
+    numFmt: "#,##0.000",
+  },
+  { header: "Satuan", key: "Satuan", width: 10 },
+  { header: "Kode Hasil", key: "Kode_Hasil", width: 14 },
+  { header: "Nama Hasil", key: "Nama_Hasil", width: 30 },
+  {
+    header: "Qty Hasil",
+    key: "Qty_Hasil",
+    width: 12,
+    align: "right",
+    numFmt: NUM,
+  },
+  {
+    header: "BS/Afval",
+    key: "Bs_Afval",
+    width: 12,
+    align: "right",
+    numFmt: NUM,
+  },
+  { header: "Nomor SJ Hasil", key: "Nomor_SJ", width: 20 },
+  { header: "Status", key: "Status", width: 14 },
 ];
 
 // Data master yang sedang tampil (ikut search + filter kolom BaseBrowse)
@@ -425,6 +494,7 @@ const exportDetail = async () => {
 
   const rows: ExportDetailRow[] = [];
   const rowsKain: ExportKainRow[] = [];
+  const rowsMaklon: ExportMaklonRow[] = [];
   for (const item of master) {
     for (const r of detailMap.value[item.Nomor] ?? []) {
       rows.push({
@@ -448,23 +518,47 @@ const exportDetail = async () => {
         Tanggal: formatTanggalSingkat(item.Tanggal),
         Kode_Pabrik: item.Kode_Pabrik ?? "",
         Nama_Pabrik: item.Nama_Pabrik ?? "",
+        Nomor_SPK: k.Nomor_SPK ?? "",
         Kode_Bahan: k.Kode_Bahan,
         Nama_Bahan: k.Nama_Bahan ?? "",
         Lebar: k.Lebar === null ? "" : String(k.Lebar),
         Qty_Meter: Number(k.Qty_Meter) || 0,
       });
     }
+    for (const m of maklonMap.value[item.Nomor] ?? []) {
+      rowsMaklon.push({
+        Nomor: item.Nomor,
+        Tanggal: formatTanggalSingkat(item.Tanggal),
+        Kode_Pabrik: item.Kode_Pabrik ?? "",
+        Nomor_Maklon: m.Nomor_Maklon,
+        Kode_Polos: m.Kode_Polos,
+        Nama_Polos: m.Nama_Polos ?? "",
+        Qty_Masuk: Number(m.Qty_Masuk) || 0,
+        Satuan: m.Satuan ?? "",
+        Kode_Hasil: m.Kode_Hasil ?? "",
+        Nama_Hasil: m.Nama_Hasil ?? "",
+        Qty_Hasil: Number(m.Qty_Hasil) || 0,
+        Bs_Afval: Number(m.Bs_Afval) || 0,
+        Nomor_SJ: m.Nomor_Sj ?? "",
+        Status: m.Nomor_Sj ? (m.Diterima ? "Diterima" : "SJ terbit") : "",
+      });
+    }
   }
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && rowsMaklon.length === 0) {
     return toast.warning("Tidak ada detail pada data yang tampil.");
   }
 
   try {
     await exportExcel(`Export_Detail_LHK_Cetak_${today}.xlsx`, [
-      { sheetName: "Detail LHK Cetak", columns: kolomDetail, rows },
+      ...(rows.length > 0
+        ? [{ sheetName: "Detail LHK Cetak", columns: kolomDetail, rows }]
+        : []),
       ...(rowsKain.length > 0
         ? [{ sheetName: "Pemakaian Kain", columns: kolomKain, rows: rowsKain }]
+        : []),
+      ...(rowsMaklon.length > 0
+        ? [{ sheetName: "Maklon", columns: kolomMaklon, rows: rowsMaklon }]
         : []),
     ]);
     toast.success("Berhasil export detail LHK Cetak.");
@@ -613,9 +707,10 @@ const numFmt = (v: number | string | null) =>
         <div class="expand-title mt-3 mb-2">
           Pemakaian Kain - {{ item.Nomor }}
         </div>
-        <table class="detail-table" style="max-width: 560px">
+        <table class="detail-table" style="max-width: 700px">
           <thead>
             <tr>
+              <th width="140">Nomor SPK</th>
               <th width="100">Kode</th>
               <th>Nama Kain</th>
               <th width="80" class="tr">Lebar</th>
@@ -623,19 +718,64 @@ const numFmt = (v: number | string | null) =>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="k in kainMap[item.Nomor]" :key="k.Kode_Bahan">
+            <tr
+              v-for="k in kainMap[item.Nomor]"
+              :key="`${k.Nomor_SPK}|${k.Kode_Bahan}`"
+            >
+              <td>{{ k.Nomor_SPK || "-" }}</td>
               <td>{{ k.Kode_Bahan }}</td>
               <td class="font-weight-bold">{{ k.Nama_Bahan }}</td>
               <td class="tr">{{ k.Lebar }}</td>
               <td class="tr">{{ numFmt(k.Qty_Meter) }}</td>
             </tr>
             <tr v-if="!kainMap[item.Nomor]?.length">
-              <td colspan="4" class="text-center text-grey py-3 font-italic">
+              <td colspan="5" class="text-center text-grey py-3 font-italic">
                 Belum ada data kain (LHK lama atau dari aplikasi desktop).
               </td>
             </tr>
           </tbody>
         </table>
+
+        <template v-if="maklonMap[item.Nomor]?.length">
+          <div class="expand-title mt-3 mb-2">Maklon - {{ item.Nomor }}</div>
+          <table class="detail-table">
+            <thead>
+              <tr>
+                <th width="130">Nomor Maklon</th>
+                <th>Bahan Polos</th>
+                <th width="95" class="tr">Qty Masuk</th>
+                <th width="130">Item Hasil</th>
+                <th>Nama Hasil</th>
+                <th width="85" class="tr">Qty Hasil</th>
+                <th width="85" class="tr">BS/Afval</th>
+                <th width="150">SJ Hasil Maklon</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(m, i) in maklonMap[item.Nomor]" :key="i">
+                <td>{{ m.Nomor_Maklon }}</td>
+                <td>{{ m.Kode_Polos }} - {{ m.Nama_Polos }}</td>
+                <td class="tr">{{ numFmt(m.Qty_Masuk) }} {{ m.Satuan }}</td>
+                <td>{{ m.Kode_Hasil }}</td>
+                <td class="font-weight-bold">{{ m.Nama_Hasil }}</td>
+                <td class="tr">{{ numFmt(m.Qty_Hasil) }}</td>
+                <td class="tr">{{ numFmt(m.Bs_Afval) }}</td>
+                <td>
+                  <template v-if="m.Nomor_Sj">
+                    {{ m.Nomor_Sj }}
+                    <v-chip
+                      size="x-small"
+                      label
+                      :color="m.Diterima ? 'green-darken-1' : 'orange-darken-2'"
+                    >
+                      {{ m.Diterima ? "Diterima" : "Dikirim" }}
+                    </v-chip>
+                  </template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
       </div>
     </template>
 
@@ -671,7 +811,8 @@ const numFmt = (v: number | string | null) =>
       <v-dialog v-model="dlgApv" max-width="460" persistent>
         <v-card v-if="apvItem">
           <v-card-title class="dlg-title">
-            {{ apvAksi === "TOLAK" ? "Tolak" : "Setujui" }} Kelebihan Kain (SPV) -
+            {{ apvAksi === "TOLAK" ? "Tolak" : "Setujui" }} Kelebihan Kain (SPV)
+            -
             {{ apvItem.Nomor }}
           </v-card-title>
           <v-card-text class="dlg-body">
