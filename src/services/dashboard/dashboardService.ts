@@ -328,6 +328,12 @@ export const dashboardService = {
     api.get("/dashboard/outstanding-beli-list", {
       params: { tab, limit, offset },
     }),
+  getPoKomitmenKirimSummary: (hari?: number) =>
+    api.get("/dashboard/po-komitmen-kirim-summary", { params: { hari } }),
+  getPoKomitmenKirimList: (limit = 20, offset = 0, hari?: number) =>
+    api.get("/dashboard/po-komitmen-kirim-list", {
+      params: { limit, offset, hari },
+    }),
   setCatatanOutstandingBeli: (payload: {
     tab: string;
     nomor: string;
