@@ -52,6 +52,7 @@ interface PenyelesaianDetail {
   cab_item: string;
   bpb: string;
   sumber?: string;
+  nominal_atm?: number;
 }
 
 interface SumberOption {
@@ -173,7 +174,8 @@ const columns = [
   { key: "qty", label: "Qty Beli" },
   { key: "harga", label: "Nominal Satuan" },
   { key: "total", label: "Total" },
-  { key: "sumber", label: "Sumber Dana" },
+  { key: "sumber", label: "Sumber ATM" },
+  { key: "nominal_atm", label: "Nominal ATM" },
   // { key: "verified", label: "Ver" },
   { key: "status", label: "Status Realisasi" },
   { key: "rekkode", label: "Account" },
@@ -195,7 +197,9 @@ const columns = [
 
 // Kolom Sumber Dana hanya untuk Penyerahan Dana Belanja
 const kolomTampil = computed(() =>
-  columns.filter((c) => c.key !== "sumber" || form.value.mode_pd),
+  columns.filter(
+    (c) => !["sumber", "nominal_atm"].includes(c.key) || form.value.mode_pd,
+  ),
 );
 
 // ── Lookup ─────────────────────────────────────────────────────────────
@@ -266,25 +270,36 @@ const totalTerpakai = computed(() =>
 );
 const totalSisa = computed(() => totalKasbon.value - totalTerpakai.value);
 
-// Ringkasan pemakaian per sumber dana (Kas laci / ATM) untuk Penyerahan Dana Belanja
+// Bagian ATM satu baris (0 bila Kas penuh)
+const nominalAtmDari = (d: PenyelesaianDetail) => {
+  if (!form.value.mode_pd || !d.sumber || d.sumber === form.value.rek_kode)
+    return 0;
+  return Math.min(Math.max(Number(d.nominal_atm) || 0, 0), d.total);
+};
+
+// Ringkasan pemakaian per sumber dana: Kas = total - bagian ATM
 const ringkasSumber = computed(() =>
   form.value.sumber_options.map((o) => ({
     ...o,
-    terpakai: form.value.detail.reduce(
-      (s: number, d: PenyelesaianDetail) =>
-        s +
-        (d.verified &&
-        d.total > 0 &&
-        (d.sumber || form.value.rek_kode) === o.kode
-          ? d.total
-          : 0),
-      0,
-    ),
+    terpakai: form.value.detail.reduce((s: number, d: PenyelesaianDetail) => {
+      if (!d.verified || d.total <= 0) return s;
+      const atm = nominalAtmDari(d);
+      if (o.jenis === "ATM") return s + (d.sumber === o.kode ? atm : 0);
+      return s + (d.total - atm);
+    }, 0),
   })),
 );
 
 const onSumberChange = (d: PenyelesaianDetail, e: Event) => {
-  d.sumber = (e.target as HTMLSelectElement).value;
+  const kode = (e.target as HTMLSelectElement).value;
+  if (kode === form.value.rek_kode) {
+    d.sumber = "";
+    d.nominal_atm = 0;
+    return;
+  }
+  d.sumber = kode;
+  // Default seluruh baris dari ATM; user mengecilkan bila hanya sebagian
+  if (!d.nominal_atm) d.nominal_atm = d.total;
 };
 
 const perluSisa = computed(
@@ -293,6 +308,7 @@ const perluSisa = computed(
 
 const hitungTotal = (d: PenyelesaianDetail) => {
   d.total = d.qty * d.harga;
+  if ((d.nominal_atm || 0) > d.total) d.nominal_atm = d.total;
 };
 
 const onVerifiedChange = (d: PenyelesaianDetail) => {
@@ -756,6 +772,8 @@ const addRow = () => {
     jenis_item: "",
     cab_item: "",
     bpb: "",
+    sumber: "",
+    nominal_atm: 0,
   });
 };
 
@@ -835,6 +853,20 @@ const validateSave = () => {
     );
     if (salah) {
       toast.warning(`Sumber dana tidak valid pada item: ${salah.uraian}`);
+      return;
+    }
+    const atmSalah = verifiedItems.find((d) => {
+      const atm = Number(d.nominal_atm) || 0;
+      return (
+        d.sumber &&
+        d.sumber !== form.value.rek_kode &&
+        (atm <= 0 || atm > d.total)
+      );
+    });
+    if (atmSalah) {
+      toast.warning(
+        `Nominal ATM harus lebih dari 0 dan tidak melebihi total baris: ${atmSalah.uraian}`,
+      );
       return;
     }
   }
@@ -954,6 +986,22 @@ const onHargaBlur = (d: PenyelesaianDetail, e: Event) => {
 const onHargaFocus = (d: PenyelesaianDetail, e: Event) => {
   const input = e.target as HTMLInputElement;
   input.value = d.harga ? String(d.harga) : "";
+  requestAnimationFrame(() => {
+    const len = input.value.length;
+    input.setSelectionRange(len, len);
+  });
+};
+
+const onNominalAtmInput = (d: PenyelesaianDetail, e: Event) => {
+  d.nominal_atm = parseNum((e.target as HTMLInputElement).value);
+};
+const onNominalAtmBlur = (d: PenyelesaianDetail, e: Event) => {
+  if ((d.nominal_atm || 0) > d.total) d.nominal_atm = d.total;
+  (e.target as HTMLInputElement).value = formatNum(d.nominal_atm || 0);
+};
+const onNominalAtmFocus = (d: PenyelesaianDetail, e: Event) => {
+  const input = e.target as HTMLInputElement;
+  input.value = d.nominal_atm ? String(d.nominal_atm) : "";
   requestAnimationFrame(() => {
     const len = input.value.length;
     input.setSelectionRange(len, len);
@@ -1104,8 +1152,9 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
           <span>No. BBK ATM</span><b class="mono">{{ form.no_bbk_atm }}</b>
         </div>
         <div class="laci-info">
-          Pilih sumber dana per baris di kolom Sumber Dana. Semua belanja keluar
-          lewat satu BKK dari laci. Bagian yang bersumber ATM lebih dulu
+          Pilih ATM di kolom Sumber ATM, lalu isi Nominal ATM bila hanya
+          sebagian baris yang dibayar dari ATM; sisanya otomatis dari Kas. Semua
+          belanja keluar lewat satu BKK dari laci. Bagian ATM lebih dulu
           dipindahkan ke laci lewat BBK (kredit ATM) dan BKM otomatis. Hanya
           bagian Kas yang dibatasi saldo laci; ATM boleh minus.
         </div>
@@ -1359,10 +1408,9 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
 
                 <td class="tr fw">{{ fmt(d.total) }}</td>
 
-                <!-- Sumber dana (khusus Penyerahan Dana Belanja): laci Kas atau ATM -->
+                <!-- Sumber ATM (khusus Penyerahan Dana Belanja): kosong/Kas = kas laci penuh -->
                 <td v-if="form.mode_pd" class="col-sumber">
                   <select
-                    v-if="d.ga !== 1"
                     class="cell-inp"
                     :value="d.sumber || form.rek_kode"
                     @change="onSumberChange(d, $event)"
@@ -1375,7 +1423,21 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
                       {{ o.jenis === "ATM" ? o.nama : "Kas" }}
                     </option>
                   </select>
-                  <span v-else class="cell-text">Kas</span>
+                </td>
+
+                <!-- Bagian ATM; sisanya (Total - Nominal ATM) dari kas laci -->
+                <td v-if="form.mode_pd" class="col-nominal_atm">
+                  <input
+                    v-if="d.sumber && d.sumber !== form.rek_kode"
+                    :value="formatNum(d.nominal_atm || 0)"
+                    type="text"
+                    inputmode="numeric"
+                    class="cell-inp tr"
+                    @focus="onNominalAtmFocus(d, $event)"
+                    @input="onNominalAtmInput(d, $event)"
+                    @blur="onNominalAtmBlur(d, $event)"
+                  />
+                  <span v-else class="cell-text tr">-</span>
                 </td>
 
                 <!-- <td class="tc">
@@ -2533,6 +2595,10 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
 .rl-table th.col-sumber,
 .rl-table td.col-sumber {
   width: 160px;
+}
+.rl-table th.col-nominal_atm,
+.rl-table td.col-nominal_atm {
+  width: 110px;
 }
 .rl-table th.col-bpb,
 .rl-table td.col-bpb {
