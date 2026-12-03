@@ -316,7 +316,10 @@ const handlePrint = (item?: any) => {
     ? (item.raw || item)
     : (selected.value[0]?.raw || selected.value[0]);
   if (!row?.Nomor) return;
-  router.push(`/mmt/finance/po-external/print/${encodeURIComponent(row.Nomor)}`);
+  window.open(
+    `/mmt/finance/po-external/print/${encodeURIComponent(row.Nomor)}`,
+    "_blank",
+  );
 };
 
 // --- LOGIKA PENGAJUAN EDIT (PIN PERUBAHAN DATA) ---

@@ -1,34 +1,20 @@
 <template>
-    <div class="print-page-container">
-        <!-- Tombol Aksi Cetak / Kembali (Hidden saat print) -->
-        <div class="print-actions d-print-none mb-4">
-            <v-btn
-                color="grey-darken-1"
-                variant="outlined"
-                prepend-icon="mdi-arrow-left"
-                @click="router.back()"
-            >
-                Kembali
-            </v-btn>
-            <v-btn
-                color="primary"
-                prepend-icon="mdi-printer"
-                @click="handlePrint"
-            >
-                Cetak Dokumen
-            </v-btn>
-        </div>
+    <div v-if="isLoading" class="loading-screen">
+        Memuat Dokumen Cetak...
+    </div>
 
-        <!-- Area Kertas Cetak -->
+    <div v-else-if="loadError" class="loading-screen error-screen">
+        {{ loadError }}
+    </div>
+
+    <div v-else class="print-container" :class="{ 'landscape-mode': hasAlokasi }">
         <div
             id="print-area"
             class="print-sheet"
-            :class="{ 'landscape-mode': poAlokasi && poAlokasi.length > 0 }"
+            :class="{ 'landscape-mode': hasAlokasi }"
         >
             <!-- Header Perusahaan & Judul -->
-            <div
-                class="header-section d-flex justify-space-between align-start mb-4"
-            >
+            <div class="header-section">
                 <div class="company-info">
                     <h2 class="company-title">CV. KENCANA PRINT</h2>
                     <p class="company-address">
@@ -37,9 +23,12 @@
                         Telp. 0271-740634 Fax. 0271-740634
                     </p>
                 </div>
-                <div class="text-right">
+
+                <img :src="logoImg" alt="Kencana Print" class="print-logo" />
+
+                <div class="document-meta">
                     <h1 class="document-title">PURCHASE ORDER</h1>
-                    <table class="header-meta-table mt-1">
+                    <table class="header-meta-table">
                         <tr>
                             <td>Date</td>
                             <td>: {{ safeFormatDate(poData.poe_tanggal) }}</td>
@@ -51,7 +40,7 @@
                         <tr>
                             <td>P.O. Number</td>
                             <td class="font-weight-bold">
-                                : {{ poData.poe_nomor }}
+                                : {{ poData.poe_nomor || "-" }}
                             </td>
                         </tr>
                         <tr>
@@ -63,13 +52,11 @@
             </div>
 
             <!-- Informasi Vendor -->
-            <div class="vendor-section mb-4">
+            <div class="vendor-section">
                 <div class="vendor-box-title">VENDORS / SUPPLIER</div>
-                <div class="vendor-content pa-2">
-                    <div class="font-weight-bold text-subtitle-2">
-                        {{ poData.Sup_nama }}
-                    </div>
-                    <div class="text-body-2 text-grey-darken-3">
+                <div class="vendor-content">
+                    <div class="vendor-name">{{ poData.Sup_nama || "-" }}</div>
+                    <div class="vendor-address">
                         {{ poData.Sup_alamat || "" }}
                         {{ poData.Sup_kota ? `- ` + poData.Sup_kota : "" }}
                     </div>
@@ -77,27 +64,26 @@
             </div>
 
             <!-- Layout Utama: Tabel Barang -->
-            <div class="main-layout-content mb-4">
-                <table class="print-table">
+            <div class="main-layout-content">
+                <table class="print-table items-table">
                     <thead>
                         <tr>
-                            <th style="width: 30px">No.</th>
-                            <th style="width: 240px">Nama Pesanan</th>
-                            <th style="width: 75px">Bahan</th>
-                            <th style="width: 70px">Ukuran</th>
-                            <th style="width: 100px">Finishing</th>
-                            <th style="width: 85px">Jumlah</th>
-                            <th style="width: 75px">DESAIN</th>
-                            <th style="width: 80px">Harga/Pcs</th>
-                            <th style="width: 105px">Subtotal</th>
+                            <th class="col-no">No.</th>
+                            <th class="col-pesanan">Nama Pesanan</th>
+                            <th class="col-bahan">Bahan</th>
+                            <th class="col-ukuran">Ukuran</th>
+                            <th class="col-finishing">Finishing</th>
+                            <th class="col-jumlah">Jumlah</th>
+                            <th class="col-desain">Desain</th>
+                            <th class="col-harga">Harga/Pcs</th>
+                            <th class="col-subtotal">Subtotal</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="(item, index) in poItems" :key="index">
                             <td class="text-center">{{ index + 1 }}</td>
                             <td>
-                                <!-- Nama pesanan dengan lebar kolom diperluas -->
-                                <div class="font-weight-bold">
+                                <div class="item-name">
                                     {{ item.NamaPesanan }}
                                 </div>
                             </td>
@@ -157,8 +143,8 @@
                             <td colspan="8" class="text-right potongan-label">
                                 POTONGAN BAHAN (BAHAN SENDIRI)
                             </td>
-                            <td class="text-right potongan-value text-warning">
-                                − {{ formatRupiah(potonganBahanPrint) }}
+                            <td class="text-right potongan-value">
+                                - {{ formatRupiah(potonganBahanPrint) }}
                             </td>
                         </tr>
                         <tr
@@ -171,7 +157,7 @@
                                 GRAND TOTAL
                             </td>
                             <td
-                                class="text-right grand-total-value text-primary"
+                                class="text-right grand-total-value"
                             >
                                 {{ formatRupiah(grandTotal) }}
                             </td>
@@ -181,11 +167,8 @@
             </div>
 
             <!-- Tabel Alokasi Pengiriman (di bawah pesanan, dibagi per 10 baris) -->
-            <div
-                v-if="poAlokasi && poAlokasi.length > 0"
-                class="alokasi-section mb-4"
-            >
-                <div class="alokasi-title font-weight-bold mb-1">
+            <div v-if="hasAlokasi" class="alokasi-section">
+                <div class="alokasi-title font-weight-bold">
                     ALOKASI PENGIRIMAN:
                 </div>
                 <table class="print-table alokasi-table">
@@ -221,13 +204,14 @@
                                         :class="{ 'chunk-start': ci > 0 }"
                                     >
                                         {{
-                                            rowIdx -
-                                            1 +
+                                            (rowIdx - 1) +
                                             ci * alokasiPerColumn +
                                             1
                                         }}
                                     </td>
-                                    <td>{{ chunk[rowIdx - 1].poeda_kota }}</td>
+                                    <td>
+                                        {{ chunk[rowIdx - 1].poeda_kota }}
+                                    </td>
                                     <td class="text-right font-weight-medium">
                                         {{
                                             formatNumber(
@@ -251,13 +235,11 @@
             </div>
 
             <!-- Bagian Catatan / NB -->
-            <div class="nb-section pa-3 mb-6">
-                <div
-                    class="font-weight-bold mb-1 text-uppercase text-caption text-grey-darken-2"
-                >
+            <div class="nb-section">
+                <div class="nb-title">
                     Catatan / Keterangan :
                 </div>
-                <div class="text-body-2" style="white-space: pre-line">
+                <div class="nb-content">
                     {{
                         poData.poe_ket ||
                         "Dateline pengiriman sesuai ketentuan."
@@ -266,7 +248,7 @@
             </div>
 
             <!-- Bagian Tanda Tangan -->
-            <div class="signature-section mt-8">
+            <div class="signature-section">
                 <table class="signature-table">
                     <tr>
                         <td class="text-center" style="width: 50%">
@@ -281,7 +263,7 @@
                             <div class="font-weight-bold mb-1">
                                 Disetujui Oleh,
                             </div>
-                            <div class="font-weight-bold uppercase">
+                            <div class="font-weight-bold text-uppercase">
                                 {{ poData.Sup_nama || "VENDOR" }}
                             </div>
                         </td>
@@ -292,16 +274,21 @@
                     </tr>
                     <tr>
                         <td class="text-center font-weight-bold">
-                            <span class="text-decoration-underline">{{
-                                poData.user_create || "Sukiman Setyo Manunggal"
-                            }}</span>
+                            <span class="text-decoration-underline">
+                                {{
+                                    poData.user_create ||
+                                    "Sukiman Setyo Manunggal"
+                                }}
+                            </span>
                         </td>
                         <td class="text-center font-weight-bold">
-                            <span class="text-decoration-underline">{{
-                                poData.Sup_nama
-                                    ? "( " + poData.Sup_nama + " )"
-                                    : "____________________"
-                            }}</span>
+                            <span class="text-decoration-underline">
+                                {{
+                                    poData.Sup_nama
+                                        ? "( " + poData.Sup_nama + " )"
+                                        : "____________________"
+                                }}
+                            </span>
                         </td>
                     </tr>
                 </table>
@@ -311,171 +298,192 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { useToast } from "vue-toastification";
 import api from "@/services/api";
-import { format, parseISO, isValid } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
+import logoImg from "@/assets/logo.png";
 import { hitungPoExternal } from "@/utils/poExternalMmtCalc";
 
 const route = useRoute();
-const router = useRouter();
 const toast = useToast();
 
-const nomorPo = route.params.nomor as string;
+const nomorPo = String(route.params.nomor || "");
 
 // State Data Cetak
 const poData = ref<any>({});
 const poAlokasi = ref<any[]>([]);
 const resolvedImageUrl = ref("");
 const isLoadingImage = ref(false);
+const isLoading = ref(true);
+const loadError = ref("");
 const kaosanExtIndex = ref(0);
+
+const hasAlokasi = computed(() => poAlokasi.value.length > 0);
 
 const getBaseUrl = () => {
     const rawBase = api.defaults.baseURL || import.meta.env.VITE_API_URL || "";
-    return rawBase.replace(/\/api\/?$/, "");
+    return rawBase.replace(/\/api\/?$/, "").replace(/\/$/, "");
 };
 
-const tryKaosanExt = (cabang: string, invdc: string, extIdx: number) => {
+const imageExists = (url: string) =>
+    new Promise<boolean>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+        img.src = url;
+    });
+
+const tryKaosanExt = async (
+    cabang: string,
+    invdc: string,
+): Promise<string> => {
     const base = getBaseUrl();
     const extensions = [".jpg", ".png", ".jpeg", ".webp"];
-    if (extIdx >= extensions.length) {
-        isLoadingImage.value = false;
-        return;
+
+    for (const ext of extensions) {
+        const url = `${base}/images/${cabang}/kaosan/${encodeURIComponent(invdc)}${ext}`;
+        if (await imageExists(url)) return url;
     }
-    const ext = extensions[extIdx];
-    const url = `${base}/images/${cabang}/kaosan/${encodeURIComponent(invdc)}${ext}`;
-    const img = new Image();
-    img.onload = () => {
-        resolvedImageUrl.value = url;
-        isLoadingImage.value = false;
-    };
-    img.onerror = () => {
-        tryKaosanExt(cabang, invdc, extIdx + 1);
-    };
-    img.src = url;
+    return "";
 };
 
-const resolveDesignImage = () => {
-    // Menggunakan poe_spk_nomor sebagai acuan nomor SPK
-    const spkNomor = poData.value.poe_spk_nomor || "";
-    if (!spkNomor && !poData.value.poe_nomor) {
+const resolveDesignImage = async () => {
+    const spkNomor = String(poData.value.poe_spk_nomor || "");
+    const poNomor = String(poData.value.poe_nomor || "");
+
+    if (!spkNomor && !poNomor) {
         resolvedImageUrl.value = "";
         return;
     }
 
     const isKaosan = Boolean(poData.value.is_kaosan);
     const isNewFormatSO = Boolean(poData.value.is_new_format_so);
-    const invdc = poData.value.spk_invdc || "";
-
-    if (isKaosan && isNewFormatSO && invdc) {
-        kaosanExtIndex.value = 0;
-        const cab = poData.value.poe_cab || "HO-";
-        const cabangKaosan = invdc.includes(".") ? invdc.split(".")[0] : cab;
-        isLoadingImage.value = true;
-        tryKaosanExt(cabangKaosan, invdc, 0);
-        return;
-    }
-
-    const base = getBaseUrl();
-    const cab = poData.value.poe_cab || "HO-";
-    const nomor = spkNomor || poData.value.poe_nomor;
-    const soRef =
-        poData.value.spk_so_ref ||
-        (spkNomor.startsWith("SPK-")
-            ? spkNomor.replace("SPK-", "SO-")
-            : `SO-${spkNomor}`);
-
-    // Mengambil spk_memo dari tabel tspk yang dikirim via getPoExternalById
-    const mapNomor = poData.value.spk_memo || "";
-
-    const fallbackSoNomor = nomor.startsWith("SPK-")
-        ? nomor.replace("SPK-", "SO-")
-        : nomor.startsWith("SO-")
-          ? nomor
-          : `SO-${nomor}`;
-
-    const isLegacyFormat = !nomor.startsWith("SPK-");
-    const candidates: string[] = [];
-
-    const mapCandidates = mapNomor
-        ? [
-              `${base}/images/${cab}/map/${encodeURIComponent(mapNomor)}.jpg`,
-              `/file-gambar/map/${encodeURIComponent(mapNomor)}.jpg`,
-              `${base}/images/${cab}/${encodeURIComponent(mapNomor)}.jpg`,
-              `/file-gambar/${encodeURIComponent(mapNomor)}.jpg`,
-          ]
-        : [];
-
-    const ownCandidates = [
-        `${base}/images/${cab}/${encodeURIComponent(nomor)}.jpg`,
-        `/file-gambar/${encodeURIComponent(nomor)}.jpg`,
-    ];
-
-    if (isLegacyFormat) {
-        candidates.push(...ownCandidates, ...mapCandidates);
-    } else {
-        candidates.push(...mapCandidates, ...ownCandidates);
-    }
-
-    if (soRef && soRef !== nomor) {
-        candidates.push(
-            `${base}/images/${cab}/${encodeURIComponent(soRef)}.jpg`,
-        );
-        candidates.push(`/file-gambar/${encodeURIComponent(soRef)}.jpg`);
-    }
-
-    if (fallbackSoNomor !== nomor && fallbackSoNomor !== soRef) {
-        candidates.push(
-            `${base}/images/${cab}/${encodeURIComponent(fallbackSoNomor)}.jpg`,
-        );
-        candidates.push(
-            `/file-gambar/${encodeURIComponent(fallbackSoNomor)}.jpg`,
-        );
-    }
+    const invdc = String(poData.value.spk_invdc || "");
+    const cab = String(poData.value.poe_cab || "HO-");
 
     isLoadingImage.value = true;
     resolvedImageUrl.value = "";
 
-    const tryNext = (idx: number) => {
-        if (idx >= candidates.length) {
-            isLoadingImage.value = false;
+    try {
+        if (isKaosan && isNewFormatSO && invdc) {
+            const cabangKaosan = invdc.includes(".")
+                ? invdc.split(".")[0]
+                : cab;
+            kaosanExtIndex.value = 0;
+            resolvedImageUrl.value = await tryKaosanExt(cabangKaosan, invdc);
             return;
         }
-        const img = new Image();
-        img.onload = () => {
-            resolvedImageUrl.value = candidates[idx];
-            isLoadingImage.value = false;
-        };
-        img.onerror = () => tryNext(idx + 1);
-        img.src = candidates[idx];
-    };
-    tryNext(0);
+
+        const base = getBaseUrl();
+        const nomor = spkNomor || poNomor;
+        const soRef = String(
+            poData.value.spk_so_ref ||
+                (spkNomor.startsWith("SPK-")
+                    ? spkNomor.replace("SPK-", "SO-")
+                    : `SO-${spkNomor}`),
+        );
+        const mapNomor = String(poData.value.spk_memo || "");
+
+        const fallbackSoNomor = nomor.startsWith("SPK-")
+            ? nomor.replace("SPK-", "SO-")
+            : nomor.startsWith("SO-")
+              ? nomor
+              : `SO-${nomor}`;
+
+        const isLegacyFormat = !nomor.startsWith("SPK-");
+        const mapCandidates = mapNomor
+            ? [
+                  `${base}/images/${cab}/map/${encodeURIComponent(mapNomor)}.jpg`,
+                  `/file-gambar/map/${encodeURIComponent(mapNomor)}.jpg`,
+                  `${base}/images/${cab}/${encodeURIComponent(mapNomor)}.jpg`,
+                  `/file-gambar/${encodeURIComponent(mapNomor)}.jpg`,
+              ]
+            : [];
+
+        const ownCandidates = [
+            `${base}/images/${cab}/${encodeURIComponent(nomor)}.jpg`,
+            `/file-gambar/${encodeURIComponent(nomor)}.jpg`,
+        ];
+
+        const candidates: string[] = isLegacyFormat
+            ? [...ownCandidates, ...mapCandidates]
+            : [...mapCandidates, ...ownCandidates];
+
+        if (soRef && soRef !== nomor) {
+            candidates.push(
+                `${base}/images/${cab}/${encodeURIComponent(soRef)}.jpg`,
+                `/file-gambar/${encodeURIComponent(soRef)}.jpg`,
+            );
+        }
+
+        if (fallbackSoNomor !== nomor && fallbackSoNomor !== soRef) {
+            candidates.push(
+                `${base}/images/${cab}/${encodeURIComponent(fallbackSoNomor)}.jpg`,
+                `/file-gambar/${encodeURIComponent(fallbackSoNomor)}.jpg`,
+            );
+        }
+
+        for (const candidate of candidates) {
+            if (await imageExists(candidate)) {
+                resolvedImageUrl.value = candidate;
+                return;
+            }
+        }
+    } finally {
+        isLoadingImage.value = false;
+    }
 };
 
 const fetchPrintData = async () => {
+    if (!nomorPo) {
+        loadError.value = "Nomor PO tidak ditemukan.";
+        isLoading.value = false;
+        return;
+    }
+
     try {
-        const res = await api.get(`/mmt/po-external-mmt/print/${nomorPo}`);
-        poData.value = res.data.header || {};
-        poData.value.custom = res.data.items || [];
-        poAlokasi.value = res.data.alokasi || [];
-        resolveDesignImage();
-    } catch (err) {
-        toast.error("Gagal memuat data cetak PO.");
+        const res = await api.get(
+            `/mmt/po-external-mmt/print/${encodeURIComponent(nomorPo)}`,
+        );
+
+        poData.value = {
+            ...(res.data?.header || {}),
+            custom: Array.isArray(res.data?.items) ? res.data.items : [],
+        };
+        poAlokasi.value = Array.isArray(res.data?.alokasi)
+            ? res.data.alokasi
+            : [];
+
+        await resolveDesignImage();
+
+        // Tunggu DOM dan gambar ter-render sebelum membuka dialog print.
+        await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+        );
+        isLoading.value = false;
+        setTimeout(() => window.print(), 500);
+    } catch (error) {
+        console.error("Gagal memuat data cetak PO MMT:", error);
+        loadError.value = "Gagal memuat data cetak PO MMT.";
+        toast.error(loadError.value);
+        isLoading.value = false;
     }
 };
 
 // --- Komputasi total header untuk cetak ---
 const hitungHeaderPrint = computed(() => {
     if (!poData.value || !poData.value.poe_nomor) return null;
+
     return hitungPoExternal({
-        tipeHitung: poData.value.poe_tipe_hitung || "pcs",
-        joKode: poData.value.joKode || "",
-        divisi: poData.value.divisi || "",
-        panjang: poData.value.panjang || 0,
-        lebar: poData.value.lebar || 0,
-        jumlah: poData.value.poe_jumlah || 0,
-        tarif: poData.value.poe_tarif || 0,
+        tipeHitung: poData.value.poe_tipe_hitung === "pcs" ? "pcs" : "meter",
+        joKode: poData.value.spk_jo_kode || "",
+        divisi: poData.value.divisi || poData.value.spk_divisi || "",
+        panjang: Number(poData.value.spk_panjang || 0),
+        lebar: Number(poData.value.spk_lebar || 0),
+        jumlah: Number(poData.value.poe_jumlah || 0),
+        tarif: Number(poData.value.poe_tarif || 0),
         bahanSendiri: poData.value.poe_bahansendiri === "Y",
         custom: (poData.value.custom || []).map((it: any) => ({
             nama: it.poed_nama || it.nama || "",
@@ -488,7 +496,7 @@ const hitungHeaderPrint = computed(() => {
     });
 });
 
-// --- Data item cetak (menggunakan total dari hitungHeaderPrint agar selalu konsisten) ---
+// --- Data item cetak (menggunakan total dari hitungHeaderPrint agar konsisten) ---
 const poItems = computed(() => {
     if (!poData.value || !poData.value.poe_nomor) return [];
 
@@ -501,36 +509,29 @@ const poItems = computed(() => {
             Bahan: poData.value.spk_kain || "-",
             Ukuran: poData.value.spk_ukuran || "-",
             Finishing: poData.value.poe_finishing || "-",
-            Jumlah: poData.value.poe_jumlah || 0,
+            Jumlah: Number(poData.value.poe_jumlah || 0),
             Satuan: "PCS",
-            Harga: poData.value.poe_tarif || 0,
+            Harga: Number(poData.value.poe_tarif || 0),
             TotalSub: calc.totalKotor,
         },
     ];
 });
 
-const totalQty = computed(() => {
-    return poItems.value.reduce(
-        (sum, item) => sum + Number(item.Jumlah || 0),
-        0,
-    );
-});
+const totalQty = computed(() =>
+    poItems.value.reduce((sum, item) => sum + Number(item.Jumlah || 0), 0),
+);
 
 const subtotalKotor = computed(() => hitungHeaderPrint.value?.totalKotor ?? 0);
 const potonganBahanPrint = computed(
     () => hitungHeaderPrint.value?.potonganBahan ?? 0,
 );
-const potonganDiterapkanPrint = computed(
-    () => hitungHeaderPrint.value?.potonganDiterapkan ?? false,
+const grandTotal = computed(
+    () => hitungHeaderPrint.value?.totalNota ?? subtotalKotor.value,
 );
-const grandTotal = computed(() => {
-    return hitungHeaderPrint.value?.totalNota ?? subtotalKotor.value;
-});
 
 // Jumlah baris alokasi per kolom sebelum dipindah ke kolom berikutnya
 const alokasiPerColumn = 10;
 
-// Bagi daftar alokasi menjadi beberapa kolom, masing-masing maksimal 10 baris
 const alokasiChunks = computed(() => {
     const list = poAlokasi.value || [];
     const chunks: any[][] = [];
@@ -540,106 +541,112 @@ const alokasiChunks = computed(() => {
     return chunks;
 });
 
-// Jumlah baris yang dirender (mengikuti kolom terpanjang)
 const alokasiRowCount = computed(() =>
     Math.max(1, ...alokasiChunks.value.map((chunk) => chunk.length)),
 );
 
-const handlePrint = () => {
-    window.print();
-};
-
-const safeFormatDate = (d: string) =>
-    d && isValid(parseISO(d)) ? format(parseISO(d), "dd MMM yyyy") : d || "-";
-
-const formatRupiah = (v: number | string) => {
-    if (!v) return "0";
-    return new Intl.NumberFormat("id-ID", { style: "decimal" }).format(
-        Number(v),
-    );
-};
-
-const formatNumber = (v: number | string) => {
-    if (!v) return "0";
-    return new Intl.NumberFormat("id-ID").format(Number(v));
-};
-
-onMounted(() => {
-    if (nomorPo) {
-        fetchPrintData();
+const safeFormatDate = (value: unknown) => {
+    if (!value) return "-";
+    try {
+        const date =
+            value instanceof Date
+                ? value
+                : typeof value === "string"
+                  ? parseISO(value)
+                  : new Date(value as any);
+        return isValid(date) ? format(date, "dd MMM yyyy") : "-";
+    } catch {
+        return "-";
     }
-});
+};
+
+const formatRupiah = (value: unknown) => {
+    if (!value) return "0";
+    return new Intl.NumberFormat("id-ID", {
+        style: "decimal",
+        maximumFractionDigits: 0,
+    }).format(Number(value));
+};
+
+const formatNumber = (value: unknown) => {
+    if (!value) return "0";
+    return new Intl.NumberFormat("id-ID", {
+        maximumFractionDigits: 0,
+    }).format(Number(value));
+};
+
+onMounted(fetchPrintData);
 </script>
 
 <style scoped>
-.print-page-container {
-    background-color: #525659;
-    min-height: 100vh;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+/* ---- Layar: putih bersih seperti cetak Garmen ---- */
+.loading-screen {
+    padding: 40px;
+    text-align: center;
+    font-family: "Arial", sans-serif;
+    font-size: 16px;
+    color: #555;
+}
+
+.error-screen {
+    color: #b42318;
+}
+
+.print-container {
+    font-family: "Arial", sans-serif;
+    font-size: 11px;
+    color: #000;
+    line-height: 1.3;
+    background: #fff;
+    max-width: 210mm;
+    margin: 0 auto;
+}
+
+.print-container.landscape-mode {
+    max-width: 297mm;
 }
 
 .print-sheet {
-    background: white;
-    width: 210mm;
-    min-height: 297mm;
-    padding: 12mm 15mm;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    font-size: 10.5pt;
-    color: #111;
-    box-sizing: border-box;
-}
-
-.po-footer {
+    background: #fff;
     width: 100%;
-    border-collapse: collapse;
-    margin-top: 12px;
-}
-
-.po-footer tr {
-    background-color: #f8fafc;
-}
-
-.po-footer .potongan-row {
-    background-color: #fff5f5;
-    color: #dc2626;
-    font-weight: bold;
-}
-
-.po-footer .potongan-label {
-    font-size: 8.5pt;
-    color: #dc2626;
-}
-
-.po-footer .potongan-value {
-    font-size: 10pt;
-    font-weight: bold;
-    color: #dc2626;
-}
-
-.po-footer .grand-total-row {
-    background-color: #e0f7fa;
-    color: #0d9488;
-    font-weight: bold;
-}
-
-.po-footer .grand-total-label {
-    font-size: 8.5pt;
-    color: #0d9488;
-}
-
-.po-footer .grand-total-value {
-    font-size: 10pt;
-    font-weight: bold;
-    color: #0d9488;
+    min-height: 297mm;
+    padding: 20px;
+    box-sizing: border-box;
+    color: #111;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10.5pt;
 }
 
 .print-sheet.landscape-mode {
-    width: 297mm;
-    min-height: 210mm;
+    max-width: 297mm;
+    page: mmt-landscape;
+}
+
+/* ---- Isi dokumen MMT ---- */
+.header-section {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #0b2f5c;
+}
+
+.company-info {
+    flex: 1;
+}
+
+.print-logo {
+    width: auto;
+    height: 43px;
+    max-width: 110px;
+    object-fit: contain;
+    margin-top: 2px;
+}
+
+.document-meta {
+    text-align: right;
 }
 
 .company-title {
@@ -647,13 +654,14 @@ onMounted(() => {
     font-weight: 800;
     letter-spacing: 0.5px;
     color: #0b2f5c;
-    margin-bottom: 2px;
+    margin: 0 0 2px 0;
 }
 
 .company-address {
     font-size: 8.5pt;
     line-height: 1.3;
     color: #555;
+    margin: 0;
 }
 
 .document-title {
@@ -661,18 +669,25 @@ onMounted(() => {
     font-weight: 800;
     letter-spacing: 1px;
     color: #222;
-    text-align: right;
+    margin: 0 0 3px 0;
     text-transform: uppercase;
+}
+
+.header-meta-table {
+    margin-left: auto;
+    border-collapse: collapse;
 }
 
 .header-meta-table td {
     font-size: 9pt;
     padding: 1px 4px;
     color: #333;
+    vertical-align: top;
 }
 
 .vendor-section {
     width: 320px;
+    margin-bottom: 14px;
 }
 
 .vendor-box-title {
@@ -694,18 +709,34 @@ onMounted(() => {
     border-bottom-right-radius: 4px;
     border-top-right-radius: 4px;
     background-color: #f9fbfd;
+    padding: 6px 9px;
+}
+
+.vendor-name {
+    font-weight: 700;
+}
+
+.vendor-address {
+    color: #333;
+}
+
+.main-layout-content {
+    margin-bottom: 14px;
 }
 
 .print-table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     font-size: 9pt;
 }
 
 .print-table th,
 .print-table td {
     border: 1px solid #bbb;
-    padding: 6px 8px;
+    padding: 5px 6px;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
 }
 
 .print-table th {
@@ -715,16 +746,66 @@ onMounted(() => {
     font-weight: 700;
     text-transform: uppercase;
     font-size: 8pt;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.3px;
+}
+
+.items-table .col-no {
+    width: 4%;
+}
+.items-table .col-pesanan {
+    width: 21%;
+}
+.items-table .col-bahan {
+    width: 9%;
+}
+.items-table .col-ukuran {
+    width: 8%;
+}
+.items-table .col-finishing {
+    width: 11%;
+}
+.items-table .col-jumlah {
+    width: 10%;
+}
+.items-table .col-desain {
+    width: 10%;
+}
+.items-table .col-harga {
+    width: 12%;
+}
+.items-table .col-subtotal {
+    width: 15%;
+}
+
+.item-name {
+    font-weight: 700;
+}
+
+.text-center {
+    text-align: center;
+}
+
+.text-right {
+    text-align: right;
 }
 
 .table-footer-row {
     background-color: #f8fafc;
 }
 
+.potongan-row {
+    color: #b42318;
+}
+
+.grand-total-row {
+    background-color: #eaf0f7;
+    color: #0b2f5c;
+    font-size: 9.5pt;
+}
+
 .design-img-container {
-    width: 65px;
-    height: 65px;
+    width: 58px;
+    height: 55px;
     margin: 0 auto;
     display: flex;
     align-items: center;
@@ -736,23 +817,28 @@ onMounted(() => {
 
 .design-thumb {
     max-width: 100%;
-    max-height: 65px;
+    max-height: 53px;
     object-fit: contain;
     display: block;
 }
 
 .alokasi-section {
     width: 100%;
+    margin-bottom: 14px;
 }
 
 .alokasi-title {
     font-size: 8.5pt;
     color: #0b2f5c;
+    margin-bottom: 4px;
+}
+
+.alokasi-table {
+    font-size: 8pt;
 }
 
 .alokasi-table th,
 .alokasi-table td {
-    font-size: 8pt;
     padding: 3px 6px;
 }
 
@@ -765,8 +851,8 @@ onMounted(() => {
     width: 70px;
 }
 
-.alokasi-table .chunk-start {
-    border-left: 2px solid #94a3b8;
+.chunk-start {
+    border-left: 2px solid #94a3b8 !important;
 }
 
 .nb-section {
@@ -775,6 +861,25 @@ onMounted(() => {
     border-radius: 4px;
     font-size: 9pt;
     min-height: 40px;
+    padding: 9px 11px;
+    margin-bottom: 22px;
+}
+
+.nb-title {
+    font-weight: 700;
+    color: #555;
+    font-size: 8pt;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+}
+
+.nb-content {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.signature-section {
+    margin-top: 28px;
 }
 
 .signature-table {
@@ -782,33 +887,76 @@ onMounted(() => {
     font-size: 9pt;
 }
 
+.signature-table .font-weight-bold {
+    font-weight: 700;
+}
+
+.signature-table .mb-1 {
+    margin-bottom: 3px;
+}
+
+.signature-table .text-uppercase {
+    text-transform: uppercase;
+}
+
+.signature-table .text-decoration-underline {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+@page {
+    size: A4 portrait;
+    margin: 15mm;
+}
+
+@page mmt-landscape {
+    size: A4 landscape;
+    margin: 15mm;
+}
+
 @media print {
-    .print-page-container {
-        background: none;
-        padding: 0;
+    body {
+        background: white;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
 
-    .print-sheet {
-        box-shadow: none;
-        padding: 0;
+    .print-container {
+        max-width: none;
+        margin: 0;
+        background: #fff;
     }
 
-    @page {
-        size: A4 portrait;
-    }
-
+    .print-sheet,
     .print-sheet.landscape-mode {
-        width: 100% !important;
+        width: 100%;
+        max-width: none;
+        min-height: 0;
+        padding: 0;
+        box-shadow: none;
     }
 
-    @media print {
-        @page {
-            size: A4 landscape;
-        }
+    .print-table thead {
+        display: table-header-group;
     }
 
-    .d-print-none {
-        display: none !important;
+    .print-table tfoot {
+        display: table-row-group;
+    }
+
+    .print-table tr,
+    .header-section,
+    .vendor-section,
+    .alokasi-section,
+    .nb-section,
+    .signature-section {
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
 }
 </style>
