@@ -54,7 +54,7 @@ onMounted(async () => {
 });
 
 const totalJumlah = (dtl: any[]) =>
-  dtl.reduce((s, r) => s + Number(r.stbjd_jumlah || 0), 0);
+  dtl.reduce((s, r) => s + Number(r.Jumlah || 0), 0);
 </script>
 
 <template>
@@ -130,16 +130,16 @@ const totalJumlah = (dtl: any[]) =>
         <tbody>
           <tr v-for="(r, i) in data.detail" :key="i">
             <td class="tc">{{ Number(i) + 1 }}</td>
-            <td v-if="!isSpanduk" class="tc">{{ r.stbjd_packing || "-" }}</td>
-            <td class="mono">{{ r.stbjd_spk_nomor }}</td>
-            <td>{{ r.spk_nama }}</td>
-            <td>{{ isSpanduk ? r.spk_ukuran : r.stbjd_size }}</td>
-            <td class="tr">{{ num(r.stbjd_jumlah) }}</td>
+            <td v-if="!isSpanduk" class="tc">{{ r.Packing || "-" }}</td>
+            <td class="mono">{{ r.SpkNomor }}</td>
+            <td>{{ r.NamaSpk }}</td>
+            <td>{{ isSpanduk ? r.Ukuran : r.Size }}</td>
+            <td class="tr">{{ num(r.Jumlah) }}</td>
             <td class="tr">
-              {{ r.stbjd_koli || "" }}
+              {{ r.Koli || "" }}
               <div v-if="r.no_koli" class="no-koli">No. {{ r.no_koli }}</div>
             </td>
-            <td>{{ r.stbjd_keterangan }}</td>
+            <td>{{ r.Keterangan }}</td>
           </tr>
         </tbody>
         <tfoot>
