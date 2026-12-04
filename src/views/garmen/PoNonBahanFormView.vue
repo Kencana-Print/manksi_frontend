@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { useAuthStore } from "@/stores/authStore";
@@ -12,6 +12,7 @@ import { IconFileInvoice, IconSearch, IconPrinter } from "@tabler/icons-vue";
 // Import komponen lookup search modal yang sudah ada di proyek Anda
 import PermintaanBeliSearchModal from "@/components/lookups/PermintaanBeliSearchModal.vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
+import BarangGarmenSearchModal from "@/components/lookups/BarangGarmenSearchModal.vue";
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -28,6 +29,8 @@ const todayLocal = new Date().toLocaleDateString("sv-SE");
 // --- LOOKUP CONTROL STATE ---
 const showMintaModal = ref(false);
 const showSupModal = ref(false);
+const showBarangModal = ref(false);
+const KECAB_ASET = "P04"; // sama dengan backend: Aset selalu masuk P04
 
 const defaultData = {
   header: {
@@ -36,6 +39,7 @@ const defaultData = {
     po_tanggal: todayLocal,
     po_kecab: "",
     po_tujuan_turun: "P04",
+    po_direksi: 0,
     po_sup_kode: "",
     sup_nama: "",
     sup_alamat: "",
@@ -237,6 +241,7 @@ const {
       po_tanggal: todayLocal,
       po_kecab: "",
       po_tujuan_turun: "P04",
+      po_direksi: 0,
       po_sup_kode: "",
       sup_nama: "",
       sup_alamat: "",
@@ -252,6 +257,7 @@ const {
     mintaInput.value = "";
     showMintaModal.value = false;
     showSupModal.value = false;
+    showBarangModal.value = false;
     showPrintDialog.value = false;
     nomorToPrint.value = "";
   },
@@ -263,7 +269,11 @@ const {
     formJenis.value = d.header.po_jenis;
 
     return {
-      header: { ...d.header, po_ppn: Number(d.header.po_ppn) || 0 },
+      header: {
+        ...d.header,
+        po_ppn: Number(d.header.po_ppn) || 0,
+        po_direksi: Number(d.header.po_direksi) || 0,
+      },
       items: d.detail.map((item: any) => ({
         mbNomor: item.mbNomor || "",
         Kode: item.Kode || item.kode || "",
@@ -290,6 +300,7 @@ const {
       po_tanggal: data.header.po_tanggal,
       po_kecab: data.header.po_kecab,
       po_tujuan_turun: data.header.po_tujuan_turun,
+      po_direksi: Number(data.header.po_direksi) || 0,
       po_ppn: Number(data.header.po_ppn) || 0,
       po_ket: data.header.po_ket,
       po_sup_kode: data.header.po_sup_kode,
@@ -310,16 +321,91 @@ const isDetailRinci = computed(() =>
 );
 
 // --- LOOKUP CALLBACKS ---
+const isDireksi = computed(
+  () => Number(formData.value.header.po_direksi) === 1,
+);
+
+// Flag terkunci: mode Ubah, sudah ada BPB / tutup buku, atau grid sudah berisi
+const direksiTerkunci = computed(
+  () =>
+    isEditMode.value ||
+    !!formData.value.header.hasBpb ||
+    !!formData.value.header.isTutupBuku ||
+    formData.value.items.length > 0,
+);
+
 const bolehPanggil = computed(
   () => !formData.value.header.hasBpb && !formData.value.header.isTutupBuku,
 );
+const bolehPanggilMinta = computed(
+  () => bolehPanggil.value && !isDireksi.value,
+);
+const bolehCariBarang = computed(() => bolehPanggil.value && isDireksi.value);
+
+// PO direksi tidak punya permintaan, jadi cabang tujuan = Tujuan Turun (Aset: P04)
+const kecabDireksi = computed(() =>
+  String(formJenis.value) === "ASET"
+    ? KECAB_ASET
+    : formData.value.header.po_tujuan_turun,
+);
+
+watch(
+  [isDireksi, () => formData.value.header.po_tujuan_turun, formJenis],
+  () => {
+    if (isDireksi.value) formData.value.header.po_kecab = kecabDireksi.value;
+    else if (!formData.value.items.length) formData.value.header.po_kecab = "";
+  },
+);
+
+interface BarangPilihan {
+  Kode: string;
+  Nama: string;
+  Satuan: string;
+}
+
+const tambahBarang = (list: BarangPilihan[]) => {
+  if (!bolehCariBarang.value) return;
+  const ada = new Set(
+    formData.value.items.map((i: { Kode: string }) => i.Kode),
+  );
+  const baru = list
+    .filter((b) => !ada.has(b.Kode))
+    .map((b) => ({
+      mbNomor: "",
+      Kode: b.Kode,
+      Nama: b.Nama,
+      Satuan: b.Satuan,
+      namaExt: b.Nama,
+      ket: "",
+      kegunaan: "",
+      minta: 0,
+      sudah: 0,
+      belum: 0,
+      bpb: 0,
+      jumlah: 0,
+      harga: null,
+      total: 0,
+    }));
+  if (!baru.length) {
+    toast.info("Semua barang yang dipilih sudah ada di PO.");
+    return;
+  }
+  formData.value.items.push(...baru);
+};
+
+const onBarangKeydown = (e: KeyboardEvent) => {
+  if (e.key === "F1") {
+    e.preventDefault();
+    if (bolehCariBarang.value) showBarangModal.value = true;
+  }
+};
 
 // Tambah item satu nomor permintaan ke grid. Boleh berkali-kali dengan nomor
 // berbeda; item yang sudah ada di grid (permintaan + kode) dilewati.
 const tambahPermintaan = async (nomorInput: string) => {
   const nomor = nomorInput.trim();
   const hdr = formData.value.header;
-  if (!nomor || !bolehPanggil.value) return;
+  if (!nomor || !bolehPanggilMinta.value) return;
 
   try {
     isLoading.value = true;
@@ -377,7 +463,7 @@ const setSupplier = (v: any) => {
 const onMintaKeydown = (e: KeyboardEvent) => {
   if (e.key === "F1") {
     e.preventDefault();
-    if (bolehPanggil.value) showMintaModal.value = true;
+    if (bolehPanggilMinta.value) showMintaModal.value = true;
   }
 };
 
@@ -387,7 +473,8 @@ const onMintaEnter = () => tambahPermintaan(mintaInput.value);
 // Hapus baris; kalau grid kosong, cabang tujuan dilepas supaya bisa pilih permintaan cabang lain
 const removeRow = (idx: number) => {
   formData.value.items.splice(idx, 1);
-  if (!formData.value.items.length) formData.value.header.po_kecab = "";
+  if (!formData.value.items.length && !isDireksi.value)
+    formData.value.header.po_kecab = "";
 };
 
 // F1 → buka modal supplier
@@ -462,7 +549,13 @@ const validateSave = () => {
 
   for (let i = 0; i < validDetails.length; i++) {
     const row = validDetails[i];
-    if (!row.mbNomor) {
+    if (isDireksi.value) {
+      if (row.mbNomor) {
+        return toast.warning(
+          `Baris ke-${i + 1} berasal dari permintaan pembelian. PO permintaan direksi tidak boleh berisi baris dari permintaan.`,
+        );
+      }
+    } else if (!row.mbNomor) {
       return toast.warning(
         `Barang pada baris ke-${i + 1} tidak punya No. Permintaan. Panggil ulang permintaannya.`,
       );
@@ -545,23 +638,60 @@ const onPrintCancel = () => {
         <div class="sep mt-2 mb-2" />
 
         <div class="fr">
+          <label class="lbl">Permintaan Direksi</label>
+          <label class="chk">
+            <input
+              type="checkbox"
+              v-model="formData.header.po_direksi"
+              :true-value="1"
+              :false-value="0"
+              :disabled="direksiTerkunci"
+            />
+            <span>Tanpa permintaan pembelian</span>
+          </label>
+        </div>
+
+        <div v-if="!isDireksi" class="fr mt-1">
           <label class="lbl">Panggil Permintaan</label>
           <div class="cell-grp">
             <input
               v-model="mintaInput"
               class="inp"
-              :class="{ ro: !bolehPanggil }"
+              :class="{ ro: !bolehPanggilMinta }"
               placeholder="F1 / ketik + Enter"
-              :readonly="!bolehPanggil"
+              :readonly="!bolehPanggilMinta"
               @keydown="onMintaKeydown"
               @keydown.enter.prevent="onMintaEnter"
             />
             <button
               type="button"
               class="ci-btn"
-              :disabled="!bolehPanggil"
+              :disabled="!bolehPanggilMinta"
               @click="showMintaModal = true"
               title="Cari No. Permintaan (F1)"
+            >
+              <IconSearch :size="13" />
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="fr mt-1">
+          <label class="lbl">Cari Barang</label>
+          <div class="cell-grp">
+            <input
+              class="inp"
+              :class="{ ro: !bolehCariBarang }"
+              placeholder="F1 / klik tombol cari"
+              readonly
+              @keydown="onBarangKeydown"
+              @click="bolehCariBarang && (showBarangModal = true)"
+            />
+            <button
+              type="button"
+              class="ci-btn"
+              :disabled="!bolehCariBarang"
+              @click="showBarangModal = true"
+              title="Cari Barang (F1)"
             >
               <IconSearch :size="13" />
             </button>
@@ -747,13 +877,13 @@ const onPrintCancel = () => {
                   {{ item.Satuan }}
                 </td>
                 <td class="text-right px-2 ro text-grey">
-                  {{ formatQty(item.minta) }}
+                  {{ isDireksi ? "-" : formatQty(item.minta) }}
                 </td>
                 <td class="text-right px-2 ro text-grey">
-                  {{ formatQty(item.sudah) }}
+                  {{ isDireksi ? "-" : formatQty(item.sudah) }}
                 </td>
                 <td class="text-right px-2 ro text-blue font-weight-bold">
-                  {{ formatQty(item.belum) }}
+                  {{ isDireksi ? "-" : formatQty(item.belum) }}
                 </td>
                 <td class="text-right px-2 ro font-weight-bold text-success">
                   {{ formatQty(item.bpb) }}
@@ -826,7 +956,11 @@ const onPrintCancel = () => {
               </tr>
               <tr v-if="!formData.items.length">
                 <td colspan="16" class="empty-row">
-                  Panggil No. Permintaan terlebih dahulu (boleh lebih dari satu)
+                  {{
+                    isDireksi
+                      ? "Klik Cari Barang untuk memilih barang permintaan direksi"
+                      : "Panggil No. Permintaan terlebih dahulu (boleh lebih dari satu)"
+                  }}
                 </td>
               </tr>
             </tbody>
@@ -858,6 +992,13 @@ const onPrintCancel = () => {
     v-model="showSupModal"
     :jenis="formJenis"
     @selected="setSupplier"
+  />
+  <BarangGarmenSearchModal
+    v-model="showBarangModal"
+    :jenis="formJenis"
+    :cabang="kecabDireksi"
+    multiple
+    @selected-multiple="tambahBarang"
   />
 
   <v-dialog v-model="showPrintDialog" max-width="400px" persistent>
@@ -1098,5 +1239,12 @@ const onPrintCancel = () => {
   margin-top: 3px;
   padding-top: 3px;
   color: #b71c1c;
+}
+.chk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #424242;
 }
 </style>
