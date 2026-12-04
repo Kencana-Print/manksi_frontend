@@ -202,6 +202,7 @@ const exportDetail = async () => {
         Nomor: item.Nomor,
         Tanggal: formatTanggal(item.Tanggal),
         NamaSPK: item.NamaSPK,
+        JumlahSPK: Number(item.JumlahSPK) || 0,
         Cab: item.Cab,
       };
       const blankMaster = Object.fromEntries(
@@ -243,6 +244,13 @@ const exportDetail = async () => {
       { header: "Nomor SPK", key: "Nomor", width: 18 },
       { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
       { header: "Nama SPK", key: "NamaSPK", width: 30 },
+      {
+        header: "Jumlah Order",
+        key: "JumlahSPK",
+        width: 14,
+        align: "right",
+        numFmt: "#,##0",
+      },
       { header: "Cab", key: "Cab", width: 10, align: "center" },
       {
         header: "Tgl Estimasi",
