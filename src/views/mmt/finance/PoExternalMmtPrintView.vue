@@ -24,8 +24,6 @@
                     </p>
                 </div>
 
-                <img :src="logoImg" alt="Kencana Print" class="print-logo" />
-
                 <div class="document-meta">
                     <h1 class="document-title">PURCHASE ORDER</h1>
                     <table class="header-meta-table">
@@ -303,7 +301,6 @@ import { useRoute } from "vue-router";
 import { useToast } from "vue-toastification";
 import api from "@/services/api";
 import { format, isValid, parseISO } from "date-fns";
-import logoImg from "@/assets/logo.png";
 import { hitungPoExternal } from "@/utils/poExternalMmtCalc";
 
 const route = useRoute();
@@ -635,14 +632,6 @@ onMounted(fetchPrintData);
 
 .company-info {
     flex: 1;
-}
-
-.print-logo {
-    width: auto;
-    height: 43px;
-    max-width: 110px;
-    object-fit: contain;
-    margin-top: 2px;
 }
 
 .document-meta {
