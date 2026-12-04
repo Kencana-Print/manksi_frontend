@@ -87,7 +87,7 @@ const formatDateLocal = (value?: string | Date) => {
 const normalizeCabang = (cab?: string) => (cab === "HO" ? "HO-" : cab || "");
 
 // Initial Data Structure (Tambah field Jumlah, Divisi, MKA)
-const MINTA_KE_DEFAULT: Record<string, string> = { P02: "P04" };
+const MINTA_KE_DEFAULT: Record<string, string> = { P02: "P02" };
 
 const mintaKeOptions = [
   { title: "P04 (Garmen)", value: "P04" },
@@ -97,6 +97,9 @@ const mintaKeOptions = [
   { title: "P02", value: "P02" },
   { title: "P03", value: "P03" },
 ];
+
+// Cabang yang hanya boleh meminta ke cabangnya sendiri
+const MINTA_KE_TERKUNCI = ["P02"];
 
 const initialData = {
   nomor: "",
@@ -141,7 +144,16 @@ const initialData = {
 };
 
 // [KONFIRMASI] daftar bagian harus sama dengan showFilterAset di GarmenBarangView
-const BAGIAN_ASET = ["GA", "FINANCE", "AUDIT", "DIREKSI", "EDP", "ADMIN", "IT", "TEKNISI"];
+const BAGIAN_ASET = [
+  "GA",
+  "FINANCE",
+  "AUDIT",
+  "DIREKSI",
+  "EDP",
+  "ADMIN",
+  "IT",
+  "TEKNISI",
+];
 const jenisOptions = computed(() => {
   const bagian = (authStore.user?.bagian || "").toUpperCase();
   const base = ["ACCESORIES", "OBAT", "SPAREPART", "ATK/RTK"];
@@ -174,7 +186,9 @@ const {
     detailFieldRefs.value = {};
     previousMintaKe.value = normalizeCabang(
       MINTA_KE_DEFAULT[authStore.userCabang || ""] ||
-        (authStore.userCabang === "ALL" ? "P04" : authStore.userCabang || "P04"),
+        (authStore.userCabang === "ALL"
+          ? "P04"
+          : authStore.userCabang || "P04"),
     );
   },
   fetchApi: async () => {
@@ -231,8 +245,8 @@ const {
           ],
     };
   },
-  submitApi: async (payload) => {
-    const finalPayload = {
+  submitApi: async (payload: any): Promise<any> => {
+    const finalPayload: Record<string, any> = {
       ...payload,
       mintake: formData.value.mintaKe,
       min_mintake: formData.value.mintaKe,
@@ -245,6 +259,15 @@ const {
     showPrintDialog.value = true;
   },
 });
+
+const mintaKeTerkunci = computed<boolean>(() =>
+  MINTA_KE_TERKUNCI.includes(formData.value.cabang),
+);
+const mintaKeItems = computed(() =>
+  mintaKeTerkunci.value
+    ? mintaKeOptions.filter((o) => o.value === formData.value.cabang)
+    : mintaKeOptions,
+);
 
 onMounted(() => {
   if (!isEdit.value) {
@@ -261,7 +284,9 @@ onMounted(() => {
     if (!formData.value.mintaKe) {
       formData.value.mintaKe = normalizeCabang(
         MINTA_KE_DEFAULT[formData.value.cabang] ||
-          (formData.value.cabang === "ALL" ? "P04" : formData.value.cabang || "P04"),
+          (formData.value.cabang === "ALL"
+            ? "P04"
+            : formData.value.cabang || "P04"),
       );
       previousMintaKe.value = formData.value.mintaKe;
     }
@@ -868,15 +893,18 @@ const numFormat = (val: any) =>
 
         <v-select
           v-model="formData.mintaKe"
-          :items="mintaKeOptions"
+          :items="mintaKeItems"
           item-title="title"
           item-value="value"
           label="Minta Ke"
-          :readonly="isEdit"
+          :readonly="isEdit || mintaKeTerkunci"
           hide-details
           variant="outlined"
           density="compact"
-          :class="['mb-2', isEdit ? 'bg-grey-lighten-4' : '']"
+          :class="[
+            'mb-2',
+            isEdit || mintaKeTerkunci ? 'bg-grey-lighten-4' : '',
+          ]"
           @update:modelValue="onMintaKeChange"
         />
 
