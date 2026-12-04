@@ -115,7 +115,7 @@ const {
   },
 });
 
-const headers = [
+const baseHeaders = [
   { title: "Nomor", key: "Nomor", width: "135px" },
   { title: "Jenis", key: "Jenis", width: "100px" },
   { title: "Tanggal", key: "Tanggal", width: "90px" },
@@ -133,6 +133,20 @@ const headers = [
   { title: "User", key: "Usr", width: "80px" },
   { title: "Bagian", key: "Bagian", width: "100px" },
 ];
+
+// Kolom Gudang Tujuan hanya relevan untuk permintaan ATK/RTK
+const headers = computed(() => {
+  const list = [...baseHeaders];
+  if (filterState.value.jenis === "ATK/RTK") {
+    const idx = list.findIndex((h) => h.key === "GdgPeminta");
+    list.splice(idx >= 0 ? idx + 1 : list.length, 0, {
+      title: "Gudang Tujuan",
+      key: "GdgTujuan",
+      width: "150px",
+    });
+  }
+  return list;
+});
 
 const handleRowProps = (data: any) => {
   const item = data.item?.raw || data.item;
@@ -327,6 +341,9 @@ const onExport = async () => {
     { header: "Jam", key: "Jam", width: 10 },
     { header: "Cab", key: "Cab", width: 8, align: "center" },
     { header: "Gdg Peminta", key: "GdgPeminta", width: 16 },
+    ...(filterState.value.jenis === "ATK/RTK"
+      ? [{ header: "Gudang Tujuan", key: "GdgTujuan", width: 22 }]
+      : []),
     { header: "Divisi", key: "Divisi", width: 12 },
     { header: "SPK", key: "SPK", width: 16 },
     { header: "Nama SPK", key: "NamaSpk", width: 26 },
@@ -371,6 +388,7 @@ const onExportDetail = async () => {
           Jenis: master.Jenis,
           Cabang: master.Cab,
           GdgPeminta: master.GdgPeminta,
+          GdgTujuan: master.GdgTujuan || "",
           SPK: master.SPK,
           NamaSpk: master.NamaSpk,
           Status: master.Status,
@@ -381,6 +399,7 @@ const onExportDetail = async () => {
           Jenis: "",
           Cabang: "",
           GdgPeminta: "",
+          GdgTujuan: "",
           SPK: "",
           NamaSpk: "",
           Status: "",
@@ -408,6 +427,9 @@ const onExportDetail = async () => {
       { header: "Jenis", key: "Jenis", width: 12 },
       { header: "Cab", key: "Cabang", width: 8, align: "center" },
       { header: "Gudang Peminta", key: "GdgPeminta", width: 16 },
+      ...(filterState.value.jenis === "ATK/RTK"
+        ? [{ header: "Gudang Tujuan", key: "GdgTujuan", width: 22 }]
+        : []),
       { header: "SPK", key: "SPK", width: 16 },
       { header: "Nama SPK", key: "NamaSpk", width: 28 },
       { header: "Status", key: "Status", width: 12, align: "center" },
@@ -617,6 +639,9 @@ const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
     <template #item.JmlSpk="{ item }">{{ num(item.JmlSpk) }}</template>
     <template #item.Approve="{ item }">
       <span :class="getApvClass(item.Approve)">{{ item.Approve }}</span>
+    </template>
+    <template #item.GdgTujuan="{ item }">
+      {{ item.GdgTujuan || "-" }}
     </template>
 
     <!-- ── Detail Expand (Langsung dirender dari data Master) ── -->
