@@ -6,7 +6,12 @@ import { useToast } from "vue-toastification";
 import { useRouter } from "vue-router";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import BapAjukanEditDialog from "@/components/dialogs/BapAjukanEditDialog.vue";
-import { IconAlertCircle, IconPrinter, IconPencil } from "@tabler/icons-vue";
+import {
+  IconAlertCircle,
+  IconPrinter,
+  IconPencil,
+  IconClipboardCheck,
+} from "@tabler/icons-vue";
 
 const toast = useToast();
 const router = useRouter();
@@ -128,6 +133,21 @@ const handleAjukanEdit = (item: any) => {
   showAjukanDialog.value = true;
 };
 
+// --- CATATAN REVIEW AUDIT (dialog baca) ---
+interface BapAuditRow {
+  Nomor: string;
+  ReviewAudit?: string;
+  ReviewAuditBy?: string;
+  ReviewAuditTgl?: string;
+  ReviewAuditCatatan?: string;
+}
+const showAuditDialog = ref(false);
+const auditItem = ref<BapAuditRow | null>(null);
+const bukaCatatanAudit = (item: BapAuditRow) => {
+  auditItem.value = item;
+  showAuditDialog.value = true;
+};
+
 const handlePrint = () => {
   if (selected.value.length === 0) {
     toast.warning("Pilih BAP yang akan dicetak terlebih dahulu.");
@@ -209,6 +229,18 @@ const handlePrint = () => {
           ><IconPencil :size="15" :stroke-width="1.7"
         /></template>
         Ajukan Perubahan
+      </v-btn>
+      <v-btn
+        size="small"
+        color="deep-purple"
+        variant="elevated"
+        :disabled="selected.length !== 1 || selected[0]?.ReviewAudit !== 'Y'"
+        @click="bukaCatatanAudit(selected[0])"
+      >
+        <template #prepend
+          ><IconClipboardCheck :size="15" :stroke-width="1.7"
+        /></template>
+        Catatan Audit
       </v-btn>
     </template>
 
@@ -294,6 +326,17 @@ const handlePrint = () => {
       </span>
       <span v-else class="review-badge review-badge--pending"> Belum </span>
     </template>
+    <template #item.ReviewAuditCatatan="{ item }">
+      <div
+        v-if="item.ReviewAuditCatatan"
+        class="audit-clamp"
+        title="Klik untuk membaca selengkapnya"
+        @click.stop="bukaCatatanAudit(item)"
+      >
+        {{ item.ReviewAuditCatatan }}
+      </div>
+      <span v-else class="text-grey text-caption">-</span>
+    </template>
   </BaseBrowse>
 
   <BapAjukanEditDialog
@@ -301,6 +344,32 @@ const handlePrint = () => {
     :bap-nomor="activeBapNomor"
     @saved="fetchData"
   />
+
+  <v-dialog v-model="showAuditDialog" max-width="640" scrollable>
+    <v-card class="rounded-lg">
+      <v-card-title
+        class="bg-deep-purple text-white pa-3"
+        style="font-size: 12px; font-weight: 700"
+      >
+        Catatan Review Audit — {{ auditItem?.Nomor }}
+      </v-card-title>
+      <v-card-text class="pa-4">
+        <div class="audit-dialog-meta">
+          Direview oleh {{ auditItem?.ReviewAuditBy || "-" }} ·
+          {{ auditItem?.ReviewAuditTgl || "-" }}
+        </div>
+        <div class="audit-dialog-text">
+          {{ auditItem?.ReviewAuditCatatan || "-" }}
+        </div>
+      </v-card-text>
+      <v-card-actions class="pa-3 border-t">
+        <v-spacer />
+        <v-btn variant="text" size="small" @click="showAuditDialog = false">
+          Tutup
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
@@ -417,5 +486,28 @@ const handlePrint = () => {
   background: #fff3e0;
   color: #e65100;
   border: 1px solid #ffcc80;
+}
+
+.audit-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  cursor: pointer;
+  color: #4527a0;
+}
+.audit-dialog-meta {
+  font-size: 10px;
+  color: #757575;
+  font-style: italic;
+  margin-bottom: 8px;
+}
+.audit-dialog-text {
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

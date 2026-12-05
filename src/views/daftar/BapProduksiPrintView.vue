@@ -165,21 +165,6 @@ onMounted(loadPrintData);
       <div class="section-content pre-wrap">{{ data.bap_jawab }}</div>
     </div>
 
-    <div v-if="data.bap_review_audit === 'Y'" class="audit-box mb-10">
-      <div class="audit-box-title">CATATAN REVIEW AUDIT</div>
-      <div class="audit-box-content pre-wrap">
-        {{ data.bap_review_audit_catatan || "-" }}
-      </div>
-      <div class="audit-box-meta">
-        Direview oleh {{ data.bap_review_audit_by }} pada
-        {{
-          data.bap_review_audit_tgl
-            ? new Date(data.bap_review_audit_tgl).toLocaleDateString("id-ID")
-            : "-"
-        }}
-      </div>
-    </div>
-
     <div class="d-flex justify-space-between text-center mt-15">
       <div style="width: 25%">
         <div>Dibuat Oleh,</div>
@@ -199,6 +184,27 @@ onMounted(loadPrintData);
           (
           &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
           )
+        </div>
+      </div>
+    </div>
+
+    <!-- Catatan Review Audit: selalu di halaman kedua -->
+    <div v-if="data.bap_review_audit === 'Y'" class="audit-page">
+      <div class="text-caption mb-2">
+        Lampiran Berita Acara No. {{ data.bap_nomor }}
+      </div>
+      <div class="audit-box">
+        <div class="audit-box-title">CATATAN REVIEW AUDIT</div>
+        <div class="audit-box-content pre-wrap">
+          {{ data.bap_review_audit_catatan || "-" }}
+        </div>
+        <div class="audit-box-meta">
+          Direview oleh {{ data.bap_review_audit_by }} pada
+          {{
+            data.bap_review_audit_tgl
+              ? new Date(data.bap_review_audit_tgl).toLocaleDateString("id-ID")
+              : "-"
+          }}
         </div>
       </div>
     </div>
@@ -306,6 +312,9 @@ onMounted(loadPrintData);
   font-style: italic;
   text-align: right;
 }
+.audit-page {
+  margin-top: 40px;
+}
 
 @media print {
   .no-print {
@@ -315,6 +324,11 @@ onMounted(loadPrintData);
     width: 100%;
     max-width: 100%;
     padding: 0 !important;
+  }
+  .audit-page {
+    margin-top: 0;
+    break-before: page;
+    page-break-before: always;
   }
   body {
     background: white;
