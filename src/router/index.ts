@@ -241,6 +241,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/daftar/smv",
+      name: "MasterSmv",
+      component: () => import("@/views/daftar/SmvView.vue"),
+      meta: {
+        title: "Master SMV",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "1329",
+      },
+    },
+    {
       path: "/daftar/supplier",
       name: "MasterSupplier",
       component: () => import("@/views/daftar/SupplierView.vue"),

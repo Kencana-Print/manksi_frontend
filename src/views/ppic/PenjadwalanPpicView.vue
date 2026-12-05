@@ -34,6 +34,10 @@ interface BrowseItem {
   Keterangan: string;
   JumlahSO: number;
   JumlahMap: number;
+  KapasitasMenit: number | null;
+  TotalMenitOrder: number | null;
+  KapasitasPersen: number | null;
+  KapasitasTanpaSmv: number;
 }
 interface NotifSoPeriode {
   pjwNomor: string;
@@ -222,6 +226,24 @@ const headers = [
   { title: "STATUS", key: "Close", width: "80px", align: "center" },
   { title: "JML SO", key: "JumlahSO", width: "70px", align: "center" },
   { title: "JML MAP", key: "JumlahMap", width: "70px", align: "center" },
+  {
+    title: "KAPASITAS (MENIT)",
+    key: "KapasitasMenit",
+    width: "120px",
+    align: "end",
+  },
+  {
+    title: "TOTAL MENIT ORDER",
+    key: "TotalMenitOrder",
+    width: "130px",
+    align: "end",
+  },
+  {
+    title: "PERSENTASE",
+    key: "KapasitasPersen",
+    width: "100px",
+    align: "center",
+  },
   { title: "KETERANGAN", key: "Keterangan", width: "300px" },
 ];
 
@@ -319,7 +341,11 @@ const matchAdvDetail = (d: DetailRow): boolean => {
     } else if (advFilter.value.tipeItem === "PRAORDER") {
       if (d.PjwdTipe !== "PRAORDER" && !d.NomorPraOrder) return false;
     } else if (advFilter.value.tipeItem === "SO") {
-      if (d.PjwdTipe === "MAP" || d.PjwdTipe === "PRAORDER" || Boolean(d.NomorPraOrder))
+      if (
+        d.PjwdTipe === "MAP" ||
+        d.PjwdTipe === "PRAORDER" ||
+        Boolean(d.NomorPraOrder)
+      )
         return false;
     }
   }
@@ -844,9 +870,7 @@ const onExport = async () => {
 
     const uniqueSpks = Array.from(
       new Set(
-        allRows
-          .map((d) => d.SpkRef)
-          .filter((s): s is string => Boolean(s)),
+        allRows.map((d) => d.SpkRef).filter((s): s is string => Boolean(s)),
       ),
     );
 
@@ -1153,6 +1177,10 @@ const onExportDetail = async (tipe: "SO" | "MAP") => {
 };
 
 const fmt = (n: number | null | undefined) => (n ?? 0).toLocaleString("id-ID");
+const fmtPersen = (n: number) =>
+  n.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+const warnaKap = (p: number) =>
+  p > 100 ? "error" : p >= 85 ? "warning" : "success";
 
 const showRiwayatDialog = ref(false);
 const riwayatLoading = ref(false);
@@ -1436,6 +1464,38 @@ checkUnnotifiedMap();
       >
         {{ item.Close === "Y" ? "Closed" : "Open" }}
       </v-chip>
+    </template>
+    <template #item.KapasitasMenit="{ item }">
+      <span v-if="item.KapasitasMenit !== null">{{
+        fmt(Math.round(item.KapasitasMenit))
+      }}</span>
+      <span v-else class="text-grey">-</span>
+    </template>
+    <template #item.TotalMenitOrder="{ item }">
+      <span
+        v-if="item.TotalMenitOrder !== null"
+        :title="
+          item.KapasitasTanpaSmv
+            ? `${fmt(item.KapasitasTanpaSmv)} pcs belum punya SMV, belum masuk hitungan`
+            : ''
+        "
+      >
+        {{ fmt(Math.round(item.TotalMenitOrder))
+        }}{{ item.KapasitasTanpaSmv ? " *" : "" }}
+      </span>
+      <span v-else class="text-grey">-</span>
+    </template>
+    <template #item.KapasitasPersen="{ item }">
+      <v-chip
+        v-if="item.KapasitasPersen !== null"
+        size="x-small"
+        variant="flat"
+        :color="warnaKap(item.KapasitasPersen)"
+        class="font-weight-bold"
+      >
+        {{ fmtPersen(item.KapasitasPersen) }}%
+      </v-chip>
+      <span v-else class="text-grey">-</span>
     </template>
     <template #item.TglAwal="{ item }">{{
       formatTanggal(item.TglAwal)

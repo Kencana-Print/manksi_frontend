@@ -85,6 +85,7 @@ interface DetailRow {
   KetKesepakatan: string;
   KesepakatanBd: BdItem[];
   SpkRef?: string | null; // undefined = belum diketahui
+  JenisOrder?: string | null; // undefined = belum diketahui
 }
 
 interface BdItem {
@@ -95,6 +96,13 @@ interface RiwayatKirim {
   Nomor: string;
   Tanggal: string;
   Qty: number;
+}
+interface KapasitasInfo {
+  hari: number;
+  jam: number;
+  operator: number | null;
+  perBagian: Record<string, number>;
+  smv: Record<string, number | null>;
 }
 
 const showCloseDialog = ref(false);
@@ -311,25 +319,32 @@ const tampilPanjangLebar = computed(() =>
   ["P02", "P05"].includes(header.pjw_cab),
 );
 
-// Baris yang baru ditarik/ditambah belum membawa Panjang & Lebar (data
-// kandidat tidak memuatnya). Ambil dari getDetail yang sama dengan browse,
-// tempel hanya ke baris yang sudah ada; di-debounce supaya Tarik banyak SO
-// cukup satu kali panggil.
+const kapasitas = ref<KapasitasInfo | null>(null);
+
+// Baris yang baru ditarik/ditambah belum membawa Panjang, Lebar dan Jenis
+// Order. Ambil dari getDetail yang sama dengan browse, tempel hanya ke
+// baris yang sudah ada; di-debounce supaya Tarik banyak SO cukup satu kali.
 let syncPanjangLebarTimer: ReturnType<typeof setTimeout> | null = null;
 const syncPanjangLebar = () => {
-  if (!tampilPanjangLebar.value || !header.pjw_nomor) return;
+  if (!header.pjw_nomor) return;
+  if (!tampilPanjangLebar.value && !kapasitas.value) return;
   if (syncPanjangLebarTimer) clearTimeout(syncPanjangLebarTimer);
   syncPanjangLebarTimer = setTimeout(async () => {
     try {
       const res = await penjadwalanPpicService.getDetail(header.pjw_nomor);
-      const rows: { PjwdId: number; Panjang: number; Lebar: number }[] =
-        res.data.data ?? [];
+      const rows: {
+        PjwdId: number;
+        Panjang: number;
+        Lebar: number;
+        JenisOrder: string | null;
+      }[] = res.data.data ?? [];
       const byId = new Map(rows.map((r) => [r.PjwdId, r]));
       for (const d of detail.value) {
         const p = d.PjwdId != null ? byId.get(d.PjwdId) : undefined;
         if (p) {
           d.Panjang = Number(p.Panjang) || 0;
           d.Lebar = Number(p.Lebar) || 0;
+          d.JenisOrder = p.JenisOrder ?? null;
         }
       }
     } catch {
@@ -374,6 +389,7 @@ const mapDetailRow = (r: any): DetailRow => ({
       }))
     : [],
   SpkRef: r.SpkRef ?? null,
+  JenisOrder: r.JenisOrder ?? null,
 });
 
 const loadExisting = async (nomor: string) => {
@@ -389,6 +405,7 @@ const loadExisting = async (nomor: string) => {
     header.pjw_keterangan = d.header.pjw_keterangan || "";
     header.pjw_close = d.header.pjw_close;
     detail.value = (d.detail || []).map(mapDetailRow);
+    kapasitas.value = d.kapasitas ?? null;
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal memuat data.");
     router.push("/ppic/penjadwalan");
@@ -424,11 +441,13 @@ const createNew = async () => {
     );
     joinRoom(header.pjw_nomor);
     toast.success(`Komitmen Kirim ${header.pjw_nomor} berhasil dibuat.`);
-    if (res.data.data.jumlahSo > 0) {
+    if (res.data.data.jumlahSo > 0 || header.pjw_cab === "P04") {
       await loadExisting(header.pjw_nomor);
-      toast.info(
-        `${res.data.data.jumlahSo} SO otomatis masuk berdasarkan dateline.`,
-      );
+      if (res.data.data.jumlahSo > 0) {
+        toast.info(
+          `${res.data.data.jumlahSo} SO otomatis masuk berdasarkan dateline.`,
+        );
+      }
     }
   } catch (e: any) {
     toast.error(
@@ -515,6 +534,7 @@ const pushRowFromServer = (pjwdId: number, rowInput: any) => {
     KetKesepakatan: "",
     KesepakatanBd: [],
     SpkRef: undefined,
+    JenisOrder: undefined,
   });
   syncPanjangLebar();
 };
@@ -1460,6 +1480,55 @@ const filteredDetail = computed(() => {
   });
 });
 
+// ── Kapasitas produksi: beban = Σ Rencana x SMV (menit), dihitung ulang
+// otomatis setiap Rencana berubah (termasuk dari user lain via socket) ──
+const fmtDes = (n: number, d = 1) =>
+  n.toLocaleString("id-ID", { maximumFractionDigits: d });
+
+const showKap = ref(false);
+
+const kapasitasHitung = computed(() => {
+  const k = kapasitas.value;
+  if (!k) return null;
+
+  let bebanMenit = 0;
+  let tanpaSmvBaris = 0;
+  let tanpaSmvPcs = 0;
+  for (const d of detail.value) {
+    const qty = Number(d.Rencana) || 0;
+    if (qty <= 0 || d.JenisOrder === undefined) continue;
+    const smv = d.JenisOrder ? k.smv[d.JenisOrder.toUpperCase()] : null;
+    if (smv == null) {
+      tanpaSmvBaris++;
+      tanpaSmvPcs += qty;
+      continue;
+    }
+    bebanMenit += qty * smv;
+  }
+
+  const bebanJam = bebanMenit / 60;
+  const base = { bebanMenit, bebanJam, tanpaSmvBaris, tanpaSmvPcs };
+  if (k.operator === null || k.operator <= 0) {
+    return { ...base, siap: false as const };
+  }
+
+  const kapasitasJam = k.operator * k.hari * k.jam;
+  const kapasitasMenit = kapasitasJam * 60;
+  const sisaJam = kapasitasJam - bebanJam;
+  return {
+    ...base,
+    siap: true as const,
+    kapasitasJam,
+    kapasitasMenit,
+    persen: (bebanMenit / kapasitasMenit) * 100,
+    sisaJam,
+    sisaHari: sisaJam / (k.operator * k.jam),
+  };
+});
+
+const warnaKapasitas = (persen: number) =>
+  persen > 100 ? "over" : persen >= 85 ? "tinggi" : "aman";
+
 // ── Preview SPK ──
 const showSpkPreview = ref(false);
 const spkPreviewNomor = ref("");
@@ -1508,6 +1577,112 @@ const bukaPreviewSpk = (nomor: string) => {
             {{ u.nama }} <small>({{ u.bagian }})</small>
           </span>
         </div>
+
+        <v-menu
+          v-if="kapasitasHitung && kapasitas"
+          v-model="showKap"
+          :close-on-content-click="false"
+          location="bottom end"
+        >
+          <template #activator="{ props }">
+            <button
+              v-bind="props"
+              type="button"
+              class="pjw-kap-chip"
+              title="Klik untuk rincian kapasitas"
+            >
+              <template v-if="kapasitasHitung.siap">
+                <span class="pjw-kap-mini">
+                  <span
+                    class="pjw-kap-fill"
+                    :class="warnaKapasitas(kapasitasHitung.persen)"
+                    :style="{
+                      width: Math.min(kapasitasHitung.persen, 100) + '%',
+                    }"
+                  />
+                </span>
+                <strong>{{ fmtDes(kapasitasHitung.persen) }}%</strong>
+                <span
+                  :class="
+                    kapasitasHitung.sisaJam < 0 ? 'text-red fw' : 'pjw-kap-ok'
+                  "
+                >
+                  {{ kapasitasHitung.sisaJam < 0 ? "Kelebihan" : "Sisa" }}
+                  {{ fmtDes(Math.abs(kapasitasHitung.sisaJam), 0) }} jam
+                </span>
+              </template>
+              <span v-else class="pjw-kap-warn-inline">
+                Kapasitas: operator belum diisi
+              </span>
+              <span
+                v-if="kapasitasHitung.tanpaSmvBaris"
+                class="pjw-kap-warn-inline"
+                :title="`${kapasitasHitung.tanpaSmvBaris} baris belum punya SMV`"
+              >
+                ⚠ {{ kapasitasHitung.tanpaSmvBaris }}
+              </span>
+            </button>
+          </template>
+
+          <div class="pjw-kap-pop">
+            <div class="pjw-kap-title">Kapasitas Produksi</div>
+            <div class="pjw-kap-sub">
+              {{ kapasitas.jam }} jam × {{ kapasitas.hari }} hari ×
+              {{ kapasitas.operator ?? "?" }} operator (Line A, B, C, G, K &
+              Preparation)
+            </div>
+
+            <template v-if="kapasitasHitung.siap">
+              <div class="pjw-kap-bar">
+                <div
+                  class="pjw-kap-fill"
+                  :class="warnaKapasitas(kapasitasHitung.persen)"
+                  :style="{
+                    width: Math.min(kapasitasHitung.persen, 100) + '%',
+                  }"
+                />
+              </div>
+              <div class="pjw-kap-row">
+                Kapasitas
+                <strong>{{ fmtDes(kapasitasHitung.kapasitasMenit, 0) }}</strong>
+                menit
+              </div>
+              <div class="pjw-kap-row">
+                Total menit order
+                <strong>{{ fmtDes(kapasitasHitung.bebanMenit, 0) }}</strong>
+                menit
+              </div>
+              <div class="pjw-kap-row">
+                Persentase
+                <strong>{{ fmtDes(kapasitasHitung.persen) }}%</strong>
+              </div>
+              <div
+                class="pjw-kap-row"
+                :class="
+                  kapasitasHitung.sisaJam < 0 ? 'text-red fw' : 'pjw-kap-ok'
+                "
+              >
+                {{ kapasitasHitung.sisaJam < 0 ? "Kelebihan" : "Sisa space" }}
+                <strong>
+                  {{ fmtDes(Math.abs(kapasitasHitung.sisaJam), 0) }} jam
+                </strong>
+                (≈ {{ fmtDes(Math.abs(kapasitasHitung.sisaHari)) }} hari kerja)
+              </div>
+            </template>
+            <div v-else class="pjw-kap-warn">
+              Jumlah operator untuk periode ini belum diisi (data operator
+              berlaku sampai 31 Des 2026), jadi kapasitas belum bisa dihitung.
+            </div>
+
+            <div v-if="kapasitasHitung.tanpaSmvBaris" class="pjw-kap-warn">
+              {{ kapasitasHitung.tanpaSmvBaris }} baris ({{
+                fmt(kapasitasHitung.tanpaSmvPcs)
+              }}
+              pcs) belum punya SMV atau jenis order, jadi belum masuk hitungan.
+              Beban sebenarnya lebih besar.
+            </div>
+          </div>
+        </v-menu>
       </div>
 
       <div class="pjw-tab-switch">
@@ -2977,5 +3152,80 @@ const bukaPreviewSpk = (nomor: string) => {
 }
 .spk-link:hover {
   color: #0d47a1;
+}
+.pjw-kap-chip {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 11px;
+  background: white;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pjw-kap-chip:hover {
+  background: #f5f7f9;
+}
+.pjw-kap-mini {
+  width: 70px;
+  height: 8px;
+  background: #eceff1;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.pjw-kap-fill {
+  height: 100%;
+}
+.pjw-kap-fill.aman {
+  background: #2e7d32;
+}
+.pjw-kap-fill.tinggi {
+  background: #f9a825;
+}
+.pjw-kap-fill.over {
+  background: #c62828;
+}
+.pjw-kap-ok {
+  color: #2e7d32;
+}
+.pjw-kap-warn-inline {
+  color: #b86500;
+  font-weight: 600;
+}
+
+.pjw-kap-pop {
+  width: 360px;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font-size: 11px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+.pjw-kap-title {
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.pjw-kap-sub {
+  color: #666;
+  margin-bottom: 6px;
+}
+.pjw-kap-bar {
+  height: 10px;
+  background: #eceff1;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 4px 0 6px;
+}
+.pjw-kap-row {
+  margin-top: 3px;
+}
+.pjw-kap-warn {
+  margin-top: 6px;
+  color: #b86500;
 }
 </style>

@@ -281,6 +281,12 @@ export const createMenuItems = (): NavItem[] => {
           menuId: 29,
         },
         {
+          title: "SMV Jenis Order",
+          to: "/daftar/smv",
+          icon: IconClockHour4,
+          menuId: 1329,
+        },
+        {
           title: "Supplier",
           to: "/daftar/supplier",
           icon: IconTruck,
@@ -2602,6 +2608,47 @@ export const createMenuItems = (): NavItem[] => {
     "MMT > Daftar",
   );
 
+  // Menu "Daftar" Umum dipecah per bidang. Item dicabut berdasarkan route;
+  // sisa yang tidak dicabut (Bahan, Barang Garmen, Accesories, Spare Part,
+  // Obat, Supplier) tetap di kelompok Umum.
+  const cabutDaftar = (jalur: string[]): NavItem[] =>
+    jalur
+      .map((j) => cabut(daftar.items, (i) => i.to === j, j))
+      .filter((i): i is NavItem => i !== null);
+
+  const daftarGarmen = cabutDaftar([
+    "/daftar/komponen",
+    "/daftar/komponen-spk",
+    "/daftar/standart-output",
+    "/daftar/smv",
+  ]);
+  const daftarPenjualan = cabutDaftar([
+    "/daftar/barang",
+    "/daftar/jenis-barang",
+    "/daftar/customer",
+    "/daftar/jenis-order",
+    "/daftar/sales",
+  ]);
+  const daftarFinance = cabutDaftar([
+    "/daftar/cost-center",
+    "/daftar/account",
+    "/daftar/kelompok",
+    "/daftar/jenis-pembayaran",
+  ]);
+  const daftarQuality = cabutDaftar([
+    "/daftar/berita-acara",
+    "/daftar/complain-customer",
+    "/daftar/kendala",
+  ]);
+
+  // Folder dulu, lalu item biasa berurutan, supaya item biasa
+  // (Barang Garmen, Spare Part, Obat, Supplier) jadi satu blok
+  const sisaDaftar = (daftar.items ?? []).filter((i) => !i.divider);
+  const daftarUmum = [
+    ...sisaDaftar.filter((i) => i.subItems?.length),
+    ...sisaDaftar.filter((i) => !i.subItems?.length),
+  ];
+
   // Menu Lintas Divisi: dicabut dari modul asalnya
   const maklonBarang = cabut(
     garmen.items,
@@ -2683,7 +2730,31 @@ export const createMenuItems = (): NavItem[] => {
           title: "Umum",
           icon: IconLayoutList,
           menuId: daftar.menuId,
-          subItems: daftar.items,
+          subItems: daftarUmum,
+        },
+        {
+          title: "Garmen",
+          icon: IconShirt,
+          menuId: daftar.menuId,
+          subItems: daftarGarmen,
+        },
+        {
+          title: "Penjualan",
+          icon: IconCashRegister,
+          menuId: daftar.menuId,
+          subItems: daftarPenjualan,
+        },
+        {
+          title: "Finance",
+          icon: IconCreditCard,
+          menuId: daftar.menuId,
+          subItems: daftarFinance,
+        },
+        {
+          title: "Quality Management",
+          icon: IconShieldCheck,
+          menuId: daftar.menuId,
+          subItems: daftarQuality,
         },
         {
           title: "Spanduk",
