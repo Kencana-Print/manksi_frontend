@@ -7,9 +7,139 @@ export interface PencapaianRow {
   pcs: number;
 }
 
+export type KaosanTab = "RETAIL" | "DC";
+export type KaosanSub =
+  | "SEMUA"
+  | "BELUM_PLANNING"
+  | "PERLU_RESCHEDULE"
+  | "MONITORING_PRODUKSI"
+  | "MONITORING_KONSELING"
+  | "SELESAI"
+  | "SO_LAMA";
+export type KaosanStatus =
+  | "SELESAI"
+  | "BELUM_PLANNING"
+  | "BERJALAN"
+  | "PERLU_RESCHEDULE"
+  | "KONSELING"
+  | "SO_LAMA";
+export type KaosanProgres = "BELUM_MULAI" | "SEBAGIAN" | "SELESAI";
+export type KaosanCounts = Record<KaosanSub, number>;
+
+export interface KaosanItemDc {
+  kode: string;
+  ukuran: string;
+  qtyOrder: number;
+  warna: string;
+  bahan: string;
+  stok: number;
+  beredar: number;
+  riil: number;
+  pareto: boolean;
+}
+export interface KaosanKonseling {
+  TglMasuk: string;
+  QtyJadiMasuk: number;
+  UmurSoMasuk: number;
+  UmurKonseling: number;
+  Status: "OPEN" | "CLOSE" | "SELESAI";
+  TglClose: string | null;
+  JumlahCatatan: number;
+  Snapshot: boolean;
+}
+export interface KaosanRow {
+  PjwdId?: number;
+  PjwNomor?: string;
+  PjwTgl1?: string;
+  PjwTgl2?: string;
+  Nomor: string;
+  Sumber: "SO" | "SPK";
+  Nama: string;
+  Tanggal: string | null;
+  Dateline: string | null;
+  QtyPesan: number;
+  SpkRef: string | null;
+  Rencana?: number | string | null;
+  TglPlanning?: string | null;
+  TglReschedule?: string | null;
+  Lama: boolean;
+  QtyJadi: number;
+  SisaKurang: number;
+  Closed: boolean;
+  StatusProgres: KaosanProgres;
+  Status: KaosanStatus;
+  AdaKonseling?: boolean;
+  Konseling?: KaosanKonseling;
+  ItemDc?: KaosanItemDc[];
+  StokRiilDc?: number;
+  Pareto?: boolean;
+}
+export interface KaosanPareto {
+  kode: string;
+  nama: string;
+  qty: number;
+}
+export type KaosanCatatanJenis = "AUDITOR" | "PRODUKSI";
+export interface KaosanCatatan {
+  Id: number;
+  Jenis: KaosanCatatanJenis;
+  Catatan: string;
+  User: string;
+  Bagian: string;
+  Waktu: string; // "YYYY-MM-DD HH:mm:ss"
+}
+export interface KaosanBrowseResult {
+  Hari: string;
+  Counts: KaosanCounts;
+  Pareto: KaosanPareto[];
+  Rows: KaosanRow[];
+}
+export type KaosanTanggalJenis =
+  | "PLANNING"
+  | "RESCHEDULE"
+  | "UBAH_PLANNING"
+  | "UBAH_RESCHEDULE";
+export interface KaosanTanggalPayload {
+  pjwdId?: number;
+  nomor?: string;
+  tanggal: string;
+  alasan?: string;
+}
+export interface KaosanTanggalResult {
+  pjwd_id: number;
+  nomor: string;
+  nomorAsal: string | null;
+  moved: boolean;
+  baru: boolean;
+  jenis: KaosanTanggalJenis;
+  rencana: number | null;
+}
+export interface KaosanRiwayat {
+  Id: number;
+  Jenis: KaosanTanggalJenis;
+  HeaderAsal: string | null;
+  HeaderTujuan: string | null;
+  TglLama: string | null;
+  TglBaru: string;
+  Alasan: string | null;
+  User: string;
+  Bagian: string | null;
+  Waktu: string;
+}
+
 export const penjadwalanPpicService = {
   getBrowse(params: { startDate: string; endDate: string; cabang?: string }) {
     return api.get("/ppic/penjadwalan/browse", { params });
+  },
+  getKaosanBrowse(params: {
+    tab: KaosanTab;
+    sub: KaosanSub;
+    startDate: string;
+    endDate: string;
+  }) {
+    return api.get<{ data: KaosanBrowseResult }>("/ppic/penjadwalan/kaosan", {
+      params,
+    });
   },
   getDetail(nomor: string) {
     return api.get(`/ppic/penjadwalan/${nomor}/detail`);
@@ -181,4 +311,30 @@ export const penjadwalanPpicService = {
       pjwNomor,
       items,
     }),
+  setKaosanPlanning: (payload: KaosanTanggalPayload) =>
+    api.post<{ data: KaosanTanggalResult }>(
+      "/ppic/penjadwalan-form/kaosan/planning",
+      payload,
+    ),
+  setKaosanReschedule: (payload: KaosanTanggalPayload) =>
+    api.post<{ data: KaosanTanggalResult }>(
+      "/ppic/penjadwalan-form/kaosan/reschedule",
+      payload,
+    ),
+  getKaosanRiwayat: (nomor: string) =>
+    api.get<{ data: KaosanRiwayat[] }>(
+      `/ppic/penjadwalan-form/kaosan/riwayat/${encodeURIComponent(nomor)}`,
+    ),
+  getKaosanCatatanKonseling: (nomor: string) =>
+    api.get<{ data: KaosanCatatan[] }>(
+      `/ppic/penjadwalan-form/kaosan/konseling/catatan/${encodeURIComponent(nomor)}`,
+    ),
+  tambahKaosanCatatanKonseling: (payload: {
+    nomor: string;
+    jenis: KaosanCatatanJenis;
+    catatan: string;
+  }) =>
+    api.post<{
+      data: { id: number; nomor: string; jenis: KaosanCatatanJenis };
+    }>("/ppic/penjadwalan-form/kaosan/konseling/catatan", payload),
 };

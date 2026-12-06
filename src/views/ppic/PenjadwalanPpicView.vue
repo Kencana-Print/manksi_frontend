@@ -24,6 +24,7 @@ import {
 import { exportExcelSingle, exportExcel } from "@/utils/excelExport";
 import { formatTanggalSingkat as formatTanggal } from "@/utils/dateFormat";
 import TanggalInput from "@/components/TanggalInput.vue";
+import KomitmenKaosanBrowse from "./components/KomitmenKaosanBrowse.vue";
 
 interface BrowseItem {
   Nomor: string;
@@ -38,6 +39,7 @@ interface BrowseItem {
   TotalMenitOrder: number | null;
   KapasitasPersen: number | null;
   KapasitasTanpaSmv: number;
+  Divisi?: number;
 }
 interface NotifSoPeriode {
   pjwNomor: string;
@@ -153,6 +155,7 @@ const onFilterStateRestored = (state: Record<string, any>) => {
 
 const items = ref<BrowseItem[]>([]);
 const isLoading = ref(false);
+const modulKaosan = ref(false);
 const cabangOptions = ref<{ value: string; title: string }[]>([]);
 
 const selected = ref<BrowseItem[]>([]);
@@ -557,7 +560,11 @@ const fetchData = async () => {
       cabang: filterState.value.cabang,
     });
     const data: BrowseItem[] = res.data.data ?? [];
-    items.value = [...data].sort(
+    // Header mingguan Kaosan (P04 divisi 3) dikelola di tampilan Kaosan, bukan di daftar ini
+    const umum = data.filter(
+      (d) => !(d.Cabang === "P04" && Number(d.Divisi) === 3),
+    );
+    items.value = [...umum].sort(
       (a, b) =>
         a.TglAwal.localeCompare(b.TglAwal) ||
         a.Cabang.localeCompare(b.Cabang) ||
@@ -1220,7 +1227,9 @@ checkUnnotifiedMap();
 </script>
 
 <template>
+  <KomitmenKaosanBrowse v-if="modulKaosan" @kembali="modulKaosan = false" />
   <BaseBrowse
+    v-else
     ref="baseBrowseRef"
     title="Komitmen Kirim"
     menu-id="176"
@@ -1388,6 +1397,15 @@ checkUnnotifiedMap();
     </template>
 
     <template #extra-actions="{ selected }">
+      <v-btn
+        size="small"
+        variant="outlined"
+        color="deep-purple"
+        @click="modulKaosan = true"
+      >
+        <template #prepend><IconCalendarWeek :size="14" /></template>
+        Kaosan
+      </v-btn>
       <v-btn
         size="small"
         color="error"
