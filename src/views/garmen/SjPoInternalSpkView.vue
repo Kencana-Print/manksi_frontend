@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
@@ -43,6 +43,8 @@ const namaSpkHint = ref("");
 const namaKomponenHint = ref("");
 
 // --- BROWSE SETUP ---
+const baseBrowseRef = ref<InstanceType<typeof BaseBrowse> | null>(null);
+
 const { items, isLoading, selected, canInsert, canEdit, canDelete, fetchData } =
   useBrowse({
     menuId: "125",
@@ -58,6 +60,11 @@ const { items, isLoading, selected, canInsert, canEdit, canDelete, fetchData } =
     },
     immediate: false,
   });
+
+// Data yang sedang tampil (sudah kena filter kolom + pencarian di BaseBrowse)
+const itemsExport = computed<any[]>(
+  () => baseBrowseRef.value?.getFilteredItems?.() ?? items.value ?? [],
+);
 
 // --- HEADERS UTAMA ---
 const headers = [
@@ -243,7 +250,7 @@ const onPrint = (item: any) => {
 
 // --- EXPORT (header) ---
 const onExport = async () => {
-  if (!items.value || items.value.length === 0) {
+  if (!itemsExport.value.length) {
     return toast.warning("Tidak ada data untuk diexport.");
   }
   try {
@@ -261,7 +268,7 @@ const onExport = async () => {
       { header: "No Mutasi", key: "NoMutasi", width: 24 },
     ];
 
-    const rows = items.value.map((it: any) => ({
+    const rows = itemsExport.value.map((it: any) => ({
       ...it,
       Tanggal: formatTanggal(it.Tanggal),
     }));
@@ -283,7 +290,7 @@ const onExport = async () => {
 
 // --- EXPORT DETAIL ---
 const exportDetail = async () => {
-  if (!items.value || items.value.length === 0) {
+  if (!itemsExport.value.length) {
     return toast.warning("Tidak ada data untuk diexport.");
   }
   toast.info("Menyiapkan data detail untuk diexport... Mohon tunggu.");
@@ -291,7 +298,7 @@ const exportDetail = async () => {
   try {
     const combinedRows: any[] = [];
 
-    for (const item of items.value) {
+    for (const item of itemsExport.value) {
       let detail = detailCache.value[item.NomorSJ];
       if (!detail) {
         const res = await sjPoInternalSpkService.getDetail(item.NomorSJ);
@@ -412,6 +419,7 @@ const numFmt = (v: any) =>
 
 <template>
   <BaseBrowse
+    ref="baseBrowseRef"
     title="Surat Jalan PO Internal"
     menu-id="125"
     :icon="IconTruckDelivery"
