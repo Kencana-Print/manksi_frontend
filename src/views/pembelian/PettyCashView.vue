@@ -124,6 +124,8 @@ interface PdHistoryRow {
   Penerima: string;
   Nominal: number;
   Terpakai: number;
+  TerpakaiKas: number;
+  TerpakaiAtm: number;
   Sisa: number;
   Keterangan: string;
   Selesai: string;
@@ -134,6 +136,7 @@ interface PdPenyelesaianRow {
   pjh_link?: string;
   uraian: string;
   sumber?: string;
+  nominal_atm?: number;
   satuan: string;
   qty_minta: number;
   qty: number;
@@ -141,6 +144,7 @@ interface PdPenyelesaianRow {
   total: number;
 }
 interface PdPenyelesaianView {
+  rek_kode?: string;
   detail: PdPenyelesaianRow[];
 }
 interface SerahkanItem {
@@ -284,6 +288,18 @@ const onUpdateExpandedPd = async (baru: PdHistoryRow[]) => {
       pdDetailLoading.value[it.Nomor] = false;
     }
   }
+};
+
+// Bagian ATM satu baris rincian; sisanya Kas (sumber kosong / sama dengan laci = Kas penuh)
+const pdAtmBaris = (
+  v: PdPenyelesaianView | null | undefined,
+  d: PdPenyelesaianRow,
+): number => {
+  if (!v || !d.sumber || d.sumber === v.rek_kode) return 0;
+  return Math.min(
+    Math.max(Number(d.nominal_atm) || 0, 0),
+    Number(d.total) || 0,
+  );
 };
 
 const fetchActiveTab = () => {
@@ -669,6 +685,18 @@ const pdHeaders = [
   { title: "Laci", key: "NamaAccount", width: "150px" },
   { title: "Nominal", key: "Nominal", width: "120px", align: "right" },
   { title: "Terpakai", key: "Terpakai", width: "120px", align: "right" },
+  {
+    title: "Terpakai (Kas)",
+    key: "TerpakaiKas",
+    width: "120px",
+    align: "right",
+  },
+  {
+    title: "Terpakai (ATM)",
+    key: "TerpakaiAtm",
+    width: "120px",
+    align: "right",
+  },
   { title: "Sisa", key: "Sisa", width: "120px", align: "right" },
   { title: "Keterangan", key: "Keterangan", minWidth: "180px" },
   { title: "Selesai", key: "Selesai", width: "90px", align: "center" },
@@ -1035,6 +1063,12 @@ const pdHeaders = [
       <template #item.Tanggal="{ item }">{{ tglFmt(item.Tanggal) }}</template>
       <template #item.Nominal="{ item }">{{ numFmt(item.Nominal) }}</template>
       <template #item.Terpakai="{ item }">{{ numFmt(item.Terpakai) }}</template>
+      <template #item.TerpakaiKas="{ item }">{{
+        numFmt(item.TerpakaiKas)
+      }}</template>
+      <template #item.TerpakaiAtm="{ item }">{{
+        numFmt(item.TerpakaiAtm)
+      }}</template>
       <template #item.Sisa="{ item }">{{ numFmt(item.Sisa) }}</template>
       <template #item.Selesai="{ item }">
         <v-chip
@@ -1074,6 +1108,8 @@ const pdHeaders = [
                     <th class="tr">Qty Beli</th>
                     <th class="tr">Nominal Satuan</th>
                     <th class="tr">Total</th>
+                    <th class="tr">Kas</th>
+                    <th class="tr">ATM</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1083,12 +1119,28 @@ const pdHeaders = [
                   >
                     <td class="mono">{{ d.pjh || d.pjh_link || "-" }}</td>
                     <td>{{ d.uraian }}</td>
-                    <td class="mono">{{ d.sumber || "-" }}</td>
+                    <td class="mono">
+                      {{
+                        pdAtmBaris(pdDetailCache[item.Nomor], d) > 0
+                          ? d.sumber
+                          : "Kas"
+                      }}
+                    </td>
                     <td>{{ d.satuan }}</td>
                     <td class="tr">{{ numFmt(d.qty_minta) }}</td>
                     <td class="tr fw">{{ numFmt(d.qty) }}</td>
                     <td class="tr">{{ numFmt(d.harga) }}</td>
                     <td class="tr fw">{{ numFmt(d.total) }}</td>
+                    <td class="tr">
+                      {{
+                        numFmt(
+                          d.total - pdAtmBaris(pdDetailCache[item.Nomor], d),
+                        )
+                      }}
+                    </td>
+                    <td class="tr">
+                      {{ numFmt(pdAtmBaris(pdDetailCache[item.Nomor], d)) }}
+                    </td>
                   </tr>
                 </tbody>
               </table>
