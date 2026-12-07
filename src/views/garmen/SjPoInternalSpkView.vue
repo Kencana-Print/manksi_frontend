@@ -311,7 +311,11 @@ const exportDetail = async () => {
         Tanggal: formatTanggal(item.Tanggal),
         NomorPO: item.NomorPO,
         SPK: item.SPK,
+        Jasa: item.Jasa,
         Cab: item.Cab,
+        Tujuan: item.Tujuan,
+        Keterangan: item.Keterangan,
+        NoMutasi: item.NoMutasi,
       };
       const blankMaster = Object.fromEntries(
         Object.keys(masterCells).map((k) => [k, ""]),
@@ -355,7 +359,11 @@ const exportDetail = async () => {
       { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
       { header: "Nomor PO", key: "NomorPO", width: 20 },
       { header: "SPK", key: "SPK", width: 20 },
+      { header: "Jasa", key: "Jasa", width: 18 },
       { header: "Cab", key: "Cab", width: 10, align: "center" },
+      { header: "Tujuan", key: "Tujuan", width: 10, align: "center" },
+      { header: "Keterangan", key: "Keterangan", width: 26 },
+      { header: "No Mutasi", key: "NoMutasi", width: 24 },
       { header: "Kode", key: "Kode", width: 14 },
       { header: "Komponen", key: "Komponen", width: 26 },
       { header: "Satuan", key: "Satuan", width: 10, align: "center" },
@@ -395,7 +403,7 @@ const exportDetail = async () => {
         align: "right",
         numFmt: "#,##0",
       },
-      { header: "Keterangan", key: "KeteranganDtl", width: 22 },
+      { header: "Keterangan Detail", key: "KeteranganDtl", width: 22 },
     ];
 
     await exportExcelSingle(
