@@ -18,6 +18,7 @@ interface PrintDetail {
   keterangan: string;
   noTransaksi: string;
   tglRealisasi: string;
+  pgj: string;
 }
 
 interface PrintData {
@@ -41,16 +42,6 @@ interface BarisCetak {
   keterangan: string;
   noTransaksi: string;
   tglRealisasi: string;
-}
-
-interface GrupCetak {
-  namaSupplier: string;
-  bank: string;
-  atasNama: string;
-  rekening: string;
-  tglRealisasi: string;
-  total: number;
-  items: BarisCetak[];
 }
 
 type ModeCetak = "gabung" | "pisah" | "rincian";
@@ -130,47 +121,50 @@ const gabungkan = (rows: PrintDetail[]): BarisCetak[] => {
   return hasil;
 };
 
-// Mode rincian: kunci sama dengan gabungkan(), tapi tiap transaksi tetap
-// jadi sub-baris (No Transaksi, keterangan, nominal) di bawah baris transfer.
-const kelompokkan = (rows: PrintDetail[]): GrupCetak[] => {
-  const hasil: GrupCetak[] = [];
-  const peta = new Map<string, GrupCetak>();
+// Mode rincian: satu baris per transaksi, urut sesuai input. Hanya baris
+// Pengajuan Dana yang digabung: nomor Pengajuan Dana + supplier + rekening +
+// tgl realisasi sama jadi satu baris (nominal dijumlah). Baris tanpa nomor
+// Pengajuan Dana, kode supplier, atau rekening tidak pernah digabung.
+const susunRincian = (rows: PrintDetail[]): BarisCetak[] => {
+  const hasil: BarisCetak[] = [];
+  const peta = new Map<string, { baris: BarisCetak; ket: string[] }>();
 
   for (const r of rows) {
     const baris = keBaris(r);
+    const nomorPgj = (r.pgj || "").split("|")[0].trim();
     const kode = (r.kodeSup || "").trim();
     const rek = normalRekening(r.rekening);
-    const kunci = kode && rek ? `${kode}|${rek}|${baris.tglRealisasi}` : "";
+    const kunci =
+      nomorPgj && kode && rek
+        ? `${nomorPgj}|${kode}|${rek}|${baris.tglRealisasi}`
+        : "";
 
     const ada = kunci ? peta.get(kunci) : undefined;
     if (ada) {
-      ada.items.push(baris);
-      ada.total = bulatkan(ada.total + baris.nominal);
+      ada.baris.nominal = bulatkan(ada.baris.nominal + baris.nominal);
+      if (baris.keterangan && !ada.ket.includes(baris.keterangan)) {
+        ada.ket.push(baris.keterangan);
+        ada.baris.keterangan = ada.ket.join("; ");
+      }
       continue;
     }
 
-    const grup: GrupCetak = {
-      namaSupplier: baris.namaSupplier,
-      bank: baris.bank,
-      atasNama: baris.atasNama,
-      rekening: baris.rekening,
-      tglRealisasi: baris.tglRealisasi,
-      total: baris.nominal,
-      items: [baris],
-    };
-    hasil.push(grup);
-    if (kunci) peta.set(kunci, grup);
+    hasil.push(baris);
+    if (kunci) {
+      peta.set(kunci, {
+        baris,
+        ket: baris.keterangan ? [baris.keterangan] : [],
+      });
+    }
   }
   return hasil;
 };
 
-const grupCetak = computed<GrupCetak[]>(() =>
-  mode === "rincian" ? kelompokkan(data.value?.detail ?? []) : [],
-);
-
 const barisCetak = computed<BarisCetak[]>(() => {
   const detail = data.value?.detail ?? [];
-  return mode === "gabung" ? gabungkan(detail) : detail.map(keBaris);
+  if (mode === "gabung") return gabungkan(detail);
+  if (mode === "rincian") return susunRincian(detail);
+  return detail.map(keBaris);
 });
 </script>
 
@@ -208,7 +202,7 @@ const barisCetak = computed<BarisCetak[]>(() => {
       </div>
     </div>
 
-    <!-- ── Tabel Rincian (per transfer) ── -->
+    <!-- ── Tabel Rincian ── -->
     <table v-if="mode === 'rincian'" class="detail-tbl">
       <thead>
         <tr>
@@ -216,61 +210,28 @@ const barisCetak = computed<BarisCetak[]>(() => {
           <th>Penerima / Rekening</th>
           <th>No Transaksi</th>
           <th>Keterangan</th>
-          <th>Rincian</th>
           <th>Total Transfer</th>
           <th>Tgl Realisasi</th>
         </tr>
       </thead>
-      <tbody v-for="(g, gi) in grupCetak" :key="gi" class="grup">
-        <template v-if="g.items.length === 1">
-          <tr>
-            <td class="tc">{{ gi + 1 }}</td>
-            <td class="penerima">
-              <div class="nama">{{ g.namaSupplier }}</div>
-              <div class="rek">
-                {{ g.bank }} {{ g.rekening }} a.n. {{ g.atasNama }}
-              </div>
-            </td>
-            <td>{{ g.items[0].noTransaksi }}</td>
-            <td class="ket-wrap">{{ g.items[0].keterangan }}</td>
-            <td></td>
-            <td class="tr total-val">{{ fmt(g.total) }}</td>
-            <td class="tc">{{ g.tglRealisasi || "" }}</td>
-          </tr>
-        </template>
-        <template v-else>
-          <tr class="induk">
-            <td class="tc">{{ gi + 1 }}</td>
-            <td class="penerima">
-              <div class="nama">{{ g.namaSupplier }}</div>
-              <div class="rek">
-                {{ g.bank }} {{ g.rekening }} a.n. {{ g.atasNama }}
-              </div>
-            </td>
-            <td></td>
-            <td class="ket-induk">
-              Total transfer ({{ g.items.length }} transaksi)
-            </td>
-            <td></td>
-            <td class="tr total-val">{{ fmt(g.total) }}</td>
-            <td class="tc">{{ g.tglRealisasi || "" }}</td>
-          </tr>
-          <tr v-for="(it, ii) in g.items" :key="ii" class="sub">
-            <td></td>
-            <td></td>
-            <td class="sub-trx">{{ it.noTransaksi }}</td>
-            <td class="ket-wrap">{{ it.keterangan }}</td>
-            <td class="tr">{{ fmt(it.nominal) }}</td>
-            <td></td>
-            <td></td>
-          </tr>
-        </template>
+      <tbody>
+        <tr v-for="(b, idx) in barisCetak" :key="idx">
+          <td class="tc">{{ idx + 1 }}</td>
+          <td class="penerima">
+            <div class="nama">{{ b.namaSupplier }}</div>
+            <div class="rek">
+              {{ b.bank }} {{ b.rekening }} a.n. {{ b.atasNama }}
+            </div>
+          </td>
+          <td>{{ b.noTransaksi }}</td>
+          <td class="ket-wrap">{{ b.keterangan }}</td>
+          <td class="tr total-val">{{ fmt(b.nominal) }}</td>
+          <td class="tc">{{ b.tglRealisasi || "" }}</td>
+        </tr>
       </tbody>
       <tfoot>
         <tr class="total-row">
-          <td colspan="5" class="tr total-label">
-            Total ({{ grupCetak.length }} penerima)
-          </td>
+          <td colspan="4" class="tr total-label">Total</td>
           <td class="tr total-val">{{ fmt(data.total) }}</td>
           <td></td>
         </tr>
@@ -433,9 +394,6 @@ body {
   white-space: nowrap;
 }
 
-.detail-tbl tbody.grup td {
-  white-space: normal;
-}
 .detail-tbl .penerima .nama {
   font-weight: 700;
 }
@@ -443,22 +401,10 @@ body {
   font-size: 7pt;
   color: #333;
 }
-.detail-tbl tr.induk td {
-  background: #f7f7f7;
-  border-bottom: 1px dotted #666;
-  -webkit-print-color-adjust: exact;
-  print-color-adjust: exact;
+.detail-tbl tbody td.penerima {
+  white-space: normal;
 }
-.detail-tbl .ket-induk {
-  font-style: italic;
-}
-.detail-tbl tr.sub td {
-  border-top: 1px dotted #999;
-  border-bottom: 1px dotted #999;
-}
-.detail-tbl .sub-trx {
-  padding-left: 12px;
-}
+
 .detail-tbl .total-val {
   font-weight: 700;
 }
@@ -516,7 +462,8 @@ body {
     background: white;
   }
   .ttd-wrap,
-  .detail-tbl tbody.grup {
+  .ttd-wrap,
+  .detail-tbl tbody tr {
     page-break-inside: avoid;
     break-inside: avoid;
   }
