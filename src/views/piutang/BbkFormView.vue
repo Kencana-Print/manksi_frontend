@@ -21,6 +21,7 @@ import KlaimPanggilModal, {
 import PengajuanDanaPanggilModal, {
   type PengajuanDanaRow,
 } from "@/components/lookups/PengajuanDanaPanggilModal.vue";
+import GenericPickerModal from "@/components/lookups/GenericPickerModal.vue";
 import {
   IconBuildingBank,
   IconPlus,
@@ -554,6 +555,82 @@ const pilihPgj = (rows: PengajuanDanaRow[]) => {
   toast.success(`${rows.length} item Pengajuan Dana ditambahkan.`);
 };
 
+// ── Panggil Pengajuan Insentif (satu dokumen = satu baris) ──
+interface InsentifRow {
+  nomor: string;
+  tanggal: string;
+  customer: string;
+  pemohon: string;
+  nominal: number;
+}
+const showInsentifModal = ref(false);
+const insentifOptions = ref<InsentifRow[]>([]);
+interface InsentifItem extends InsentifRow {
+  tanggalFmt: string;
+  nominalFmt: string;
+}
+const insentifItems = computed<InsentifItem[]>(() =>
+  insentifOptions.value.map((o) => ({
+    ...o,
+    tanggalFmt: o.tanggal.split("-").reverse().join("/"),
+    nominalFmt: o.nominal.toLocaleString("id-ID"),
+  })),
+);
+const openInsentifModal = async () => {
+  try {
+    insentifOptions.value = await bbkFormService.getInsentifOptions(
+      "",
+      isEditMode.value ? String(route.params.nomor || "") : "",
+    );
+    showInsentifModal.value = true;
+  } catch {
+    toast.error("Gagal memuat Pengajuan Insentif.");
+  }
+};
+const pilihInsentif = (o: InsentifRow) => {
+  if (formData.value.Detail.some((d: { ins?: string }) => d.ins === o.nomor)) {
+    toast.warning(`Insentif ${o.nomor} sudah diambil.`);
+    return;
+  }
+  const emptyIdx = formData.value.Detail.findIndex(
+    (d: any) => !d.uraian && !d.mb && !d.vou && !d.klaim && !d.pgj && !d.ins,
+  );
+  if (emptyIdx !== -1) formData.value.Detail.splice(emptyIdx, 1);
+
+  formData.value.Detail.push({
+    no: formData.value.Detail.length + 1,
+    uraian: o.customer
+      ? `Pembayaran Insentif ${o.nomor} - ${o.customer}`
+      : `Pembayaran Insentif ${o.nomor}`,
+    satuan: "",
+    qty: 1,
+    harga: o.nominal,
+    total: o.nominal,
+    rekkode: "",
+    reknama: "",
+    cckode: 0,
+    ccnama: "",
+    dcnama: "",
+    kdsup: "",
+    supplier: o.customer,
+    bank: "",
+    rekening: "",
+    atasnama: "",
+    kdbrg: "",
+    mb: "",
+    vou: "",
+    klaim: "",
+    pgj: "",
+    ins: o.nomor,
+    jenis_item: "",
+    cab_item: "",
+  });
+  showInsentifModal.value = false;
+  toast.success(
+    `Insentif ${o.nomor} ditambahkan. Pilih account dan cost center.`,
+  );
+};
+
 // ── Detail grid ──
 const addRow = () => {
   formData.value.Detail.push({
@@ -578,6 +655,7 @@ const addRow = () => {
     vou: "",
     klaim: "",
     pgj: "",
+    ins: "",
     jenis_item: "",
     cab_item: "",
   });
@@ -648,11 +726,11 @@ const validateSave = () => {
     return;
   }
   if (
-    validRows.some((d: any) => d.vou || d.klaim || d.pgj) &&
+    validRows.some((d: any) => d.vou || d.klaim || d.pgj || d.ins) &&
     formData.value.Cabang !== "P01"
   ) {
     toast.warning(
-      "Baris Rekap Pembayaran / Klaim Kas Kecil / Pengajuan Dana hanya untuk BBK cabang P01.",
+      "Baris Rekap Pembayaran / Klaim Kas Kecil / Pengajuan Dana / Insentif hanya untuk BBK cabang P01.",
     );
     return;
   }
@@ -846,6 +924,19 @@ const pilihCetak = () => {
             <button
               type="button"
               class="btn-add btn-secondary"
+              :disabled="formData.Cabang !== 'P01'"
+              :title="
+                formData.Cabang !== 'P01'
+                  ? 'Insentif hanya untuk cabang P01'
+                  : ''
+              "
+              @click="openInsentifModal"
+            >
+              <IconReceipt :size="14" class="mr-1" /> Panggil Insentif
+            </button>
+            <button
+              type="button"
+              class="btn-add btn-secondary"
               @click="openMbSearchModal"
             >
               <IconShoppingCartPlus :size="14" class="mr-1" /> Ambil dari Minta
@@ -879,7 +970,7 @@ const pilihCetak = () => {
                 <td class="td-ctr">{{ Number(idx) + 1 }}</td>
                 <td class="td-inp">
                   <span class="cell-val-ro" style="font-size: 10px">{{
-                    row.mb || row.vou || row.klaim || row.pgj || "-"
+                    row.mb || row.vou || row.klaim || row.pgj || row.ins || "-"
                   }}</span>
                 </td>
                 <td class="td-inp">
@@ -894,7 +985,9 @@ const pilihCetak = () => {
                     type="number"
                     v-model.number="row.qty"
                     class="cell tr"
-                    :disabled="!!row.vou || !!row.klaim || !!row.pgj"
+                    :disabled="
+                      !!row.vou || !!row.klaim || !!row.pgj || !!row.ins
+                    "
                     v-select-on-focus
                     @input="recalcRowTotal(row)"
                   />
@@ -904,7 +997,7 @@ const pilihCetak = () => {
                     type="number"
                     v-model.number="row.harga"
                     class="cell tr"
-                    :disabled="!!row.vou"
+                    :disabled="!!row.vou || !!row.ins"
                     v-select-on-focus
                     @input="recalcRowTotal(row)"
                   />
@@ -1243,6 +1336,21 @@ const pilihCetak = () => {
     :exclude-key="pgjTerpakai"
     @pilih="pilihPgj"
   />
+  <GenericPickerModal
+    v-model="showInsentifModal"
+    title="Pengajuan Insentif"
+    :columns="[
+      { key: 'nomor', title: 'Nomor' },
+      { key: 'tanggalFmt', title: 'Tanggal' },
+      { key: 'customer', title: 'Customer' },
+      { key: 'pemohon', title: 'Pemohon' },
+      { key: 'nominalFmt', title: 'Nominal (sesudah PPh)', align: 'right' },
+    ]"
+    :items="insentifItems"
+    search-placeholder="Cari nomor atau customer..."
+    :search-keys="['nomor', 'customer']"
+    @selected="pilihInsentif"
+  />
 
   <v-dialog v-model="showRemoveRowDialog" max-width="440px" persistent>
     <v-card class="rounded-lg">
@@ -1325,7 +1433,11 @@ const pilihCetak = () => {
             <button
               type="button"
               class="dr-search"
-              v-if="!activeDetailRow.vou && !activeDetailRow.klaim"
+              v-if="
+                !activeDetailRow.vou &&
+                !activeDetailRow.klaim &&
+                !activeDetailRow.ins
+              "
               @click="
                 openSupplierModal(formData.Detail.indexOf(activeDetailRow))
               "
@@ -1340,6 +1452,7 @@ const pilihCetak = () => {
             v-model="activeDetailRow.bank"
             class="dr-inp"
             placeholder="Bank"
+            :readonly="!!activeDetailRow.ins"
           />
         </div>
         <div class="dr-field">
@@ -1348,6 +1461,7 @@ const pilihCetak = () => {
             v-model="activeDetailRow.rekening"
             class="dr-inp"
             placeholder="No. Rekening"
+            :readonly="!!activeDetailRow.ins"
           />
         </div>
         <div class="dr-field">
@@ -1356,6 +1470,7 @@ const pilihCetak = () => {
             v-model="activeDetailRow.atasnama"
             class="dr-inp"
             placeholder="Atas Nama"
+            :readonly="!!activeDetailRow.ins"
           />
         </div>
 
@@ -1383,6 +1498,15 @@ const pilihCetak = () => {
             Pengajuan Dana
             <b>{{ activeDetailRow.pgj.replace("|", " item ") }}</b
             >. Nominal boleh diubah; supplier tidak wajib.
+          </div>
+        </template>
+        <template v-if="activeDetailRow.ins">
+          <v-divider class="my-3" />
+          <div class="dr-section-title">Referensi</div>
+          <div class="dr-hint">
+            Pengajuan Insentif <b>{{ activeDetailRow.ins }}</b
+            >. Nominal (fee sesudah PPh 2%), penerima, dan rekening mengikuti
+            pengajuan insentif dan tidak bisa diubah.
           </div>
         </template>
       </v-card-text>

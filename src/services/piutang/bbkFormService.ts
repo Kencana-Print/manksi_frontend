@@ -68,4 +68,10 @@ export const bbkFormService = {
     });
     return res.data.data;
   },
+  getInsentifOptions: async (search = "", nomor = "") => {
+    const res = await api.get("/piutang/bbk-form/insentif-options", {
+      params: { search, nomor },
+    });
+    return res.data.data;
+  },
 };
