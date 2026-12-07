@@ -59,6 +59,10 @@ const { items, isLoading, selected, canInsert, canEdit, canDelete, fetchData } =
     immediate: false,
   });
 
+// Baris yang sedang tampil di grid (setelah search global + filter kolom).
+// Dipakai export supaya hasil Excel sama dengan yang terlihat.
+const filteredItems = ref<any[]>([]);
+
 // --- HEADERS UTAMA ---
 const headers = [
   { title: "Nomor SJ", key: "NomorSJ", width: "140px", fixed: true },
@@ -243,7 +247,7 @@ const onPrint = (item: any) => {
 
 // --- EXPORT (header) ---
 const onExport = async () => {
-  if (!items.value || items.value.length === 0) {
+  if (filteredItems.value.length === 0) {
     return toast.warning("Tidak ada data untuk diexport.");
   }
   try {
@@ -261,7 +265,7 @@ const onExport = async () => {
       { header: "No Mutasi", key: "NoMutasi", width: 24 },
     ];
 
-    const rows = items.value.map((it: any) => ({
+    const rows = filteredItems.value.map((it: any) => ({
       ...it,
       Tanggal: formatTanggal(it.Tanggal),
     }));
@@ -283,7 +287,7 @@ const onExport = async () => {
 
 // --- EXPORT DETAIL ---
 const exportDetail = async () => {
-  if (!items.value || items.value.length === 0) {
+  if (filteredItems.value.length === 0) {
     return toast.warning("Tidak ada data untuk diexport.");
   }
   toast.info("Menyiapkan data detail untuk diexport... Mohon tunggu.");
@@ -291,7 +295,7 @@ const exportDetail = async () => {
   try {
     const combinedRows: any[] = [];
 
-    for (const item of items.value) {
+    for (const item of filteredItems.value) {
       let detail = detailCache.value[item.NomorSJ];
       if (!detail) {
         const res = await sjPoInternalSpkService.getDetail(item.NomorSJ);
@@ -304,7 +308,13 @@ const exportDetail = async () => {
         Tanggal: formatTanggal(item.Tanggal),
         NomorPO: item.NomorPO,
         SPK: item.SPK,
+        Jasa: item.Jasa,
         Cab: item.Cab,
+        Tujuan: item.Tujuan,
+        Keterangan: item.Keterangan,
+        Cmt: item.Cmt,
+        Approve: item.Approve,
+        NoMutasi: item.NoMutasi,
       };
       const blankMaster = Object.fromEntries(
         Object.keys(masterCells).map((k) => [k, ""]),
@@ -348,7 +358,13 @@ const exportDetail = async () => {
       { header: "Tanggal", key: "Tanggal", width: 14, align: "center" },
       { header: "Nomor PO", key: "NomorPO", width: 20 },
       { header: "SPK", key: "SPK", width: 20 },
+      { header: "Jasa", key: "Jasa", width: 18 },
       { header: "Cab", key: "Cab", width: 10, align: "center" },
+      { header: "Tujuan", key: "Tujuan", width: 10, align: "center" },
+      { header: "Keterangan", key: "Keterangan", width: 26 },
+      { header: "Cmt", key: "Cmt", width: 8, align: "center" },
+      { header: "Approve", key: "Approve", width: 10, align: "center" },
+      { header: "No Mutasi", key: "NoMutasi", width: 24 },
       { header: "Kode", key: "Kode", width: 14 },
       { header: "Komponen", key: "Komponen", width: 26 },
       { header: "Satuan", key: "Satuan", width: 10, align: "center" },
@@ -388,7 +404,7 @@ const exportDetail = async () => {
         align: "right",
         numFmt: "#,##0",
       },
-      { header: "Keterangan", key: "KeteranganDtl", width: 22 },
+      { header: "Keterangan Detail", key: "KeteranganDtl", width: 22 },
     ];
 
     await exportExcelSingle(
@@ -420,6 +436,7 @@ const numFmt = (v: any) =>
     :is-loading="isLoading"
     v-model:selected="selected"
     v-model:filter-state="filterState"
+    v-model:filtered-items="filteredItems"
     :can-insert="canInsert"
     :can-edit="canEdit"
     :can-delete="canDelete"
