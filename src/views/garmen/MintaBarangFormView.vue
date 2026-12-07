@@ -98,8 +98,8 @@ const mintaKeOptions = [
   { title: "P03", value: "P03" },
 ];
 
-// Cabang yang hanya boleh meminta ke cabangnya sendiri
-const MINTA_KE_TERKUNCI = ["P02"];
+// Cabang yang pilihan "Minta Ke"-nya dibatasi
+const MINTA_KE_BOLEH: Record<string, string[]> = { P02: ["P02", "P04"] };
 
 const initialData = {
   nomor: "",
@@ -260,14 +260,12 @@ const {
   },
 });
 
-const mintaKeTerkunci = computed<boolean>(() =>
-  MINTA_KE_TERKUNCI.includes(formData.value.cabang),
-);
-const mintaKeItems = computed(() =>
-  mintaKeTerkunci.value
-    ? mintaKeOptions.filter((o) => o.value === formData.value.cabang)
-    : mintaKeOptions,
-);
+const mintaKeItems = computed(() => {
+  const boleh = MINTA_KE_BOLEH[formData.value.cabang];
+  return boleh
+    ? mintaKeOptions.filter((o) => boleh.includes(o.value))
+    : mintaKeOptions;
+});
 
 onMounted(() => {
   if (!isEdit.value) {
@@ -897,14 +895,11 @@ const numFormat = (val: any) =>
           item-title="title"
           item-value="value"
           label="Minta Ke"
-          :readonly="isEdit || mintaKeTerkunci"
+          :readonly="isEdit"
           hide-details
           variant="outlined"
           density="compact"
-          :class="[
-            'mb-2',
-            isEdit || mintaKeTerkunci ? 'bg-grey-lighten-4' : '',
-          ]"
+          :class="['mb-2', isEdit ? 'bg-grey-lighten-4' : '']"
           @update:modelValue="onMintaKeChange"
         />
 
