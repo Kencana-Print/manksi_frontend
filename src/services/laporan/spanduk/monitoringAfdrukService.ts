@@ -25,14 +25,12 @@ export interface MonitoringAfdrukRow {
   U650: number;
   U750: number;
   J_Plangkan: number;
+  J_Plangkan_BS: number;
   J_Meter: number;
+  J_Meter_BS: number;
   Jumlah_Meter: number;
-  Rinso: number;
-  Porstek: number;
-  M46: number;
-  Kaporit: number;
-  Caustik: number;
   Ulano: number;
+  FotoEmulsi: number;
   Screen: number;
   Lem: number;
   Katalis: number;

@@ -7928,6 +7928,18 @@ const router = createRouter({
       },
     },
     {
+      path: "/laporan/produksi-spanduk/monitoring-hapus-plangkan",
+      name: "LaporanSpandukMonitoringHapusPlangkan",
+      component: () =>
+        import("@/views/laporan/spanduk/MonitoringHapusPlangkanView.vue"),
+      meta: {
+        title: "Monitoring Hapus Plangkan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "963",
+      },
+    },
+    {
       path: "/laporan/produksi-spanduk/monitoring-afdruk",
       name: "LaporanSpandukMonitoringAfdruk",
       component: () =>

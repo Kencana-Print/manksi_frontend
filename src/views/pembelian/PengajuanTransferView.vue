@@ -162,7 +162,7 @@ const onPrint = () => {
   nomorCetak.value = selectedItem.value!.Nomor;
   showCetakDialog.value = true;
 };
-const konfirmasiCetak = (mode: "gabung" | "pisah") => {
+const konfirmasiCetak = (mode: "gabung" | "pisah" | "rincian") => {
   window.open(
     `/pembelian/pengajuan-transfer/print/${encodeURIComponent(nomorCetak.value)}?mode=${mode}`,
     "_blank",
@@ -641,6 +641,7 @@ const onExcelPerNomor = async () => {
     judul="Cetak Pengajuan Transfer"
     label-nomor="Pengajuan"
     :nomor="nomorCetak"
+    show-rincian
     @confirm="konfirmasiCetak"
   />
 </template>

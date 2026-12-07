@@ -43,12 +43,28 @@ interface BarisCetak {
   tglRealisasi: string;
 }
 
+interface GrupCetak {
+  namaSupplier: string;
+  bank: string;
+  atasNama: string;
+  rekening: string;
+  tglRealisasi: string;
+  total: number;
+  items: BarisCetak[];
+}
+
+type ModeCetak = "gabung" | "pisah" | "rincian";
+
 const data = ref<PrintData | null>(null);
 const isLoading = ref(true);
 
 // Tanpa parameter mode (link lama) = satu baris per transaksi, seperti sebelumnya
-const mode: "gabung" | "pisah" =
-  route.query.mode === "gabung" ? "gabung" : "pisah";
+const mode: ModeCetak =
+  route.query.mode === "gabung"
+    ? "gabung"
+    : route.query.mode === "rincian"
+      ? "rincian"
+      : "pisah";
 
 onMounted(async () => {
   try {
@@ -56,8 +72,9 @@ onMounted(async () => {
     const res = await pengajuanTransferFormService.getPrintData(nomor);
     data.value = res.data.data;
     setTimeout(() => window.print(), 600);
-  } catch (e: any) {
-    toast.error(e.response?.data?.message ?? "Gagal memuat data cetak.");
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } };
+    toast.error(err.response?.data?.message ?? "Gagal memuat data cetak.");
   } finally {
     isLoading.value = false;
   }
@@ -113,6 +130,44 @@ const gabungkan = (rows: PrintDetail[]): BarisCetak[] => {
   return hasil;
 };
 
+// Mode rincian: kunci sama dengan gabungkan(), tapi tiap transaksi tetap
+// jadi sub-baris (No Transaksi, keterangan, nominal) di bawah baris transfer.
+const kelompokkan = (rows: PrintDetail[]): GrupCetak[] => {
+  const hasil: GrupCetak[] = [];
+  const peta = new Map<string, GrupCetak>();
+
+  for (const r of rows) {
+    const baris = keBaris(r);
+    const kode = (r.kodeSup || "").trim();
+    const rek = normalRekening(r.rekening);
+    const kunci = kode && rek ? `${kode}|${rek}|${baris.tglRealisasi}` : "";
+
+    const ada = kunci ? peta.get(kunci) : undefined;
+    if (ada) {
+      ada.items.push(baris);
+      ada.total = bulatkan(ada.total + baris.nominal);
+      continue;
+    }
+
+    const grup: GrupCetak = {
+      namaSupplier: baris.namaSupplier,
+      bank: baris.bank,
+      atasNama: baris.atasNama,
+      rekening: baris.rekening,
+      tglRealisasi: baris.tglRealisasi,
+      total: baris.nominal,
+      items: [baris],
+    };
+    hasil.push(grup);
+    if (kunci) peta.set(kunci, grup);
+  }
+  return hasil;
+};
+
+const grupCetak = computed<GrupCetak[]>(() =>
+  mode === "rincian" ? kelompokkan(data.value?.detail ?? []) : [],
+);
+
 const barisCetak = computed<BarisCetak[]>(() => {
   const detail = data.value?.detail ?? [];
   return mode === "gabung" ? gabungkan(detail) : detail.map(keBaris);
@@ -153,8 +208,77 @@ const barisCetak = computed<BarisCetak[]>(() => {
       </div>
     </div>
 
-    <!-- ── Tabel Detail ── -->
-    <table class="detail-tbl">
+    <!-- ── Tabel Rincian (per transfer) ── -->
+    <table v-if="mode === 'rincian'" class="detail-tbl">
+      <thead>
+        <tr>
+          <th style="width: 24px">No</th>
+          <th>Penerima / Rekening</th>
+          <th>No Transaksi</th>
+          <th>Keterangan</th>
+          <th>Rincian</th>
+          <th>Total Transfer</th>
+          <th>Tgl Realisasi</th>
+        </tr>
+      </thead>
+      <tbody v-for="(g, gi) in grupCetak" :key="gi" class="grup">
+        <template v-if="g.items.length === 1">
+          <tr>
+            <td class="tc">{{ gi + 1 }}</td>
+            <td class="penerima">
+              <div class="nama">{{ g.namaSupplier }}</div>
+              <div class="rek">
+                {{ g.bank }} {{ g.rekening }} a.n. {{ g.atasNama }}
+              </div>
+            </td>
+            <td>{{ g.items[0].noTransaksi }}</td>
+            <td class="ket-wrap">{{ g.items[0].keterangan }}</td>
+            <td></td>
+            <td class="tr total-val">{{ fmt(g.total) }}</td>
+            <td class="tc">{{ g.tglRealisasi || "" }}</td>
+          </tr>
+        </template>
+        <template v-else>
+          <tr class="induk">
+            <td class="tc">{{ gi + 1 }}</td>
+            <td class="penerima">
+              <div class="nama">{{ g.namaSupplier }}</div>
+              <div class="rek">
+                {{ g.bank }} {{ g.rekening }} a.n. {{ g.atasNama }}
+              </div>
+            </td>
+            <td></td>
+            <td class="ket-induk">
+              Total transfer ({{ g.items.length }} transaksi)
+            </td>
+            <td></td>
+            <td class="tr total-val">{{ fmt(g.total) }}</td>
+            <td class="tc">{{ g.tglRealisasi || "" }}</td>
+          </tr>
+          <tr v-for="(it, ii) in g.items" :key="ii" class="sub">
+            <td></td>
+            <td></td>
+            <td class="sub-trx">{{ it.noTransaksi }}</td>
+            <td class="ket-wrap">{{ it.keterangan }}</td>
+            <td class="tr">{{ fmt(it.nominal) }}</td>
+            <td></td>
+            <td></td>
+          </tr>
+        </template>
+      </tbody>
+      <tfoot>
+        <tr class="total-row">
+          <td colspan="5" class="tr total-label">
+            Total ({{ grupCetak.length }} penerima)
+          </td>
+          <td class="tr total-val">{{ fmt(data.total) }}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <!-- ── Tabel Detail (pisah / gabung) ── -->
+    <table v-else class="detail-tbl">
       <thead>
         <tr>
           <th style="width: 24px">No</th>
@@ -309,6 +433,36 @@ body {
   white-space: nowrap;
 }
 
+.detail-tbl tbody.grup td {
+  white-space: normal;
+}
+.detail-tbl .penerima .nama {
+  font-weight: 700;
+}
+.detail-tbl .penerima .rek {
+  font-size: 7pt;
+  color: #333;
+}
+.detail-tbl tr.induk td {
+  background: #f7f7f7;
+  border-bottom: 1px dotted #666;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.detail-tbl .ket-induk {
+  font-style: italic;
+}
+.detail-tbl tr.sub td {
+  border-top: 1px dotted #999;
+  border-bottom: 1px dotted #999;
+}
+.detail-tbl .sub-trx {
+  padding-left: 12px;
+}
+.detail-tbl .total-val {
+  font-weight: 700;
+}
+
 .tc {
   text-align: center;
 }
@@ -361,9 +515,8 @@ body {
     box-shadow: none;
     background: white;
   }
-  .print-page,
-  .detail-tbl,
-  .ttd-wrap {
+  .ttd-wrap,
+  .detail-tbl tbody.grup {
     page-break-inside: avoid;
     break-inside: avoid;
   }

@@ -2049,6 +2049,11 @@ export const createMenuItems = (): NavItem[] => {
                 },
                 { divider: true },
                 {
+                  title: "Monitoring Hapus Plangkan",
+                  to: "/laporan/produksi-spanduk/monitoring-hapus-plangkan",
+                  icon: IconEraser,
+                },
+                {
                   title: "Monitoring Afdruk",
                   to: "/laporan/produksi-spanduk/monitoring-afdruk",
                   icon: IconPrinter,

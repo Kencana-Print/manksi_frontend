@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 
+type ModeCetak = "gabung" | "pisah" | "rincian";
+
 const props = withDefaults(
   defineProps<{
     modelValue: boolean;
@@ -9,6 +11,8 @@ const props = withDefaults(
     labelNomor?: string;
     ketGabung?: string;
     ketPisah?: string;
+    showRincian?: boolean;
+    ketRincian?: string;
   }>(),
   {
     judul: "Cetak",
@@ -16,20 +20,24 @@ const props = withDefaults(
     ketGabung:
       "Satu baris per supplier dan rekening, nominal dijumlah (dipecah per tanggal realisasi).",
     ketPisah: "Satu baris per transaksi, lengkap dengan nomornya.",
+    showRincian: false,
+    ketRincian:
+      "Satu blok per transfer: total yang ditransfer, lalu rincian transaksi dan keterangannya di bawahnya.",
   },
 );
 
 const emit = defineEmits<{
   (e: "update:modelValue", v: boolean): void;
-  (e: "confirm", mode: "gabung" | "pisah"): void;
+  (e: "confirm", mode: ModeCetak): void;
 }>();
 
-const mode = ref<"gabung" | "pisah">("gabung");
+const awal = (): ModeCetak => (props.showRincian ? "rincian" : "gabung");
+const mode = ref<ModeCetak>(awal());
 
 watch(
   () => props.modelValue,
   (v) => {
-    if (v) mode.value = "gabung";
+    if (v) mode.value = awal();
   },
 );
 
@@ -54,6 +62,14 @@ const cetak = () => {
           {{ labelNomor }} <b>{{ nomor }}</b>
         </div>
         <v-radio-group v-model="mode" hide-details density="compact">
+          <v-radio v-if="showRincian" value="rincian">
+            <template #label>
+              <div>
+                <b>Rincian per transfer</b>
+                <div class="cetak-ket">{{ ketRincian }}</div>
+              </div>
+            </template>
+          </v-radio>
           <v-radio value="gabung">
             <template #label>
               <div>

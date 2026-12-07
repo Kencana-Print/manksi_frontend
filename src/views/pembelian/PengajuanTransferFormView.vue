@@ -1165,7 +1165,7 @@ const executeClose = () => {
 const pilihCetak = () => {
   showModeDialog.value = true;
 };
-const konfirmasiCetak = (mode: "gabung" | "pisah") => {
+const konfirmasiCetak = (mode: "gabung" | "pisah" | "rincian") => {
   window.open(
     `/pembelian/pengajuan-transfer/print/${encodeURIComponent(savedNomor.value)}?mode=${mode}`,
     "_blank",
@@ -2412,6 +2412,7 @@ const skipCetak = () => {
     judul="Cetak Pengajuan Transfer"
     label-nomor="Pengajuan"
     :nomor="savedNomor"
+    show-rincian
     @confirm="konfirmasiCetak"
   />
 </template>
