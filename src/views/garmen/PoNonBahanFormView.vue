@@ -31,6 +31,7 @@ const showMintaModal = ref(false);
 const showSupModal = ref(false);
 const showBarangModal = ref(false);
 const KECAB_ASET = "P04"; // sama dengan backend: Aset selalu masuk P04
+const MAX_KET = 200; // sama dengan backend (pod_ket)
 
 const defaultData = {
   header: {
@@ -839,7 +840,7 @@ const onPrintCancel = () => {
                 <th v-if="canSeeBeli" style="width: 130px" class="text-right">
                   Total
                 </th>
-                <th v-if="isDetailRinci" style="min-width: 130px">
+                <th v-if="isDetailRinci" style="min-width: 240px">
                   Spesifikasi
                 </th>
                 <th v-if="isDetailRinci" style="min-width: 130px">Kegunaan</th>
@@ -932,7 +933,13 @@ const onPrintCancel = () => {
                 </td>
 
                 <td v-if="isDetailRinci" class="p0">
-                  <input v-model="item.ket" class="ci" placeholder="..." />
+                  <input
+                    v-model="item.ket"
+                    class="ci"
+                    placeholder="..."
+                    :maxlength="MAX_KET"
+                    :title="item.ket"
+                  />
                 </td>
                 <td v-if="isDetailRinci" class="p0">
                   <input v-model="item.kegunaan" class="ci" placeholder="..." />

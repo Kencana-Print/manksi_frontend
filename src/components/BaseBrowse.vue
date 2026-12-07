@@ -128,43 +128,55 @@ const effectiveMenuId = computed(
   () =>
     props.storageId ??
     props.menuId ??
-    (props.title ? props.title.toLowerCase().replace(/[^a-z0-9]/g, "_") : "browse_default"),
+    (props.title
+      ? props.title.toLowerCase().replace(/[^a-z0-9]/g, "_")
+      : "browse_default"),
 );
 
 const canShowInsert = computed(() => {
-  if (props.canInsert !== undefined && props.canInsert !== null) return Boolean(props.canInsert);
-  if (props.showActions !== undefined && props.showActions !== null) return Boolean(props.showActions);
+  if (props.canInsert !== undefined && props.canInsert !== null)
+    return Boolean(props.canInsert);
+  if (props.showActions !== undefined && props.showActions !== null)
+    return Boolean(props.showActions);
   if ("onAction:new" in attrs || "onAdd" in attrs) return true;
   return false;
 });
 
 const canShowEdit = computed(() => {
-  if (props.canEdit !== undefined && props.canEdit !== null) return Boolean(props.canEdit);
-  if (props.showActions !== undefined && props.showActions !== null) return Boolean(props.showActions);
+  if (props.canEdit !== undefined && props.canEdit !== null)
+    return Boolean(props.canEdit);
+  if (props.showActions !== undefined && props.showActions !== null)
+    return Boolean(props.showActions);
   if ("onAction:edit" in attrs || "onEdit" in attrs) return true;
   return false;
 });
 
 const canShowDelete = computed(() => {
-  if (props.canDelete !== undefined && props.canDelete !== null) return Boolean(props.canDelete);
-  if (props.showActions !== undefined && props.showActions !== null) return Boolean(props.showActions);
+  if (props.canDelete !== undefined && props.canDelete !== null)
+    return Boolean(props.canDelete);
+  if (props.showActions !== undefined && props.showActions !== null)
+    return Boolean(props.showActions);
   if ("onAction:delete" in attrs || "onDelete" in attrs) return true;
   return false;
 });
 
 const canShowPrint = computed(() => {
-  if (props.hasPrint !== undefined && props.hasPrint !== null) return Boolean(props.hasPrint);
+  if (props.hasPrint !== undefined && props.hasPrint !== null)
+    return Boolean(props.hasPrint);
   if ("onAction:print" in attrs || "onPrint" in attrs) return true;
   return false;
 });
 
 const canShowExport = computed(() => {
-  if (props.canExport !== undefined && props.canExport !== null) return Boolean(props.canExport);
+  if (props.canExport !== undefined && props.canExport !== null)
+    return Boolean(props.canExport);
   if ("onExport" in attrs || "onAction:export" in attrs) return true;
   return false;
 });
 
-const effectiveLoading = computed(() => Boolean(props.isLoading || props.loading));
+const effectiveLoading = computed(() =>
+  Boolean(props.isLoading || props.loading),
+);
 
 const effectiveShowExpand = computed(() => {
   return (
@@ -210,9 +222,7 @@ const closeCurrentTab = () => {
 };
 
 // ── Session storage key — unik per halaman berdasarkan menuId ──────────
-const storageKey = computed(
-  () => `browse_filter_${effectiveMenuId.value}`,
-);
+const storageKey = computed(() => `browse_filter_${effectiveMenuId.value}`);
 
 const loadState = () => {
   try {
@@ -298,7 +308,8 @@ watch(
 );
 
 const internalSelected = computed({
-  get: () => (props.selected !== undefined ? props.selected : localSelected.value),
+  get: () =>
+    props.selected !== undefined ? props.selected : localSelected.value,
   set: (val) => {
     localSelected.value = val;
     emit("update:selected", val);
@@ -323,9 +334,7 @@ const onTableUpdateExpanded = (val: any[]) => {
 };
 
 // ── Column Order (Drag & Drop) ──────────────────────────────────────
-const colOrderKey = computed(
-  () => `browse_colorder_${effectiveMenuId.value}`,
-);
+const colOrderKey = computed(() => `browse_colorder_${effectiveMenuId.value}`);
 
 const loadColOrder = (): string[] => {
   try {
@@ -677,11 +686,13 @@ const summaryBarRef = ref<HTMLElement | null>(null);
 const onTableScroll = (e?: Event) => {
   if (!tableWrapRef.value || !summaryBarRef.value) return;
   // Cari elemen scroll aktual dari Vuetify (.v-table__wrapper)
+  const target = e?.target;
   const scroller =
-    ((e?.target as HTMLElement)?.classList?.contains("v-table__wrapper")
-      ? (e.target as HTMLElement)
+    (target instanceof HTMLElement &&
+    target.classList.contains("v-table__wrapper")
+      ? target
       : null) ||
-    (tableWrapRef.value.querySelector(".v-table__wrapper") as HTMLElement | null);
+    tableWrapRef.value.querySelector<HTMLElement>(".v-table__wrapper");
   if (!scroller) return;
   summaryBarRef.value.scrollLeft = scroller.scrollLeft;
 };
@@ -780,7 +791,11 @@ const pagedItems = computed(() => {
 const getItemKey = (item: any): any => {
   if (!item || typeof item !== "object") return item;
   const raw = item?.raw || item;
-  if (props.itemValue && raw[props.itemValue] !== undefined && raw[props.itemValue] !== null) {
+  if (
+    props.itemValue &&
+    raw[props.itemValue] !== undefined &&
+    raw[props.itemValue] !== null
+  ) {
     return raw[props.itemValue];
   }
   const candidates = [
@@ -808,9 +823,17 @@ const getItemKey = (item: any): any => {
 const handleRowClick = (event: PointerEvent, { item }: { item: any }) => {
   const raw = item?.raw || item;
   const rawKey = getItemKey(raw);
-  const wasSelected = internalSelected.value.some((s) => getItemKey(s) === rawKey);
+  const wasSelected = internalSelected.value.some(
+    (s) => getItemKey(s) === rawKey,
+  );
 
-  const rowPayload = { item: raw, raw, event, detail: event?.detail ?? 1, target: event?.target };
+  const rowPayload = {
+    item: raw,
+    raw,
+    event,
+    detail: event?.detail ?? 1,
+    target: event?.target,
+  };
   if (raw && typeof raw === "object") {
     if (!("item" in raw)) {
       try {
@@ -872,9 +895,13 @@ const handleRowClick = (event: PointerEvent, { item }: { item: any }) => {
       internalSelected.value = [raw];
     }
   } else {
-    const idx = internalSelected.value.findIndex((s) => getItemKey(s) === rawKey);
+    const idx = internalSelected.value.findIndex(
+      (s) => getItemKey(s) === rawKey,
+    );
     if (idx !== -1) {
-      internalSelected.value = internalSelected.value.filter((s) => getItemKey(s) !== rawKey);
+      internalSelected.value = internalSelected.value.filter(
+        (s) => getItemKey(s) !== rawKey,
+      );
     } else {
       internalSelected.value = [...internalSelected.value, raw];
     }
@@ -883,7 +910,13 @@ const handleRowClick = (event: PointerEvent, { item }: { item: any }) => {
 
 const handleRowDblClick = (event: PointerEvent, { item }: { item: any }) => {
   const raw = item?.raw || item;
-  const rowPayload = { item: raw, raw, event, detail: event?.detail ?? 2, target: event?.target };
+  const rowPayload = {
+    item: raw,
+    raw,
+    event,
+    detail: event?.detail ?? 2,
+    target: event?.target,
+  };
   emit("dblclick:row", event, rowPayload);
   emit("row-dblclick", event, rowPayload);
 };
@@ -976,7 +1009,8 @@ let pointerDragKey: string | null = null;
 let autoScrollTimer: number | null = null;
 
 const onColPointerDown = (key: string | null | undefined, e: PointerEvent) => {
-  if (!key || key === "data-table-expand" || key === "data-table-select") return;
+  if (!key || key === "data-table-expand" || key === "data-table-select")
+    return;
   // Hanya dari drag handle (class col-drag-handle)
   const target = e.target as HTMLElement;
   if (!target.classList.contains("col-drag-handle")) return;
@@ -1045,7 +1079,9 @@ const onColPointerUp = () => {
   ) {
     const currentOrder = orderedHeaders.value
       .map((h) => h.key)
-      .filter((k) => k && k !== "data-table-expand" && k !== "data-table-select");
+      .filter(
+        (k) => k && k !== "data-table-expand" && k !== "data-table-select",
+      );
 
     const srcIdx = currentOrder.indexOf(pointerDragKey);
     const tgtIdx = currentOrder.indexOf(dragOverKey.value);
@@ -1083,7 +1119,6 @@ watch(
       <slot
         name="header-actions"
         :selected="internalSelected"
-        :is-single-selected="isSingleSelected"
         :isSingleSelected="isSingleSelected"
       >
         <v-btn
@@ -1092,7 +1127,9 @@ watch(
           color="primary"
           @click="handleAdd"
         >
-          <template #prepend><IconPlus :size="15" :stroke-width="2" /></template>
+          <template #prepend
+            ><IconPlus :size="15" :stroke-width="2"
+          /></template>
           Baru
         </v-btn>
         <v-btn
@@ -1102,7 +1139,11 @@ watch(
           @click="handleEdit(internalSelected[0])"
         >
           <template #prepend>
-            <component :is="editIcon || IconPencil" :size="15" :stroke-width="1.7" />
+            <component
+              :is="editIcon || IconPencil"
+              :size="15"
+              :stroke-width="1.7"
+            />
           </template>
           {{ editText || "Ubah" }}
         </v-btn>
@@ -1114,7 +1155,11 @@ watch(
           @click="handleDelete(internalSelected[0])"
         >
           <template #prepend>
-            <component :is="deleteIcon || IconTrash" :size="15" :stroke-width="1.7" />
+            <component
+              :is="deleteIcon || IconTrash"
+              :size="15"
+              :stroke-width="1.7"
+            />
           </template>
           {{ deleteText || "Hapus" }}
         </v-btn>
@@ -1145,7 +1190,6 @@ watch(
       <slot
         name="extra-actions"
         :selected="internalSelected"
-        :is-single-selected="isSingleSelected"
         :isSingleSelected="isSingleSelected"
       />
       <v-btn size="small" variant="text" @click="closeCurrentTab">
@@ -1170,13 +1214,15 @@ watch(
             :end-date="(filters?.endDate ?? endDate) || ''"
             @update:start-date="
               (val: string) => {
-                if (filters) emit('update:filters', { ...filters, startDate: val });
+                if (filters)
+                  emit('update:filters', { ...filters, startDate: val });
                 emit('update:startDate', val);
               }
             "
             @update:end-date="
               (val: string) => {
-                if (filters) emit('update:filters', { ...filters, endDate: val });
+                if (filters)
+                  emit('update:filters', { ...filters, endDate: val });
                 emit('update:endDate', val);
               }
             "
@@ -1458,11 +1504,18 @@ watch(
                       "
                     >
                       <div class="d-flex align-center mb-2 px-1">
-                        <span class="text-caption font-weight-bold text-grey-darken-3">
-                          Detail Items: {{ item?.raw?.Nomor || item?.Nomor || '' }}
+                        <span
+                          class="text-caption font-weight-bold text-grey-darken-3"
+                        >
+                          Detail Items:
+                          {{ item?.raw?.Nomor || item?.Nomor || "" }}
                         </span>
                       </div>
-                      <slot name="expanded-content" :columns="columns" :item="item" />
+                      <slot
+                        name="expanded-content"
+                        :columns="columns"
+                        :item="item"
+                      />
                     </div>
                   </td>
                 </tr>
@@ -1637,7 +1690,8 @@ watch(
 
         <v-card-text class="pa-5 pt-4">
           <div class="text-body-2 mb-1">
-            Apakah Anda yakin ingin {{ deleteText === 'Batal' ? 'membatalkan' : 'menghapus' }} data ini?
+            Apakah Anda yakin ingin
+            {{ deleteText === "Batal" ? "membatalkan" : "menghapus" }} data ini?
           </div>
 
           <div

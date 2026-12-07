@@ -143,7 +143,16 @@ const toView = (r: KaosanRow): KaosanRowView => ({
   KnsCatatan: r.Konseling?.JumlahCatatan ?? 0,
 });
 
-const tampil = computed(() => {
+// ── Monitoring Produksi: baca per minggu ──
+const isMonProduksi = computed(() => sub.value === "MONITORING_PRODUKSI");
+const mingguFilter = ref("");
+
+const nomorKk = (r: KaosanRow): string => {
+  const v = (r as unknown as Record<string, unknown>).PjwNomor;
+  return typeof v === "string" ? v : "";
+};
+
+const hasilCari = computed(() => {
   const q = cari.value.trim().toLowerCase();
   if (!q) return rows.value;
   return rows.value.filter((r) =>
@@ -151,6 +160,92 @@ const tampil = computed(() => {
       v.toLowerCase().includes(q),
     ),
   );
+});
+
+interface RingkasMinggu {
+  kunci: string;
+  judul: string;
+  jumlah: number;
+  pesan: number;
+  jadi: number;
+  sisa: number;
+  persen: number;
+}
+
+const ringkasMinggu = computed<RingkasMinggu[]>(() => {
+  if (!isMonProduksi.value) return [];
+  const m = new Map<string, RingkasMinggu>();
+  const jadiDipakai = new Map<string, number>();
+  for (const r of hasilCari.value) {
+    const kunci = r.PjwTgl1 ?? "";
+    let w = m.get(kunci);
+    if (!w) {
+      const periode = fmtMinggu(r.PjwTgl1, r.PjwTgl2);
+      const kk = nomorKk(r);
+      w = {
+        kunci,
+        judul: kk ? `${kk} · ${periode}` : periode,
+        jumlah: 0,
+        pesan: 0,
+        jadi: 0,
+        sisa: 0,
+        persen: 0,
+      };
+      m.set(kunci, w);
+    }
+    const pesan = Number(r.QtyPesan) || 0;
+    const jadi = Number(r.QtyJadi) || 0;
+    w.jumlah += 1;
+    w.pesan += pesan;
+    w.jadi += jadi;
+    w.sisa += Number(r.SisaKurang) || 0;
+    jadiDipakai.set(
+      kunci,
+      (jadiDipakai.get(kunci) ?? 0) + Math.min(jadi, pesan),
+    );
+  }
+  for (const w of m.values()) {
+    w.persen =
+      w.pesan > 0 ? ((jadiDipakai.get(w.kunci) ?? 0) / w.pesan) * 100 : 0;
+  }
+  return [...m.values()].sort((a, b) => a.kunci.localeCompare(b.kunci));
+});
+
+// Minggu yang dipilih hilang dari data (ganti tab/periode/cari) -> kembali ke semua minggu
+watch(ringkasMinggu, (list) => {
+  if (mingguFilter.value && !list.some((w) => w.kunci === mingguFilter.value)) {
+    mingguFilter.value = "";
+  }
+});
+
+const tampil = computed(() => {
+  if (!isMonProduksi.value) return hasilCari.value;
+  const data = mingguFilter.value
+    ? hasilCari.value.filter((r) => (r.PjwTgl1 ?? "") === mingguFilter.value)
+    : hasilCari.value;
+  return [...data].sort(
+    (a, b) =>
+      (a.PjwTgl1 ?? "").localeCompare(b.PjwTgl1 ?? "") ||
+      a.Nomor.localeCompare(b.Nomor),
+  );
+});
+
+const indeksMinggu = computed(() => {
+  const m = new Map<string, number>();
+  ringkasMinggu.value.forEach((w, i) => m.set(w.kunci, i));
+  return m;
+});
+
+// Nomor baris pertama tiap minggu (untuk garis pemisah)
+const barisPertamaMinggu = computed(() => {
+  const s = new Set<string>();
+  let sebelumnya: string | null = null;
+  for (const r of tampil.value) {
+    const k = r.PjwTgl1 ?? "";
+    if (k !== sebelumnya) s.add(r.Nomor);
+    sebelumnya = k;
+  }
+  return s;
 });
 
 const headers = computed<KolomHeader[]>(() => {
@@ -288,6 +383,7 @@ const fetchData = async () => {
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 watch([tab, sub, startDate, endDate], () => {
+  mingguFilter.value = "";
   if (timer) clearTimeout(timer);
   timer = setTimeout(fetchData, 300);
 });
@@ -516,6 +612,55 @@ fetchData();
           </button>
         </div>
 
+        <div
+          v-if="isMonProduksi && ringkasMinggu.length"
+          class="kk-row minggu-bar"
+        >
+          <span class="f-label">Minggu:</span>
+          <button
+            type="button"
+            class="minggu-item"
+            :class="{ active: !mingguFilter }"
+            @click="mingguFilter = ''"
+          >
+            <div class="minggu-judul">Semua minggu</div>
+            <div class="minggu-sub">
+              <span>{{ fmt(hasilCari.length) }} SO</span>
+            </div>
+          </button>
+          <button
+            v-for="w in ringkasMinggu"
+            :key="w.kunci"
+            type="button"
+            class="minggu-item"
+            :class="{ active: mingguFilter === w.kunci }"
+            @click="mingguFilter = mingguFilter === w.kunci ? '' : w.kunci"
+          >
+            <div class="minggu-judul">{{ w.judul }}</div>
+            <div class="minggu-sub">
+              <span>{{ fmt(w.jumlah) }} SO</span>
+              <span>Pesan {{ fmt(w.pesan) }}</span>
+              <span>Jadi {{ fmt(w.jadi) }}</span>
+              <span :class="{ 'text-red fw': w.sisa > 0 }"
+                >Sisa {{ fmt(w.sisa) }}</span
+              >
+              <b
+                >{{
+                  w.persen.toLocaleString("id-ID", {
+                    maximumFractionDigits: 1,
+                  })
+                }}%</b
+              >
+            </div>
+            <div class="minggu-progres">
+              <div
+                class="minggu-progres-isi"
+                :style="{ width: Math.min(w.persen, 100) + '%' }"
+              />
+            </div>
+          </button>
+        </div>
+
         <div v-if="tab === 'DC' && pareto.length" class="kk-row pareto-bar">
           <span class="f-label">Pareto 30 hari:</span>
           <div
@@ -578,7 +723,10 @@ fetchData();
       <span v-else class="text-grey">-</span>
     </template>
     <template #item.PjwTgl1="{ item }">
-      {{ fmtMinggu(item.PjwTgl1, item.PjwTgl2) }}
+      <div v-if="isMonProduksi && nomorKk(item)" class="mono">
+        {{ nomorKk(item) }}
+      </div>
+      <div>{{ fmtMinggu(item.PjwTgl1, item.PjwTgl2) }}</div>
     </template>
     <template #item.Tanggal="{ item }">{{ fmtTgl(item.Tanggal) }}</template>
     <template #item.Dateline="{ item }">{{ fmtTgl(item.Dateline) }}</template>
@@ -959,6 +1107,66 @@ fetchData();
   color: #9e9e9e;
   font-style: italic;
   padding: 12px;
+}
+/* ── Monitoring Produksi: strip ringkasan & pita per minggu ── */
+.minggu-bar {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.minggu-bar .f-label {
+  align-self: center;
+}
+.minggu-item {
+  flex: 0 1 auto;
+  min-width: 190px;
+  padding: 3px 8px;
+  border: 1px solid #bdbdbd;
+  border-left: 3px solid #1565c0;
+  border-radius: 4px;
+  background: white;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.minggu-item:hover {
+  background: #e3f2fd;
+}
+.minggu-item.active {
+  background: #e3f2fd;
+  border-color: #1565c0;
+  box-shadow: inset 0 0 0 1px #1565c0;
+}
+.minggu-judul {
+  font-weight: 700;
+  color: #0d47a1;
+  white-space: nowrap;
+}
+.minggu-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 10px;
+  color: #616161;
+}
+.minggu-progres {
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 2px;
+  background: #e0e0e0;
+  overflow: hidden;
+}
+.minggu-progres-isi {
+  height: 100%;
+  background: #43a047;
+}
+.kk-browse :deep(tr.minggu-b > td) {
+  background: #f1f6fc;
+}
+.kk-browse :deep(tr.minggu-awal > td) {
+  border-top: 2px solid #1565c0 !important;
 }
 .kk-browse :deep(tr.row-konseling > td) {
   background: #ffebee;
