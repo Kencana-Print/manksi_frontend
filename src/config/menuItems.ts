@@ -117,6 +117,7 @@ import {
   IconTicket,
   IconShieldLock,
   IconBoxMultiple,
+  IconScan,
 } from "@tabler/icons-vue";
 import { useMemoInternal } from "@/composables/useMemoInternal";
 
@@ -2497,6 +2498,11 @@ export const createMenuItems = (): NavItem[] => {
               to: "/laporan/pembelian/rekap-hutang",
               icon: IconFileAnalytics,
             },
+            {
+              title: "Penyelesaian Dana Belanja",
+              to: "/laporan/pembelian/penyelesaian-dana-belanja",
+              icon: IconCashBanknote,
+            },
           ],
         },
       ],
@@ -2714,6 +2720,12 @@ export const createMenuItems = (): NavItem[] => {
     cabut(garmen.items, (i) => i.menuId === 59, "Barang (Garmen)"),
     cabut(garmen.items, (i) => i.menuId === 920, "Bahan Baku (Garmen)"),
     cabut(garmen.items, (i) => i.menuId === 188, "Cetak Barcode Koli"),
+    {
+      title: "Validasi Terima STBJ",
+      to: "/gudang/validasi-terima-stbj",
+      icon: IconScan,
+      menuId: 573,
+    },
   ].filter((i): i is NavItem => i !== null);
 
   // Satu modul menjadi satu bagian, membawa menuId pintu lamanya

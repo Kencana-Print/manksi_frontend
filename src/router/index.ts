@@ -1929,6 +1929,43 @@ const router = createRouter({
       },
     },
 
+    // ── Gudang ──────────────────────────────────────────────────────────
+    {
+      path: "/gudang/validasi-terima-stbj",
+      name: "GudangValidasiTerimaStbj",
+      component: () => import("@/views/gudang/ValidasiTerimaStbjView.vue"),
+      meta: {
+        title: "Validasi Terima STBJ",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "573",
+      },
+    },
+    {
+      path: "/gudang/validasi-terima-stbj/form",
+      name: "GudangValidasiTerimaStbjForm",
+      component: () => import("@/views/gudang/ValidasiTerimaStbjFormView.vue"),
+      meta: {
+        title: "Terima FG (Scan Koli)",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "573",
+        browseRoute: "GudangValidasiTerimaStbj",
+      },
+    },
+    {
+      path: "/gudang/validasi-terima-stbj/form/:nomor",
+      name: "GudangValidasiTerimaStbjFormEdit",
+      component: () => import("@/views/gudang/ValidasiTerimaStbjFormView.vue"),
+      meta: {
+        title: "Terima FG (Scan Koli)",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "573",
+        browseRoute: "GudangValidasiTerimaStbj",
+      },
+    },
+
     // ── Garmen ──────────────────────────────────────────────────────────
     {
       path: "/garmen/bahan-baku/minta-bahan",
@@ -8901,6 +8938,18 @@ const router = createRouter({
       component: () => import("@/views/laporan/pembelian/RekapHutangView.vue"),
       meta: {
         title: "Rekap Hutang",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "975",
+      },
+    },
+    {
+      path: "/laporan/pembelian/penyelesaian-dana-belanja",
+      name: "LaporanPembelianPenyelesaianDanaBelanja",
+      component: () =>
+        import("@/views/laporan/pembelian/PenyelesaianDanaBelanjaView.vue"),
+      meta: {
+        title: "Penyelesaian Dana Belanja",
         layout: "DefaultLayout",
         requiresAuth: true,
         menuId: "975",
