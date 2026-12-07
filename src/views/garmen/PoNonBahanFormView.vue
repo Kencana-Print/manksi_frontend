@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { useAuthStore } from "@/stores/authStore";
@@ -7,6 +7,7 @@ import { useTabsStore } from "@/stores/tabsStore";
 import BaseForm from "@/components/BaseForm.vue";
 import { useForm } from "@/composables/useForm";
 import { poNonBahanFormService } from "@/services/garmen/poNonBahanFormService";
+import api from "@/services/api";
 import { IconFileInvoice, IconSearch, IconPrinter } from "@tabler/icons-vue";
 
 // Import komponen lookup search modal yang sudah ada di proyek Anda
@@ -58,10 +59,30 @@ const defaultData = {
 // Input "Panggil Permintaan" (bukan bagian formData)
 const mintaInput = ref("");
 
-const TUJUAN_TURUN_OPTIONS = [
-  { value: "P02", label: "P02 - KALIOSO" },
-  { value: "P04", label: "P04 - JERON" },
-];
+interface CabangTujuan {
+  Kode: string;
+  Nama: string;
+  Alamat?: string | null;
+}
+
+const tujuanTurunOptions = ref<{ value: string; label: string }[]>([]);
+// Gudang garmen penerima BPB; Tujuan Turun lain hanya referensi supplier
+const GUDANG_GARMEN = ["P02", "P04"];
+
+onMounted(async () => {
+  try {
+    const res = await api.get<{ data: CabangTujuan[] }>(
+      "/lookups/cabang-pabrik",
+      { params: { type: "po-tujuan-turun" } },
+    );
+    tujuanTurunOptions.value = (res.data.data || []).map((c) => ({
+      value: c.Kode,
+      label: `${c.Kode} - ${c.Nama}`,
+    }));
+  } catch {
+    toast.error("Gagal memuat daftar Tujuan Turun.");
+  }
+});
 
 const showPrintDialog = ref(false);
 const nomorToPrint = ref("");
@@ -343,12 +364,13 @@ const bolehPanggilMinta = computed(
 );
 const bolehCariBarang = computed(() => bolehPanggil.value && isDireksi.value);
 
-// PO direksi tidak punya permintaan, jadi cabang tujuan = Tujuan Turun (Aset: P04)
-const kecabDireksi = computed(() =>
-  String(formJenis.value) === "ASET"
-    ? KECAB_ASET
-    : formData.value.header.po_tujuan_turun,
-);
+// PO direksi tidak punya permintaan: cabang penerima = Tujuan Turun bila gudang garmen,
+// selain itu (dan Aset) selalu P04. Sama dengan backend.
+const kecabDireksi = computed(() => {
+  if (String(formJenis.value) === "ASET") return KECAB_ASET;
+  const tujuan = formData.value.header.po_tujuan_turun;
+  return GUDANG_GARMEN.includes(tujuan) ? tujuan : KECAB_ASET;
+});
 
 watch(
   [isDireksi, () => formData.value.header.po_tujuan_turun, formJenis],
@@ -714,7 +736,7 @@ const onPrintCancel = () => {
             :disabled="formData.header.hasBpb || formData.header.isTutupBuku"
           >
             <option
-              v-for="t in TUJUAN_TURUN_OPTIONS"
+              v-for="t in tujuanTurunOptions"
               :key="t.value"
               :value="t.value"
             >

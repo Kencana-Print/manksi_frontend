@@ -29,15 +29,20 @@ const formatDateDisplay = (val: string) => {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 };
 const fmt = (val: any) =>
-  Number(val || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+  Number(val || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const fmtHarga = (val: any) =>
-  Number(val || 0).toLocaleString("id-ID", { maximumFractionDigits: 4 });
+  Number(val || 0).toLocaleString("en-US", { maximumFractionDigits: 4 });
 
-const ALAMAT_TURUN: Record<string, string[]> = {
-  P04: ["Jeron RT01 RW03 Demen, Jeron, Nogosari", "Boyolali, Jawa Tengah"],
-  P02: ["Kalimacan, Kec. Kalijambe", "Sragen, Jawa Tengah"],
-};
-const alamatTurun = computed(() => ALAMAT_TURUN[master.value.tujuan] ?? []);
+// Alamat dari master cabang (tpabrik.pab_alamat). Belum terisi → tampilkan nama cabangnya.
+const alamatTurun = computed(() => {
+  const baris = String(master.value.tujuanAlamat || "")
+    .split(/\r?\n/)
+    .map((b: string) => b.trim())
+    .filter(Boolean);
+  return baris.length || !master.value.tujuanNama
+    ? baris
+    : [String(master.value.tujuanNama)];
+});
 
 const fetchData = async () => {
   try {
@@ -61,7 +66,8 @@ const fetchData = async () => {
         header.po_sup ||
         "",
       usr: header.user_create || header.Usr || "",
-      tujuan: header.po_tujuan_turun || "P04",
+      tujuanNama: header.tujuan_nama || "",
+      tujuanAlamat: header.tujuan_alamat || "",
     };
 
     reportData.value = detail.map((item: any) => {
