@@ -7,6 +7,7 @@ import { IconCashBanknote } from "@tabler/icons-vue";
 import {
   pettyCashService,
   type SumberDana,
+  type BankSumber,
   type RealisasiPettyCashResult,
 } from "@/services/pembelian/pettyCashService";
 
@@ -29,9 +30,12 @@ interface PcRealisasiForm {
   saldo_laci: number;
   batas: number;
   sumber_options: SumberDana[];
+  bank_options: BankSumber[];
   aksi: "REALISASI" | "TOLAK";
   alasan: string;
   sumber: string;
+  atm_via: "KAS" | "BANK";
+  bank_atm: string;
   tanggal: string;
 }
 
@@ -60,9 +64,12 @@ const initialData: PcRealisasiForm = {
   saldo_laci: 0,
   batas: 0,
   sumber_options: [],
+  bank_options: [],
   aksi: "REALISASI",
   alasan: "",
   sumber: "",
+  atm_via: "KAS",
+  bank_atm: "",
   tanggal: todayStr,
 };
 
@@ -103,9 +110,12 @@ const {
       saldo_laci: d.saldo_laci,
       batas: d.batas,
       sumber_options: d.sumber_options,
+      bank_options: d.bank_options || [],
       aksi: "REALISASI",
       alasan: "",
       sumber: d.sumber_default,
+      atm_via: "KAS",
+      bank_atm: "",
       tanggal: todayStr,
     };
   },
@@ -113,6 +123,7 @@ const {
     pettyCashService.saveRealisasi(data.pum_nomor, {
       aksi: data.aksi,
       sumber: data.sumber,
+      bank_atm: data.atm_via === "BANK" ? data.bank_atm : "",
       tanggal: data.tanggal,
       alasan: data.alasan,
     }),
@@ -154,6 +165,37 @@ const melebihiBatas = computed(
     formData.value.nominal_kas > 0 &&
     saldoSetelah.value > formData.value.batas,
 );
+const viaBank = computed(
+  () => formData.value.nominal_atm > 0 && formData.value.atm_via === "BANK",
+);
+// Laci Finance dipakai untuk Kas, dan untuk ATM bila tidak lewat bank
+const perluLaci = computed(
+  () =>
+    formData.value.nominal_kas > 0 ||
+    (formData.value.nominal_atm > 0 && !viaBank.value),
+);
+const nominalDariLaci = computed(
+  () =>
+    formData.value.nominal_kas +
+    (formData.value.nominal_atm > 0 && !viaBank.value
+      ? formData.value.nominal_atm
+      : 0),
+);
+const bankItems = computed(() =>
+  formData.value.bank_options.map((o) => ({
+    title: `${o.kode} — ${o.nama} · saldo ${numFmt(o.saldo)}`,
+    value: o.kode,
+  })),
+);
+const bankTerpilih = computed(() =>
+  formData.value.bank_options.find((o) => o.kode === formData.value.bank_atm),
+);
+const saldoBankKurang = computed(
+  () =>
+    viaBank.value &&
+    !!bankTerpilih.value &&
+    bankTerpilih.value.saldo < formData.value.nominal_atm,
+);
 
 const onValidateSave = () => {
   const f = formData.value;
@@ -167,8 +209,16 @@ const onValidateSave = () => {
       return;
     }
   } else {
-    if (!f.sumber) {
+    if (perluLaci.value && !f.sumber) {
       toast.error("Pilih account sumber dana.");
+      return;
+    }
+    if (viaBank.value && !f.bank_atm) {
+      toast.error("Pilih bank sumber untuk bagian ATM.");
+      return;
+    }
+    if (saldoBankKurang.value) {
+      toast.error("Saldo bank yang dipilih tidak cukup untuk bagian ATM.");
       return;
     }
     if (!f.mandiri && !f.validasi_ok) {
@@ -257,7 +307,33 @@ const onValidateSave = () => {
         </v-radio-group>
 
         <template v-if="formData.aksi === 'REALISASI'">
+          <template v-if="formData.nominal_atm > 0">
+            <div class="sub-label">Bagian ATM direalisasi lewat:</div>
+            <v-radio-group
+              v-model="formData.atm_via"
+              inline
+              hide-details
+              density="compact"
+              class="mb-2"
+            >
+              <v-radio label="Kas (laci Finance)" value="KAS" />
+              <v-radio label="Bank" value="BANK" />
+            </v-radio-group>
+            <v-select
+              v-if="viaBank"
+              v-model="formData.bank_atm"
+              :items="bankItems"
+              item-title="title"
+              item-value="value"
+              label="Bank sumber (untuk ATM)"
+              variant="outlined"
+              density="compact"
+              class="mb-3"
+              hide-details
+            />
+          </template>
           <v-select
+            v-if="perluLaci"
             v-model="formData.sumber"
             :items="sumberItems"
             item-title="title"
@@ -292,9 +368,30 @@ const onValidateSave = () => {
             realisasi: <b>{{ numFmt(saldoAtmSetelah) }}</b>
           </div>
           <div class="laci-info mb-2">
-            Account sumber dana menanggung Kas + ATM =
-            <b>{{ numFmt(formData.nominal) }}</b
-            >. Jurnal: Kas lewat BKK/BKM, ATM lewat BBK/BBM.
+            <template v-if="perluLaci"
+              >Account sumber dana menanggung
+              <b>{{ numFmt(nominalDariLaci) }}</b
+              >.
+            </template>
+            <template v-if="viaBank"
+              >Bank sumber menanggung ATM
+              <b>{{ numFmt(formData.nominal_atm) }}</b
+              ><template v-if="bankTerpilih">
+                (saldo {{ numFmt(bankTerpilih.saldo) }} → setelah
+                {{
+                  numFmt(bankTerpilih.saldo - formData.nominal_atm)
+                }})</template
+              >.
+            </template>
+            Jurnal: Kas lewat BKK/BKM, ATM lewat BBK/BBM.
+            <template v-if="viaBank"
+              >Nomor Petty Cash ini nanti dipanggil di Pengajuan Transfer
+              sebagai bukti transfer; saldo tidak berpindah lagi di
+              sana.</template
+            >
+          </div>
+          <div v-if="saldoBankKurang" class="warn-box mb-2">
+            Saldo bank yang dipilih tidak cukup untuk bagian ATM.
           </div>
           <div v-if="formData.mandiri" class="laci-info mb-2">
             Realisasi mandiri: tanpa validasi dan tanpa konfirmasi terima. Saldo
@@ -352,6 +449,12 @@ const onValidateSave = () => {
 .mono {
   font-family: monospace;
   font-weight: 600;
+}
+.sub-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #455a64;
+  margin-bottom: 2px;
 }
 .laci-info {
   font-size: 11px;

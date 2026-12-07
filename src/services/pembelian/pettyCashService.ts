@@ -56,6 +56,13 @@ export interface SumberDana {
   nama: string;
 }
 
+export interface BankSumber {
+  kode: string;
+  nama: string;
+  rekening: string;
+  saldo: number;
+}
+
 export interface RealisasiPettyCashDetail {
   pum_nomor: string;
   pum_tanggal: string;
@@ -77,12 +84,15 @@ export interface RealisasiPettyCashDetail {
   batas: number;
   sumber_options: SumberDana[];
   sumber_default: string;
+  bank_options: BankSumber[];
   cutoff: string;
 }
 
 export interface RealisasiPettyCashPayload {
   aksi: "REALISASI" | "TOLAK";
   sumber: string;
+  // Bank sumber untuk bagian ATM; kosong = ATM lewat kas (laci Finance)
+  bank_atm: string;
   tanggal: string;
   alasan: string;
 }
@@ -96,6 +106,7 @@ export interface RealisasiPettyCashResult {
   laciTujuan?: string;
   rekAtm?: string;
   laciAsal?: string;
+  bankAtm?: string;
 }
 
 export interface PettyCashBrowseParams {

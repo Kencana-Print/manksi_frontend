@@ -83,6 +83,11 @@ const toggleSemuaDiajukan = () => {
 const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
 const parseNum = (v: string) =>
   Number(String(v).replace(/\./g, "").replace(",", ".")) || 0;
+// Nomor Petty Cash Purchasing (PC.YYYY.NNNNN): nominal dan supplier dikunci
+// server, jadi baris ini dikunci juga di form.
+const POLA_PC = /^PC\.\d{4}\.\d{5}$/i;
+const barisPc = (d: { trs?: string }) =>
+  POLA_PC.test(String(d.trs || "").trim());
 
 const fmtDate = (v: string) => {
   if (!v) return "-";
@@ -202,7 +207,7 @@ const selectSupplierDet = (det: any) => {
 // ── Kode Sup diketik manual + Enter/blur — validasi exact match ke
 // server, sama pola BKK/BBM ──
 const onKodeSupEnter = async (d: any) => {
-  if (d.jurnal || isRealisasi.value || d.klaim) return;
+  if (d.jurnal || isRealisasi.value || d.klaim || barisPc(d)) return;
   const kode = (d.kode || "").trim();
   if (!kode) {
     d.nama = "";
@@ -716,6 +721,78 @@ const selectKlaim = (k: KlaimKasKecilOption) => {
   showKlaimModal.value = false;
 };
 
+// ── Petty Cash Purchasing via bank (F9) ──
+interface PettyCashBankOption {
+  nomor: string;
+  tanggal: string;
+  cabang: string;
+  pemohon: string;
+  keterangan: string;
+  rekAtm: string;
+  rekBank: string;
+  nominal: number;
+  sup: {
+    kode: string;
+    nama: string;
+    bank: string;
+    rekening: string;
+    atasnama: string;
+  };
+}
+const showPcpModal = ref(false);
+const pcpState =
+  ref<ModalState<PettyCashBankOption>>(createModalState<PettyCashBankOption>());
+let pcpDebounce: ReturnType<typeof setTimeout> | null = null;
+
+const doSearchPcp = async () => {
+  pcpState.value.loading = true;
+  try {
+    const res = await pengajuanTransferFormService.getPettyCashBankOptions(
+      pcpState.value.search,
+      form.value.nomor,
+    );
+    pcpState.value.allItems = res.data.data || [];
+  } catch (e: any) {
+    pcpState.value.allItems = [];
+    toast.error(
+      e.response?.data?.message || "Gagal memuat daftar Petty Cash via bank.",
+    );
+  } finally {
+    pcpState.value.loading = false;
+  }
+};
+const searchPcpDebounced = () => {
+  if (pcpDebounce) clearTimeout(pcpDebounce);
+  pcpDebounce = setTimeout(doSearchPcp, 350);
+};
+const openPcpModal = async (idx: number) => {
+  activeTrsIdx.value = idx;
+  pcpState.value = createModalState<PettyCashBankOption>();
+  showPcpModal.value = true;
+  await doSearchPcp();
+};
+const selectPcp = (p: PettyCashBankOption) => {
+  const exists = form.value.detail.some(
+    (d, i) => i !== activeTrsIdx.value && d.trs === p.nomor,
+  );
+  if (exists) {
+    toast.warning("Petty Cash tsb sudah di input.");
+    return;
+  }
+  const d = form.value.detail[activeTrsIdx.value];
+  d.trs = p.nomor;
+  d.nominal = Number(p.nominal) || 0;
+  d.kode = p.sup.kode;
+  d.nama = p.sup.nama;
+  d.bank = p.sup.bank;
+  d.rekening = p.sup.rekening;
+  d.atasnama = p.sup.atasnama;
+  d.klaim = false;
+  if (!String(d.ket || "").trim())
+    d.ket = `Petty Cash ${p.nomor} via ${p.rekBank}`.slice(0, 250);
+  showPcpModal.value = false;
+};
+
 // ── Pengajuan Dana (F5) ──
 interface PengajuanDanaOption {
   pgj: string;
@@ -790,7 +867,8 @@ type SumberTrs =
   | "POL"
   | "RKP"
   | "KKK"
-  | "PGJ";
+  | "PGJ"
+  | "PCP";
 
 const bukaModalSumber = (sumber: SumberTrs, idx: number) => {
   switch (sumber) {
@@ -817,6 +895,9 @@ const bukaModalSumber = (sumber: SumberTrs, idx: number) => {
       break;
     case "PGJ":
       openPgjModal(idx);
+      break;
+    case "PCP":
+      openPcpModal(idx);
       break;
     default:
       toast.warning("Pilih sumber transaksi dahulu.");
@@ -987,11 +1068,11 @@ const removeRow = (idx: number) => {
 };
 
 const onNominalFocus = (d: any, e: Event) => {
-  if (d.jurnal || isRealisasi.value || d.klaim) return;
+  if (d.jurnal || isRealisasi.value || d.klaim || barisPc(d)) return;
   (e.target as HTMLInputElement).value = d.nominal ? String(d.nominal) : "";
 };
 const onNominalInput = (d: any, e: Event) => {
-  if (d.jurnal || isRealisasi.value || d.klaim) return;
+  if (d.jurnal || isRealisasi.value || d.klaim || barisPc(d)) return;
   d.nominal = parseNum((e.target as HTMLInputElement).value);
 };
 const onNominalBlur = (d: any, e: Event) => {
@@ -1291,6 +1372,9 @@ const skipCetak = () => {
             <div class="hint-row">
               <span class="hint-key">F8</span> Klaim Kas Kecil
             </div>
+            <div class="hint-row">
+              <span class="hint-key">F9</span> Petty Cash (via bank)
+            </div>
           </div>
         </div>
       </CollapsiblePanel>
@@ -1447,6 +1531,7 @@ const skipCetak = () => {
                       @keydown.f6.prevent="pilihSumber('POL', idx)"
                       @keydown.f7.prevent="pilihSumber('RKP', idx)"
                       @keydown.f8.prevent="pilihSumber('KKK', idx)"
+                      @keydown.f9.prevent="pilihSumber('PCP', idx)"
                     />
                     <template v-if="!d.jurnal && !isRealisasi && !d.pgj">
                       <select v-model="d.sumber" class="type-select">
@@ -1459,6 +1544,7 @@ const skipCetak = () => {
                         <option value="POL">Rekap Belanja</option>
                         <option value="RKP">Voucher Rekap</option>
                         <option value="KKK">Klaim Kas Kecil</option>
+                        <option value="PCP">Petty Cash (via bank)</option>
                       </select>
                       <button
                         type="button"
@@ -1478,7 +1564,9 @@ const skipCetak = () => {
                     type="text"
                     inputmode="numeric"
                     class="cell tr"
-                    :readonly="!!d.jurnal || isRealisasi || !!d.klaim"
+                    :readonly="
+                      !!d.jurnal || isRealisasi || !!d.klaim || barisPc(d)
+                    "
                     @focus="onNominalFocus(d, $event)"
                     @input="onNominalInput(d, $event)"
                     @blur="onNominalBlur(d, $event)"
@@ -1526,12 +1614,12 @@ const skipCetak = () => {
                       class="cell"
                       style="width: 65px; flex-shrink: 0"
                       placeholder="Kode"
-                      :readonly="!!d.klaim"
+                      :readonly="!!d.klaim || barisPc(d)"
                       @keydown.enter.prevent="onRekkodeEnter(d)"
                       @blur="onRekkodeEnter(d)"
                     />
                     <button
-                      v-if="!d.klaim"
+                      v-if="!d.klaim && !barisPc(d)"
                       type="button"
                       class="cell-search"
                       @click="openAccModal(idx)"
@@ -1558,7 +1646,9 @@ const skipCetak = () => {
                       }}
                     </span>
                     <button
-                      v-if="isRealisasi && d.tglRealisasi && !d.batal"
+                      v-if="
+                        isRealisasi && d.tglRealisasi && !d.batal && !barisPc(d)
+                      "
                       type="button"
                       class="cell-search"
                       @click="openCcModal(idx)"
@@ -2144,6 +2234,65 @@ const skipCetak = () => {
               <tr v-if="klaimState.allItems.length === 0">
                 <td colspan="6" class="text-center text-grey py-3">
                   Tidak ada klaim yang siap diajukan
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </v-card-text>
+    </v-card>
+  </v-dialog>
+
+  <!-- Modal Petty Cash via bank (F9) -->
+  <v-dialog v-model="showPcpModal" max-width="1000px" scrollable>
+    <v-card class="rounded-lg">
+      <v-card-title
+        class="pa-3 text-subtitle-1 text-white"
+        style="background: #00695c"
+        >F9 — Petty Cash Purchasing (ATM via bank)</v-card-title
+      >
+      <v-card-text class="pa-3">
+        <input
+          v-model="pcpState.search"
+          class="f-inp mb-2"
+          placeholder="Cari nomor, pemohon, atau keterangan..."
+          autofocus
+          @input="searchPcpDebounced"
+        />
+        <div style="max-height: 340px; overflow-y: auto">
+          <div v-if="pcpState.loading" class="text-center py-4 text-grey">
+            Memuat...
+          </div>
+          <table v-else class="mini-table klaim-table">
+            <thead>
+              <tr>
+                <th style="width: 130px">Nomor</th>
+                <th style="width: 90px">Tanggal</th>
+                <th style="width: 70px">Cabang</th>
+                <th style="width: 100px">Pemohon</th>
+                <th>Tujuan ATM</th>
+                <th style="width: 90px">Bank Sumber</th>
+                <th style="width: 120px" class="text-right">Nominal</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="p in pcpState.allItems"
+                :key="p.nomor"
+                class="mini-row"
+                @click="selectPcp(p)"
+              >
+                <td>{{ p.nomor }}</td>
+                <td>{{ p.tanggal }}</td>
+                <td>{{ p.cabang }}</td>
+                <td>{{ p.pemohon }}</td>
+                <td>{{ p.rekAtm }} — {{ p.sup.nama }}</td>
+                <td>{{ p.rekBank }}</td>
+                <td class="text-right">{{ numFmt(p.nominal) }}</td>
+              </tr>
+              <tr v-if="pcpState.allItems.length === 0">
+                <td colspan="7" class="text-center text-grey py-3">
+                  Tidak ada Petty Cash via bank yang siap diajukan
                 </td>
               </tr>
             </tbody>
