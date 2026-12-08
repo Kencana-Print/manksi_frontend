@@ -22,6 +22,30 @@ export interface RekapUnit {
   baris: RekapBarisVoucher[];
 }
 
+export interface NotaOption {
+  Nomor: string;
+  Tanggal: string;
+  Keterangan?: string;
+  Supplier?: string;
+  Jenis?: string;
+  Spk?: string;
+  NamaSpk?: string;
+  SupKode?: string;
+}
+
+export interface NotaItemKolom {
+  key: string;
+  label: string;
+  rata?: "kanan";
+}
+
+export type NotaItemNilai = string | number | null;
+
+export interface NotaItemResult {
+  kolom: NotaItemKolom[];
+  baris: Record<string, NotaItemNilai>[];
+}
+
 export const voucherPembayaranFormService = {
   getSupplier(kode: string) {
     return api.get(
@@ -39,9 +63,16 @@ export const voucherPembayaranFormService = {
     });
   },
   searchNota(type: string, supKode: string, search: string) {
-    return api.get("/piutang/voucher-pembayaran-form/nota-search", {
-      params: { type, supKode, search },
-    });
+    return api.get<{ success: boolean; data: NotaOption[] }>(
+      "/piutang/voucher-pembayaran-form/nota-search",
+      { params: { type, supKode, search } },
+    );
+  },
+  getNotaItems(type: string, nomor: string) {
+    return api.get<{ success: boolean; data: NotaItemResult }>(
+      "/piutang/voucher-pembayaran-form/nota-items",
+      { params: { type, nomor } },
+    );
   },
   getRekap(supKode: string) {
     return api.get<{ success: boolean; data: RekapUnit[] }>(
