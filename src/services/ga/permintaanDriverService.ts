@@ -48,7 +48,7 @@ export interface PermintaanDriverFormData {
   uraian: string;
   jamKerja: string;
   status: string;
-  hariKerja: "Hari Ini" | "Besok";
+  tglKerja: string;
   items: PermintaanDriverDetailItem[];
 }
 
@@ -92,6 +92,17 @@ export const permintaanDriverService = {
       "/ga/permintaan-driver/generate-nomor",
       { params: { tanggal } },
     ),
+
+  getDateRange: () =>
+    api.get<{
+      success: boolean;
+      data: {
+        today: string;
+        minTgl: string;
+        maxTgl: string;
+        nowTime: string;
+      };
+    }>("/ga/permintaan-driver/date-range"),
 
   searchSpk: (q: string) =>
     api.get<{
