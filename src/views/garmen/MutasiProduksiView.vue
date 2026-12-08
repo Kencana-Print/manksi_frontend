@@ -49,6 +49,7 @@ interface MutasiRow {
   hapus: string;
   Usr: string;
   created: string;
+  JmlBadanDepan: number;
 }
 
 interface DetailRow {
@@ -207,6 +208,7 @@ const headers = [
   { title: "SPK", key: "Spk", width: "130px" },
   { title: "Nama SPK", key: "NamaSPK", minWidth: "160px" },
   { title: "Jumlah", key: "Jumlah", width: "80px", align: "end" },
+  { title: "Badan Depan", key: "JmlBadanDepan", width: "100px", align: "end" },
   { title: "Jml SPK", key: "JmlSPK", width: "80px", align: "end" },
   { title: "Jadi", key: "Jadi", width: "75px", align: "end" },
   { title: "Kirim", key: "Kirim", width: "75px", align: "end" },
@@ -444,6 +446,13 @@ const masterColumns: ExcelColumn[] = [
     header: "Jumlah",
     key: "Jumlah",
     width: 10,
+    align: "right",
+    numFmt: "#,##0",
+  },
+  {
+    header: "Badan Depan",
+    key: "JmlBadanDepan",
+    width: 12,
     align: "right",
     numFmt: "#,##0",
   },
@@ -809,6 +818,9 @@ onMounted(async () => {
 
     <!-- Angka desimal -->
     <template #item.Jumlah="{ item }">{{ num(item.Jumlah, 0) }}</template>
+    <template #item.JmlBadanDepan="{ item }">{{
+      num(item.JmlBadanDepan, 0)
+    }}</template>
     <template #item.JmlSPK="{ item }">{{ num(item.JmlSPK, 0) }}</template>
     <template #item.Jadi="{ item }">{{ num(item.Jadi, 0) }}</template>
     <template #item.Kirim="{ item }">{{ num(item.Kirim, 0) }}</template>
