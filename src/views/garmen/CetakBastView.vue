@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
@@ -35,38 +35,38 @@ interface DivisiOption {
   value: DivisiType;
 }
 
-const divisiOptions: DivisiOption[] = [
+const semuaDivisi: DivisiOption[] = [
   { label: "Garmen / Kaosan", value: "GARMEN" },
   { label: "Spanduk", value: "SPANDUK" },
   { label: "MMT / Sublim", value: "MMT" },
 ];
 
+// Divisi ditentukan cabang login; cabang lain (HO dsb.) tidak terikat divisi.
+const divisiCabang: Record<string, DivisiType> = {
+  P02: "SPANDUK",
+  P04: "GARMEN",
+  P05: "MMT",
+};
+const divisiUser =
+  divisiCabang[String(authStore.user?.cabang || "").trim().toUpperCase()];
+const isAdmin = ["ADMIN", "DEVELOPER"].includes(
+  String(authStore.user?.kode || "").toUpperCase(),
+);
+
+// Admin dan cabang tanpa divisi boleh memilih semua.
+const divisiOptions =
+  isAdmin || !divisiUser
+    ? semuaDivisi
+    : semuaDivisi.filter((d) => d.value === divisiUser);
+
 const filterState = ref({
   startDate: getLocalDate(),
   endDate: getLocalDate(),
-  divisi: "GARMEN" as DivisiType,
+  divisi: divisiUser ?? ("GARMEN" as DivisiType),
   onProgress: false,
   cabangFilter: "",
   workshopFilter: "",
   sublimFilter: "",
-});
-
-onMounted(() => {
-  const userDivisi = String(authStore.user?.divisi || "").toUpperCase();
-  const userBagian = String(authStore.user?.bagian || "").toUpperCase();
-  const userCabang = String(authStore.user?.cabang || "").toUpperCase();
-
-  if (userDivisi.includes("SPANDUK") || userBagian.includes("SPANDUK")) {
-    filterState.value.divisi = "SPANDUK";
-  } else if (
-    userDivisi.includes("MMT") ||
-    userBagian.includes("MMT") ||
-    userCabang === "P05"
-  ) {
-    filterState.value.divisi = "MMT";
-  } else {
-    filterState.value.divisi = "GARMEN";
-  }
 });
 
 const {
