@@ -196,7 +196,7 @@ const {
   executeClose,
   params,
 } = useForm<typeof initialData, RouteParams>({
-  menuId: "5521",
+  menuId: ["5521", "117"],
   initialData,
   onFormReset: () => {
     activeTab.value = 0;
