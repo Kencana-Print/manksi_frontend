@@ -1684,6 +1684,7 @@ const router = createRouter({
         layout: "DefaultLayout",
         requiresAuth: true,
         menuId: "4",
+        altMenuIds: ["117"],
         title: "Buat BAST MAP Spanduk",
         browseRoute: "SpandukBastMap",
       },
@@ -1696,6 +1697,7 @@ const router = createRouter({
         layout: "DefaultLayout",
         requiresAuth: true,
         menuId: "4",
+        altMenuIds: ["117"],
         title: "Ubah BAST MAP Spanduk",
         browseRoute: "SpandukBastMap",
       },
@@ -5210,6 +5212,7 @@ const router = createRouter({
         layout: "DefaultLayout",
         requiresAuth: true,
         menuId: "5521",
+        altMenuIds: ["117"],
       },
     },
     {
@@ -5221,6 +5224,7 @@ const router = createRouter({
         layout: "DefaultLayout",
         requiresAuth: true,
         menuId: "5521",
+        altMenuIds: ["117"],
       },
     },
     {
@@ -5232,6 +5236,7 @@ const router = createRouter({
         layout: "BlankLayout",
         requiresAuth: true,
         menuId: "5521",
+        altMenuIds: ["117"],
       },
     },
 

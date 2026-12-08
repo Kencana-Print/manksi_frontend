@@ -382,6 +382,8 @@ const resolveDesignImage = async () => {
                     : `SO-${spkNomor}`),
         );
         const mapNomor = String(poData.value.spk_memo || "");
+        // Gambar MAP disimpan di folder cabang MAP, bukan cabang PO.
+        const mapCab = String(poData.value.mspk_cab || cab);
 
         const fallbackSoNomor = nomor.startsWith("SPK-")
             ? nomor.replace("SPK-", "SO-")
@@ -392,9 +394,9 @@ const resolveDesignImage = async () => {
         const isLegacyFormat = !nomor.startsWith("SPK-");
         const mapCandidates = mapNomor
             ? [
-                  `${base}/images/${cab}/map/${encodeURIComponent(mapNomor)}.jpg`,
+                  `${base}/images/${mapCab}/map/${encodeURIComponent(mapNomor)}.jpg`,
                   `/file-gambar/map/${encodeURIComponent(mapNomor)}.jpg`,
-                  `${base}/images/${cab}/${encodeURIComponent(mapNomor)}.jpg`,
+                  `${base}/images/${mapCab}/${encodeURIComponent(mapNomor)}.jpg`,
                   `/file-gambar/${encodeURIComponent(mapNomor)}.jpg`,
               ]
             : [];
@@ -419,6 +421,21 @@ const resolveDesignImage = async () => {
             candidates.push(
                 `${base}/images/${cab}/${encodeURIComponent(fallbackSoNomor)}.jpg`,
                 `/file-gambar/${encodeURIComponent(fallbackSoNomor)}.jpg`,
+            );
+        }
+
+        // Opsi cadangan terakhir: sama dengan urutan gambar di halaman MAP.
+        const referensi = String(poData.value.mspk_referensi || "");
+        const mhNomor = String(poData.value.mspk_mh_nomor || "");
+        if (referensi) {
+            candidates.push(
+                `${base}/images/${mapCab}/map/${encodeURIComponent(referensi)}.jpg`,
+                `/file-gambar/${encodeURIComponent(referensi)}.jpg`,
+            );
+        }
+        if (mhNomor) {
+            candidates.push(
+                `/file-gambar/mintaharga/${encodeURIComponent(mhNomor)}.jpg`,
             );
         }
 
