@@ -202,13 +202,6 @@ interface BahanKurangItem {
   JmlBahanKurang: number;
   bahanList: BahanKurangBahan[];
 }
-interface SpkBelumMkbItem {
-  Nomor: string;
-  Nama: string;
-  Tanggal: string;
-  Dateline: string;
-  SisaHari: number;
-}
 interface PoJasaVsBpjData {
   TotalPO: number;
   Belum: number;
@@ -441,17 +434,17 @@ const PANEL_META: Record<string, { label: string; tab: string }> = {
   Sb: { label: "Stok bebas", tab: "gudang-bahan" },
   Bk: { label: "Buffer bahan & aksesoris KAOSAN", tab: "gudang-bahan" },
   PoKk: { label: "PO bahan mendekati komitmen kirim", tab: "pembelian" },
-  BahanKurang: { label: "Bahan kurang untuk produksi", tab: "gudang" },
-  SpkBelumMkb: { label: "SO belum ada MKB", tab: "gudang" },
-  Outstanding: { label: "Outstanding PO mitra", tab: "gudang" },
-  Efisiensi: { label: "Efisiensi babaran", tab: "gudang" },
-  SpkStbj: { label: "SPK belum STBJ", tab: "gudang" },
-  SpkSj: { label: "Status pengiriman SPK", tab: "gudang" },
-  PipeCab: { label: "Alur produksi per workshop", tab: "gudang" },
+  BahanKurang: { label: "Bahan kurang untuk produksi", tab: "gudang-bahan" },
+  Outstanding: { label: "Outstanding PO mitra", tab: "gudang-bahan" },
+  Efisiensi: { label: "Efisiensi babaran", tab: "gudang-bahan" },
+  SpkStbj: { label: "SPK belum STBJ", tab: "gudang-bahan" },
+  SpkSj: { label: "Status pengiriman SPK", tab: "gudang-bahan" },
+  PipeCab: { label: "Alur produksi per workshop", tab: "produksi-garmen" },
   StokBj: { label: "Stok barang jadi", tab: "barang-jadi" },
   MutasiBj: { label: "Mutasi barang jadi", tab: "barang-jadi" },
   Ob: { label: "Outstanding beli", tab: "pembelian" },
   Ppic: { label: "Outstanding SPK PPIC", tab: "ppic" },
+  Ulini: { label: "Umur stok per lini", tab: "produksi-garmen" },
 };
 
 const tabOfKey = (key: string): string | null => {
@@ -524,8 +517,11 @@ watch(activeTab, async (tab) => {
     setupOverdueObserver();
     setupSpkTagihObserver();
   }
-  if (tab === "gudang-bahan") {
-    if (!gudangBahanLoaded.value) await loadGudangBahanData();
+   if (tab === "gudang-bahan") {
+    await Promise.all([
+      gudangBahanLoaded.value ? Promise.resolve() : loadGudangBahanData(),
+      gudangLoaded.value ? Promise.resolve() : loadGudangData(),
+    ]);
     await nextTick();
     setupMspObserver();
     setupPbrObserver();
@@ -537,10 +533,13 @@ watch(activeTab, async (tab) => {
     setupStokAccVsMkaObserver();
     setupSbObserver();
     setupBkObserver();
-  }
-  if (tab === "gudang") {
-    if (!gudangLoaded.value) await loadGudangData();
     await setupGudangObservers();
+  }
+  if (tab === "produksi-garmen") {
+    await Promise.all([
+      produksiGarmenLoaded.value ? Promise.resolve() : loadProduksiGarmenData(),
+      uliniLoaded.value || !showPpic.value ? Promise.resolve() : loadUlini(),
+    ]);
   }
   if (tab === "barang-jadi") {
     if (!barangJadiLoaded.value) await loadBarangJadiData();
@@ -622,6 +621,7 @@ const showPpic = computed(
   () =>
     ["ADMIN", "PPIC", "PRODUKSI"].includes(bagian.value) || isSuperViewer.value,
 );
+const showProduksiGarmen = computed(() => showPpic.value || showPoBpb.value);
 const canWriteProyeksi = computed(() => bagian.value !== "FINANCE");
 
 // ── State Dashboard ──
@@ -981,7 +981,6 @@ const pipelineData = ref<PipelineData>({
   AdaKirim: 0,
 });
 const bahanKurangSummary = ref({ total: 0 });
-const spkBelumMkbCountVal = ref(0);
 const poJasaVsBpjData = ref<PoJasaVsBpjData>({
   TotalPO: 0,
   Belum: 0,
@@ -3108,7 +3107,6 @@ const setupBahanKurangObserver = () => {
 const setupGudangObservers = async () => {
   await nextTick();
   setupBahanKurangObserver();
-  setupSpkBelumMkbObserver();
   setupOutstandingObserver();
   setupEfisiensiObserver();
   setupSpkStbjObserver();
@@ -3156,46 +3154,7 @@ const setupStokAccVsMkaObserver = () => {
   stokAccVsMkaScrollObserver.observe(stokAccVsMkaSentinelEl.value);
 };
 
-// ── Infinite scroll: SPK Belum MKB ──
-const SPK_BELUM_MKB_PAGE_SIZE = 20;
-const spkBelumMkbList = ref<SpkBelumMkbItem[]>([]);
-const spkBelumMkbOffset = ref(0);
-const spkBelumMkbHasMore = ref(true);
-const isLoadingMoreSpkBelumMkb = ref(false);
-const spkBelumMkbSentinelEl = ref<HTMLElement | null>(null);
-let spkBelumMkbScrollObserver: IntersectionObserver | null = null;
 
-const loadMoreSpkBelumMkb = async () => {
-  if (!spkBelumMkbHasMore.value || isLoadingMoreSpkBelumMkb.value) return;
-  isLoadingMoreSpkBelumMkb.value = true;
-  try {
-    loadFailed.SpkBelumMkb = false;
-    const res = await dashboardService.getSpkBelumMkbListPaged(
-      SPK_BELUM_MKB_PAGE_SIZE,
-      spkBelumMkbOffset.value,
-    );
-    const rows: SpkBelumMkbItem[] = res.data.data;
-    spkBelumMkbList.value.push(...rows);
-    spkBelumMkbOffset.value += rows.length;
-    if (rows.length < SPK_BELUM_MKB_PAGE_SIZE) spkBelumMkbHasMore.value = false;
-  } catch {
-    loadFailed.SpkBelumMkb = true;
-  } finally {
-    isLoadingMoreSpkBelumMkb.value = false;
-  }
-};
-
-const setupSpkBelumMkbObserver = () => {
-  if (spkBelumMkbScrollObserver) spkBelumMkbScrollObserver.disconnect();
-  if (!spkBelumMkbSentinelEl.value) return;
-  spkBelumMkbScrollObserver = new IntersectionObserver(
-    (entries) => {
-      if (entries[0].isIntersecting) loadMoreSpkBelumMkb();
-    },
-    { threshold: 0.1 },
-  );
-  spkBelumMkbScrollObserver.observe(spkBelumMkbSentinelEl.value);
-};
 
 // ── Infinite scroll: Outstanding PO Mitra ──
 const OUTSTANDING_PAGE_SIZE = 20;
@@ -4324,9 +4283,6 @@ const loadGudangData = async () => {
     bahanKurangList.value = [];
     bahanKurangOffset.value = 0;
     bahanKurangHasMore.value = true;
-    spkBelumMkbList.value = [];
-    spkBelumMkbOffset.value = 0;
-    spkBelumMkbHasMore.value = true;
     outstandingPoMitraList.value = [];
     outstandingOffset.value = 0;
     outstandingHasMore.value = true;
@@ -4343,14 +4299,12 @@ const loadGudangData = async () => {
     const [
       poBpbRes,
       bahanKurangCountRes,
-      spkBelumMkbCountRes,
       poJasaRes,
       outstandingSumRes,
       efisiensiSumRes,
     ] = await Promise.allSettled([
       dashboardService.getPoBahanBpbSummary(),
       dashboardService.getBahanKurangCount(),
-      dashboardService.getSpkBelumMkbCount(),
       dashboardService.getPoJasaVsBpjSummary(),
       dashboardService.getOutstandingPoMitraSummary(),
       dashboardService.getEfisiensiBabaranSummary(),
@@ -4376,8 +4330,6 @@ const loadGudangData = async () => {
       bahanKurangCountRes.value?.data?.data
     )
       bahanKurangSummary.value = bahanKurangCountRes.value.data.data;
-    if (spkBelumMkbCountRes.status === "fulfilled")
-      spkBelumMkbCountVal.value = spkBelumMkbCountRes.value.data.data ?? 0;
     if (poJasaRes.status === "fulfilled" && poJasaRes.value?.data?.data)
       poJasaVsBpjData.value = poJasaRes.value.data.data;
     if (
@@ -4393,22 +4345,34 @@ const loadGudangData = async () => {
 
     await Promise.allSettled([
       loadMoreBahanKurang(),
-      loadMoreSpkBelumMkb(),
       loadMoreOutstanding(),
       loadMoreEfisiensi(),
       loadMoreSpkStbj(),
       loadMoreSpkSj(),
     ]);
 
+    gudangLoaded.value = true;
+  } finally {
+    isLoadingDashboard.value = false;
+  }
+};
+
+// ── Produksi Garmen: alur produksi ──
+const produksiGarmenLoaded = ref(false);
+const isLoadingProduksiGarmen = ref(false);
+
+const loadProduksiGarmenData = async () => {
+  if (!showProduksiGarmen.value) return;
+  isLoadingProduksiGarmen.value = true;
+  try {
     await Promise.allSettled([
       fetchPipelineData(),
       fetchPipelinePenyelesaianSpk(),
       fetchPipelineCabang(),
     ]);
-
-    gudangLoaded.value = true;
+    produksiGarmenLoaded.value = true;
   } finally {
-    isLoadingDashboard.value = false;
+    isLoadingProduksiGarmen.value = false;
   }
 };
 
@@ -5137,6 +5101,225 @@ const exportPpicExcel = async () => {
   }
 };
 
+// ── Dashboard Produksi Garmen: umur stok per lini ──
+interface UmurLiniBucket {
+  b0: number;
+  b1: number;
+  b2: number;
+  b3: number;
+}
+interface UmurLiniSummary {
+  lini: string;
+  nama: string;
+  jmlSpk: number;
+  totalPcs: number | null;
+  umurMax: number;
+  bucket: UmurLiniBucket;
+}
+interface UmurLiniStokBahan {
+  satuan: string;
+  qty: number;
+}
+interface UmurLiniItem {
+  spk: string;
+  nama: string;
+  lini: string;
+  liniNama: string;
+  stok: number | null;
+  stokGudang: UmurLiniStokBahan[] | null;
+  tglMasukTerakhir: string;
+  umur: number;
+}
+interface UmurLiniList {
+  total: number;
+  items: UmurLiniItem[];
+}
+
+const ULINI_PAGE = 50;
+const ULINI_BUCKET: {
+  key: keyof UmurLiniBucket;
+  label: string;
+  color: string;
+}[] = [
+  { key: "b0", label: "0–7 hari", color: C.good },
+  { key: "b1", label: "8–14 hari", color: C.neutral },
+  { key: "b2", label: "15–30 hari", color: C.warn },
+  { key: "b3", label: "> 30 hari", color: C.bad },
+];
+const umurColor = (hari: number) =>
+  hari <= 7 ? C.good : hari <= 14 ? C.neutral : hari <= 30 ? C.warn : C.bad;
+
+const uliniLoaded = ref(false);
+const isLoadingUlini = ref(false);
+const isLoadingUliniList = ref(false);
+const uliniJenis = ref<"CORPORATE" | "KAOSAN">("CORPORATE");
+const uliniLini = ref("");
+const uliniSummary = ref<UmurLiniSummary[]>([]);
+const uliniItems = ref<UmurLiniItem[]>([]);
+const uliniTotal = ref(0);
+let uliniReqId = 0;
+let uliniListReqId = 0;
+
+const fetchUliniList = (offset: number) =>
+  dashboardService.getUmurStokLiniList(
+    uliniJenis.value,
+    uliniLini.value,
+    ULINI_PAGE,
+    offset,
+  );
+
+const stokUlini = (it: UmurLiniItem) =>
+  it.stok != null
+    ? `${fmtDec(it.stok, 0)} pcs`
+    : (it.stokGudang ?? [])
+        .map((q) => `${fmtDec(q.qty, 2)} ${q.satuan}`.trim())
+        .join(" · ") || "—";
+
+const loadUlini = async () => {
+  if (!showPpic.value) return;
+  const myReq = ++uliniReqId;
+  uliniListReqId++; // batalkan respons list yang masih berjalan
+  isLoadingUlini.value = true;
+  loadFailed.Ulini = false;
+  try {
+    const [sum, list] = await Promise.all([
+      dashboardService.getUmurStokLiniSummary(uliniJenis.value),
+      fetchUliniList(0),
+    ]);
+    if (myReq !== uliniReqId) return;
+    uliniSummary.value = (sum.data?.data ?? []) as UmurLiniSummary[];
+    const l = (list.data?.data ?? null) as UmurLiniList | null;
+    uliniItems.value = l?.items ?? [];
+    uliniTotal.value = l?.total ?? 0;
+    uliniLoaded.value = true;
+  } catch {
+    if (myReq === uliniReqId) loadFailed.Ulini = true;
+  } finally {
+    if (myReq === uliniReqId) isLoadingUlini.value = false;
+  }
+};
+
+watch(uliniJenis, () => {
+  uliniLini.value = "";
+  loadUlini();
+});
+
+// klik card lini = filter tabel; klik lagi = batal filter
+const pilihUliniLini = async (kode: string) => {
+  uliniLini.value = uliniLini.value === kode ? "" : kode;
+  const myReq = ++uliniListReqId;
+  isLoadingUliniList.value = true;
+  try {
+    const res = await fetchUliniList(0);
+    if (myReq !== uliniListReqId) return;
+    const l = (res.data?.data ?? null) as UmurLiniList | null;
+    uliniItems.value = l?.items ?? [];
+    uliniTotal.value = l?.total ?? 0;
+  } catch {
+    if (myReq === uliniListReqId) loadFailed.Ulini = true;
+  } finally {
+    if (myReq === uliniListReqId) isLoadingUliniList.value = false;
+  }
+};
+
+const muatLagiUlini = async () => {
+  const myReq = ++uliniListReqId;
+  isLoadingUliniList.value = true;
+  try {
+    const res = await fetchUliniList(uliniItems.value.length);
+    if (myReq !== uliniListReqId) return;
+    const l = (res.data?.data ?? null) as UmurLiniList | null;
+    uliniItems.value = [...uliniItems.value, ...(l?.items ?? [])];
+    uliniTotal.value = l?.total ?? uliniTotal.value;
+  } catch {
+    if (myReq === uliniListReqId) loadFailed.Ulini = true;
+  } finally {
+    if (myReq === uliniListReqId) isLoadingUliniList.value = false;
+  }
+};
+
+const isExportingUlini = ref(false);
+
+const exportUliniExcel = async () => {
+  isExportingUlini.value = true;
+  try {
+    const hasil = await Promise.all(
+      PPIC_TABS.map(async (t) => {
+        const res = await dashboardService.getUmurStokLiniList(
+          t.value,
+          "",
+          100000,
+          0,
+        );
+        return {
+          tab: t,
+          data: (res.data?.data ?? null) as UmurLiniList | null,
+        };
+      }),
+    );
+    if (!hasil.some((h) => h.data?.items.length)) {
+      alert("Tidak ada data Umur Stok per Lini untuk diexport.");
+      return;
+    }
+
+    type UliniExportRow = {
+      lini: string;
+      spk: string;
+      nama: string;
+      stok: number | null;
+      bahan: string;
+      tgl: string;
+      umur: number;
+    };
+
+    const sheets = hasil.map(({ tab, data }) => {
+      const rows: UliniExportRow[] = (data?.items ?? []).map((r) => ({
+        lini: r.liniNama,
+        spk: r.spk,
+        nama: r.nama,
+        stok: r.stok,
+        bahan: r.stok == null ? stokUlini(r) : "",
+        tgl: r.tglMasukTerakhir,
+        umur: r.umur,
+      }));
+      return {
+        name: tab.label,
+        columns: [
+          { header: "Lini", key: "lini", width: 12 },
+          { header: "No. SPK", key: "spk", width: 20 },
+          { header: "Nama SPK", key: "nama", width: 44 },
+          {
+            header: "Stok (pcs)",
+            key: "stok",
+            width: 14,
+            numFmt: "#,##0",
+            align: "right" as const,
+          },
+          { header: "Bahan (lini Gudang)", key: "bahan", width: 28 },
+          { header: "Mutasi Masuk Terakhir", key: "tgl", width: 22 },
+          {
+            header: "Umur (hari)",
+            key: "umur",
+            width: 12,
+            numFmt: "#,##0",
+            align: "right" as const,
+          },
+        ],
+        rows,
+      };
+    });
+
+    await exportExcelMulti(`Umur_Stok_Lini_${todayLocalStr()}.xlsx`, sheets);
+  } catch (e: unknown) {
+    alert(
+      "Gagal export Umur Stok per Lini: " +
+        (e instanceof Error ? e.message : String(e)),
+    );
+  } finally {
+    isExportingUlini.value = false;
+  }
+};
+
 watch(obTab, async () => {
   resetOb();
   await loadMoreOb();
@@ -5281,12 +5464,19 @@ const loadDashboard = async () => {
     } else if (activeTab.value === "finance") {
       financeLoaded.value = false;
       await loadFinanceData();
-    } else if (activeTab.value === "gudang") {
-      gudangLoaded.value = false;
-      await loadGudangData();
     } else if (activeTab.value === "gudang-bahan") {
       gudangBahanLoaded.value = false;
-      await loadGudangBahanData();
+      gudangLoaded.value = false;
+      await Promise.all([loadGudangBahanData(), loadGudangData()]);
+      await nextTick();
+      await setupGudangObservers();
+    } else if (activeTab.value === "produksi-garmen") {
+      produksiGarmenLoaded.value = false;
+      uliniLoaded.value = false;
+      await Promise.all([
+        loadProduksiGarmenData(),
+        showPpic.value ? loadUlini() : Promise.resolve(),
+      ]);
     } else if (activeTab.value === "barang-jadi") {
       barangJadiLoaded.value = false;
       await loadBarangJadiData();
@@ -5343,13 +5533,7 @@ onMounted(async () => {
   // Auto-select tab berdasarkan bagian user
   if (bagian.value === "PEMBELIAN") {
     activeTab.value = "pembelian";
-  } else if (
-    !showPenawaran.value &&
-    !showPiutang.value &&
-    !showGudangBahan.value &&
-    showPoBpb.value
-  ) {
-    activeTab.value = "gudang";
+
   } else if (!showPenawaran.value && showPiutang.value) {
     activeTab.value = "finance";
   } else if (
@@ -5416,7 +5600,6 @@ onUnmounted(() => {
   mapSpkScrollObserver?.disconnect();
   mapKirimScrollObserver?.disconnect();
   bahanKurangScrollObserver?.disconnect();
-  spkBelumMkbScrollObserver?.disconnect();
   outstandingScrollObserver?.disconnect();
   efisiensiScrollObserver?.disconnect();
   stokAccVsMkaScrollObserver?.disconnect();
@@ -5791,20 +5974,12 @@ const sisaClass = (item: any) => {
         Finance / Piutang
       </v-tab>
       <v-tab
-        v-if="showPoBpb"
-        value="gudang"
-        class="text-caption font-weight-bold"
-      >
-        <IconTruckDelivery :size="14" class="mr-1" :stroke-width="1.7" />
-        Gudang Garmen
-      </v-tab>
-      <v-tab
         v-if="showGudangBahan"
         value="gudang-bahan"
         class="text-caption font-weight-bold"
       >
-        <IconPackage :size="14" class="mr-1" :stroke-width="1.7" />
-        Gudang Bahan
+        <IconTruckDelivery :size="14" class="mr-1" :stroke-width="1.7" />
+        Gudang Garmen
       </v-tab>
       <v-tab
         v-if="showBarangJadi"
@@ -5825,6 +6000,14 @@ const sisaClass = (item: any) => {
       <v-tab v-if="showPpic" value="ppic" class="text-caption font-weight-bold">
         <IconClipboardList :size="14" class="mr-1" :stroke-width="1.7" />
         PPIC
+      </v-tab>
+      <v-tab
+        v-if="showProduksiGarmen"
+        value="produksi-garmen"
+        class="text-caption font-weight-bold"
+      >
+        <IconPackage :size="14" class="mr-1" :stroke-width="1.7" />
+        Produksi Garmen
       </v-tab>
     </v-tabs>
 
@@ -6090,7 +6273,7 @@ const sisaClass = (item: any) => {
             </div>
           </v-col>
           <v-col v-if="showPoBpb" cols="12" sm="3">
-            <div class="shortcut-card" @click="activeTab = 'gudang'">
+            <div class="shortcut-card" @click="activeTab = 'gudang-bahan'">
               <IconTruckDelivery
                 :size="20"
                 color="var(--dsh-accent)"
@@ -6161,7 +6344,7 @@ const sisaClass = (item: any) => {
                 <button
                   type="button"
                   class="po-bpb-link ml-auto"
-                  @click="activeTab = 'gudang'"
+                 @click="activeTab = 'produksi-garmen'"
                 >
                   Lihat rincian
                 </button>
@@ -10841,118 +11024,6 @@ const sisaClass = (item: any) => {
             </div>
           </v-col>
         </v-row>
-      </v-window-item>
-
-      <!-- ════════════════════════════════════════
-           TAB GUDANG GARMEN
-      ════════════════════════════════════════ -->
-      <v-window-item value="gudang">
-        <!-- ── Alur produksi: SPK → Invoice ── -->
-        <v-row dense class="mt-2">
-          <v-col cols="12">
-            <div class="manksi-panel content-panel">
-              <div class="panel-header panel-header--blue">
-                <IconTrendingUp :size="14" :stroke-width="1.7" class="mr-1" />
-                Alur produksi
-                <span class="panel-header-sub ml-1"
-                  >(SPK dengan dateline {{ pipelineFilter.startDate }} s.d
-                  {{ pipelineFilter.endDate }})</span
-                >
-              </div>
-              <div class="panel-body">
-                <DashState v-if="isLoadingDashboard" kind="loading" :rows="2" />
-                <ProductionFlow
-                  v-else-if="pipelineData.TotalMasuk"
-                  :stages="productionFlowStages"
-                />
-                <DashState
-                  v-else
-                  kind="empty"
-                  message="Belum ada SPK dengan dateline pada periode ini."
-                />
-              </div>
-            </div>
-          </v-col>
-        </v-row>
-
-        <v-row dense class="mt-2">
-          <v-col cols="12">
-            <div class="manksi-panel content-panel">
-              <div class="panel-header panel-header--blue">
-                <IconTrendingUp :size="14" :stroke-width="1.7" class="mr-1" />
-                Alur produksi per workshop
-                <span class="panel-header-sub ml-1"
-                  >(semua divisi; panel atas hanya divisi 3/4/6)</span
-                >
-              </div>
-              <div class="panel-body" style="overflow-x: auto">
-                <DashState v-if="isLoadingDashboard" kind="loading" />
-                <DashState
-                  v-else-if="loadFailed.PipeCab"
-                  kind="error"
-                  message="Alur produksi per workshop gagal dimuat."
-                  @retry="fetchPipelineCabang"
-                />
-                <table
-                  v-else-if="pipelineCabangRows.length"
-                  class="gb-tbl"
-                  style="min-width: 760px"
-                >
-                  <thead>
-                    <tr>
-                      <th>Workshop</th>
-                      <th class="tr">SPK masuk</th>
-                      <th
-                        v-for="st in PIPE_CAB_STAGES"
-                        :key="st.key"
-                        class="tr"
-                      >
-                        {{ st.label }}
-                      </th>
-                      <th>Tersendat di</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="r in pipelineCabangRows" :key="r.Cab">
-                      <td style="font-weight: 600">
-                        {{ r.label }}
-                        <span
-                          v-if="r.Workshop"
-                          style="font-weight: 400; color: var(--dsh-ink-3)"
-                          >· {{ r.Workshop }}</span
-                        >
-                      </td>
-                      <td class="tr" style="font-weight: 700">
-                        {{ fmtNum(r.TotalMasuk) }}
-                      </td>
-                      <td
-                        v-for="st in PIPE_CAB_STAGES"
-                        :key="st.key"
-                        class="tr"
-                      >
-                        {{ fmtNum(r[st.key]) }}
-                      </td>
-                      <td>
-                        <span
-                          v-if="r.stuckCount"
-                          class="gb-badge gb-badge--warn"
-                        >
-                          {{ r.stuckAt }} (−{{ fmtNum(r.stuckCount) }})
-                        </span>
-                        <span v-else>-</span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <DashState
-                  v-else
-                  kind="empty"
-                  message="Belum ada SPK pada periode ini."
-                />
-              </div>
-            </div>
-          </v-col>
-        </v-row>
 
         <!-- ── Row: Alert Bahan Kurang ── -->
         <v-row dense class="mt-2">
@@ -11066,296 +11137,211 @@ const sisaClass = (item: any) => {
         <!-- ── Row: SPK Belum MKB | (PO Bahan vs BPB + PO Jasa vs BPB Jasa stacked) ── -->
         <v-row dense class="mt-2">
           <v-col cols="12" md="6">
-            <div class="manksi-panel content-panel fill-height">
-              <div class="panel-header panel-header--warning">
-                <IconFileAlert :size="14" :stroke-width="1.7" class="mr-1" />
-                SO Belum Ada MKB
-                <span v-if="spkBelumMkbCountVal" class="badge-count ml-auto">
-                  {{ spkBelumMkbCountVal }}
-                </span>
+            <!-- PO Bahan vs BPB -->
+            <div class="manksi-panel content-panel fill-height"">
+              <div class="panel-header panel-header--teal">
+                <IconTruckDelivery
+                  :size="14"
+                  :stroke-width="1.7"
+                  class="mr-1"
+                />
+                PO Bahan vs BPB
+                <span class="panel-header-sub ml-1">(bulan ini)</span>
+                <button
+                  class="po-bpb-link ml-auto"
+                  @click="router.push('/laporan/gudang-garmen/po-bahan-vs-bpb')"
+                >
+                  Lihat Detail →
+                </button>
               </div>
               <div class="panel-body">
                 <DashState v-if="isLoadingDashboard" kind="loading" />
-                <template
-                  v-else-if="spkBelumMkbList.length || isLoadingMoreSpkBelumMkb"
-                >
-                  <div class="pen-list" style="max-height: 400px">
+                <template v-else>
+                  <div class="po-bpb-summary">
+                    <div class="po-bpb-stat">
+                      <span class="po-bpb-val text-primary">{{
+                        poBpbSummary.TotalPO
+                      }}</span>
+                      <span class="po-bpb-lbl">Total PO</span>
+                    </div>
+                    <div class="po-bpb-divider" />
                     <div
-                      v-for="s in spkBelumMkbList"
-                      :key="s.Nomor"
-                      class="pen-item"
-                      :class="
-                        s.SisaHari < 0
-                          ? 'umur-danger'
-                          : s.SisaHari <= 3
-                            ? 'umur-warn'
-                            : ''
-                      "
-                      style="cursor: pointer"
+                      class="po-bpb-stat clickable"
                       @click="
-                        router.push('/laporan/gudang-garmen/spk-belum-mkb')
+                        router.push('/laporan/gudang-garmen/po-bahan-vs-bpb')
                       "
                     >
-                      <div class="pen-item-top">
-                        <span class="pen-nomor">{{ s.Nomor }}</span>
-                        <span
-                          class="pen-age"
-                          :class="
-                            s.SisaHari < 0
-                              ? 'umur-danger'
-                              : s.SisaHari <= 3
-                                ? 'umur-warn'
-                                : 'umur-ok'
-                          "
-                        >
-                          {{ s.SisaHari < 0 ? "Lewat" : s.SisaHari + "h" }}
-                        </span>
-                      </div>
-                      <div class="pen-cus">{{ s.Nama }}</div>
-                      <div class="pen-ket">Dateline: {{ s.Dateline }}</div>
+                      <span class="po-bpb-val" style="color: var(--dsh-bad)">{{
+                        poBpbSummary.Open
+                      }}</span>
+                      <span class="po-bpb-lbl">OPEN</span>
                     </div>
-                    <div ref="spkBelumMkbSentinelEl" class="pen-sentinel">
-                      <span v-if="isLoadingMoreSpkBelumMkb" class="pen-loading"
-                        >Memuat...</span
-                      >
+                    <div class="po-bpb-divider" />
+                    <div class="po-bpb-stat">
                       <span
-                        v-else-if="
-                          !spkBelumMkbHasMore && spkBelumMkbList.length
-                        "
-                        class="pen-end"
+                        class="po-bpb-val"
+                        style="color: var(--dsh-accent)"
+                        >{{ poBpbSummary.OnProses }}</span
                       >
-                        {{ spkBelumMkbList.length }} SPK ditampilkan
-                      </span>
+                      <span class="po-bpb-lbl">ON PROSES</span>
+                    </div>
+                    <div class="po-bpb-divider" />
+                    <div class="po-bpb-stat">
+                      <span class="po-bpb-val text-success">{{
+                        poBpbSummary.Close
+                      }}</span>
+                      <span class="po-bpb-lbl">CLOSE</span>
+                    </div>
+                  </div>
+                  <div class="po-bpb-bar-wrap" style="padding: 0 16px 12px">
+                    <div class="po-bpb-bar">
+                      <div
+                        class="po-bpb-seg seg-open"
+                        :style="{
+                          width: poBpbSummary.TotalPO
+                            ? (poBpbSummary.Open / poBpbSummary.TotalPO) * 100 +
+                              '%'
+                            : '0%',
+                        }"
+                        :title="`OPEN: ${poBpbSummary.Open}`"
+                      />
+                      <div
+                        class="po-bpb-seg seg-onproses"
+                        :style="{
+                          width: poBpbSummary.TotalPO
+                            ? (poBpbSummary.OnProses / poBpbSummary.TotalPO) *
+                                100 +
+                              '%'
+                            : '0%',
+                        }"
+                        :title="`ON PROSES: ${poBpbSummary.OnProses}`"
+                      />
+                      <div
+                        class="po-bpb-seg seg-close"
+                        :style="{
+                          width: poBpbSummary.TotalPO
+                            ? (poBpbSummary.Close / poBpbSummary.TotalPO) *
+                                100 +
+                              '%'
+                            : '0%',
+                        }"
+                        :title="`CLOSE: ${poBpbSummary.Close}`"
+                      />
+                    </div>
+                    <div class="po-bpb-legend">
+                      <span
+                        class="leg-dot"
+                        style="background: var(--dsh-bad)"
+                      />OPEN
+                      <span
+                        class="leg-dot ml-2"
+                        style="background: var(--dsh-accent)"
+                      />ON PROSES
+                      <span
+                        class="leg-dot ml-2"
+                        style="background: var(--dsh-good)"
+                      />CLOSE
                     </div>
                   </div>
                 </template>
-                <DashState
-                  v-else-if="loadFailed.SpkBelumMkb"
-                  kind="error"
-                  message="SO belum ada MKB gagal dimuat."
-                  @retry="loadMoreSpkBelumMkb"
-                />
               </div>
             </div>
           </v-col>
 
           <v-col cols="12" md="6">
-            <div class="d-flex flex-column" style="gap: 8px; height: 100%">
-              <!-- PO Bahan vs BPB -->
-              <div class="manksi-panel content-panel">
-                <div class="panel-header panel-header--teal">
-                  <IconTruckDelivery
-                    :size="14"
-                    :stroke-width="1.7"
-                    class="mr-1"
-                  />
-                  PO Bahan vs BPB
-                  <span class="panel-header-sub ml-1">(bulan ini)</span>
-                  <button
-                    class="po-bpb-link ml-auto"
-                    @click="
-                      router.push('/laporan/gudang-garmen/po-bahan-vs-bpb')
-                    "
-                  >
-                    Lihat Detail →
-                  </button>
-                </div>
-                <div class="panel-body">
-                  <DashState v-if="isLoadingDashboard" kind="loading" />
-                  <template v-else>
-                    <div class="po-bpb-summary">
-                      <div class="po-bpb-stat">
-                        <span class="po-bpb-val text-primary">{{
-                          poBpbSummary.TotalPO
-                        }}</span>
-                        <span class="po-bpb-lbl">Total PO</span>
-                      </div>
-                      <div class="po-bpb-divider" />
-                      <div
-                        class="po-bpb-stat clickable"
-                        @click="
-                          router.push('/laporan/gudang-garmen/po-bahan-vs-bpb')
-                        "
-                      >
-                        <span
-                          class="po-bpb-val"
-                          style="color: var(--dsh-bad)"
-                          >{{ poBpbSummary.Open }}</span
-                        >
-                        <span class="po-bpb-lbl">OPEN</span>
-                      </div>
-                      <div class="po-bpb-divider" />
-                      <div class="po-bpb-stat">
-                        <span
-                          class="po-bpb-val"
-                          style="color: var(--dsh-accent)"
-                          >{{ poBpbSummary.OnProses }}</span
-                        >
-                        <span class="po-bpb-lbl">ON PROSES</span>
-                      </div>
-                      <div class="po-bpb-divider" />
-                      <div class="po-bpb-stat">
-                        <span class="po-bpb-val text-success">{{
-                          poBpbSummary.Close
-                        }}</span>
-                        <span class="po-bpb-lbl">CLOSE</span>
-                      </div>
-                    </div>
-                    <div class="po-bpb-bar-wrap" style="padding: 0 16px 12px">
-                      <div class="po-bpb-bar">
-                        <div
-                          class="po-bpb-seg seg-open"
-                          :style="{
-                            width: poBpbSummary.TotalPO
-                              ? (poBpbSummary.Open / poBpbSummary.TotalPO) *
-                                  100 +
-                                '%'
-                              : '0%',
-                          }"
-                          :title="`OPEN: ${poBpbSummary.Open}`"
-                        />
-                        <div
-                          class="po-bpb-seg seg-onproses"
-                          :style="{
-                            width: poBpbSummary.TotalPO
-                              ? (poBpbSummary.OnProses / poBpbSummary.TotalPO) *
-                                  100 +
-                                '%'
-                              : '0%',
-                          }"
-                          :title="`ON PROSES: ${poBpbSummary.OnProses}`"
-                        />
-                        <div
-                          class="po-bpb-seg seg-close"
-                          :style="{
-                            width: poBpbSummary.TotalPO
-                              ? (poBpbSummary.Close / poBpbSummary.TotalPO) *
-                                  100 +
-                                '%'
-                              : '0%',
-                          }"
-                          :title="`CLOSE: ${poBpbSummary.Close}`"
-                        />
-                      </div>
-                      <div class="po-bpb-legend">
-                        <span
-                          class="leg-dot"
-                          style="background: var(--dsh-bad)"
-                        />OPEN
-                        <span
-                          class="leg-dot ml-2"
-                          style="background: var(--dsh-accent)"
-                        />ON PROSES
-                        <span
-                          class="leg-dot ml-2"
-                          style="background: var(--dsh-good)"
-                        />CLOSE
-                      </div>
-                    </div>
-                  </template>
-                </div>
+            <!-- PO Jasa vs BPB Jasa -->
+            <div class="manksi-panel content-panel fill-height">
+              <div class="panel-header panel-header--teal">
+                <IconFileInvoice :size="14" :stroke-width="1.7" class="mr-1" />
+                PO Jasa vs BPB Jasa
+                <span class="panel-header-sub ml-1">(bulan ini)</span>
               </div>
-
-              <!-- PO Jasa vs BPB Jasa -->
-              <div class="manksi-panel content-panel">
-                <div class="panel-header panel-header--teal">
-                  <IconFileInvoice
-                    :size="14"
-                    :stroke-width="1.7"
-                    class="mr-1"
-                  />
-                  PO Jasa vs BPB Jasa
-                  <span class="panel-header-sub ml-1">(bulan ini)</span>
-                </div>
-                <div class="panel-body">
-                  <DashState v-if="isLoadingDashboard" kind="loading" />
-                  <template v-else>
-                    <div class="po-bpb-summary">
-                      <div class="po-bpb-stat">
-                        <span class="po-bpb-val text-primary">{{
-                          poJasaVsBpjData.TotalPO
-                        }}</span>
-                        <span class="po-bpb-lbl">Total PO</span>
-                      </div>
-                      <div class="po-bpb-divider" />
-                      <div class="po-bpb-stat">
-                        <span
-                          class="po-bpb-val"
-                          style="color: var(--dsh-bad)"
-                          >{{ poJasaVsBpjData.Belum }}</span
-                        >
-                        <span class="po-bpb-lbl">BELUM</span>
-                      </div>
-                      <div class="po-bpb-divider" />
-                      <div class="po-bpb-stat">
-                        <span
-                          class="po-bpb-val"
-                          style="color: var(--dsh-accent)"
-                          >{{ poJasaVsBpjData.Proses }}</span
-                        >
-                        <span class="po-bpb-lbl">PROSES</span>
-                      </div>
-                      <div class="po-bpb-divider" />
-                      <div class="po-bpb-stat">
-                        <span class="po-bpb-val text-success">{{
-                          poJasaVsBpjData.Closed
-                        }}</span>
-                        <span class="po-bpb-lbl">CLOSED</span>
-                      </div>
+              <div class="panel-body">
+                <DashState v-if="isLoadingDashboard" kind="loading" />
+                <template v-else>
+                  <div class="po-bpb-summary">
+                    <div class="po-bpb-stat">
+                      <span class="po-bpb-val text-primary">{{
+                        poJasaVsBpjData.TotalPO
+                      }}</span>
+                      <span class="po-bpb-lbl">Total PO</span>
                     </div>
-                    <div class="po-bpb-bar-wrap" style="padding: 0 16px 12px">
-                      <div class="po-bpb-bar">
-                        <div
-                          class="po-bpb-seg seg-open"
-                          :style="{
-                            width: poJasaVsBpjData.TotalPO
-                              ? (poJasaVsBpjData.Belum /
-                                  poJasaVsBpjData.TotalPO) *
-                                  100 +
-                                '%'
-                              : '0%',
-                          }"
-                        />
-                        <div
-                          class="po-bpb-seg seg-onproses"
-                          :style="{
-                            width: poJasaVsBpjData.TotalPO
-                              ? (poJasaVsBpjData.Proses /
-                                  poJasaVsBpjData.TotalPO) *
-                                  100 +
-                                '%'
-                              : '0%',
-                          }"
-                        />
-                        <div
-                          class="po-bpb-seg seg-close"
-                          :style="{
-                            width: poJasaVsBpjData.TotalPO
-                              ? (poJasaVsBpjData.Closed /
-                                  poJasaVsBpjData.TotalPO) *
-                                  100 +
-                                '%'
-                              : '0%',
-                          }"
-                        />
-                      </div>
-                      <div class="po-bpb-legend">
-                        <span
-                          class="leg-dot"
-                          style="background: var(--dsh-bad)"
-                        />BELUM
-                        <span
-                          class="leg-dot ml-2"
-                          style="background: var(--dsh-accent)"
-                        />PROSES
-                        <span
-                          class="leg-dot ml-2"
-                          style="background: var(--dsh-good)"
-                        />CLOSED
-                      </div>
+                    <div class="po-bpb-divider" />
+                    <div class="po-bpb-stat">
+                      <span class="po-bpb-val" style="color: var(--dsh-bad)">{{
+                        poJasaVsBpjData.Belum
+                      }}</span>
+                      <span class="po-bpb-lbl">BELUM</span>
                     </div>
-                  </template>
-                </div>
+                    <div class="po-bpb-divider" />
+                    <div class="po-bpb-stat">
+                      <span
+                        class="po-bpb-val"
+                        style="color: var(--dsh-accent)"
+                        >{{ poJasaVsBpjData.Proses }}</span
+                      >
+                      <span class="po-bpb-lbl">PROSES</span>
+                    </div>
+                    <div class="po-bpb-divider" />
+                    <div class="po-bpb-stat">
+                      <span class="po-bpb-val text-success">{{
+                        poJasaVsBpjData.Closed
+                      }}</span>
+                      <span class="po-bpb-lbl">CLOSED</span>
+                    </div>
+                  </div>
+                  <div class="po-bpb-bar-wrap" style="padding: 0 16px 12px">
+                    <div class="po-bpb-bar">
+                      <div
+                        class="po-bpb-seg seg-open"
+                        :style="{
+                          width: poJasaVsBpjData.TotalPO
+                            ? (poJasaVsBpjData.Belum /
+                                poJasaVsBpjData.TotalPO) *
+                                100 +
+                              '%'
+                            : '0%',
+                        }"
+                      />
+                      <div
+                        class="po-bpb-seg seg-onproses"
+                        :style="{
+                          width: poJasaVsBpjData.TotalPO
+                            ? (poJasaVsBpjData.Proses /
+                                poJasaVsBpjData.TotalPO) *
+                                100 +
+                              '%'
+                            : '0%',
+                        }"
+                      />
+                      <div
+                        class="po-bpb-seg seg-close"
+                        :style="{
+                          width: poJasaVsBpjData.TotalPO
+                            ? (poJasaVsBpjData.Closed /
+                                poJasaVsBpjData.TotalPO) *
+                                100 +
+                              '%'
+                            : '0%',
+                        }"
+                      />
+                    </div>
+                    <div class="po-bpb-legend">
+                      <span
+                        class="leg-dot"
+                        style="background: var(--dsh-bad)"
+                      />BELUM
+                      <span
+                        class="leg-dot ml-2"
+                        style="background: var(--dsh-accent)"
+                      />PROSES
+                      <span
+                        class="leg-dot ml-2"
+                        style="background: var(--dsh-good)"
+                      />CLOSED
+                    </div>
+                  </div>
+                </template>
               </div>
             </div>
           </v-col>
@@ -12574,6 +12560,267 @@ const sisaClass = (item: any) => {
                     </tr>
                   </tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </v-window-item>
+
+      <v-window-item value="produksi-garmen">
+        <!-- ── Alur produksi: SPK → Invoice ── -->
+        <v-row dense class="mt-2">
+          <v-col cols="12">
+            <div class="manksi-panel content-panel">
+              <div class="panel-header panel-header--blue">
+                <IconTrendingUp :size="14" :stroke-width="1.7" class="mr-1" />
+                Alur produksi
+                <span class="panel-header-sub ml-1"
+                  >(SPK dengan dateline {{ pipelineFilter.startDate }} s.d
+                  {{ pipelineFilter.endDate }})</span
+                >
+              </div>
+              <div class="panel-body">
+                <DashState
+                  v-if="isLoadingProduksiGarmen"
+                  kind="loading"
+                  :rows="2"
+                />
+                <ProductionFlow
+                  v-else-if="pipelineData.TotalMasuk"
+                  :stages="productionFlowStages"
+                />
+                <DashState
+                  v-else
+                  kind="empty"
+                  message="Belum ada SPK dengan dateline pada periode ini."
+                />
+              </div>
+            </div>
+          </v-col>
+        </v-row>
+
+        <v-row dense class="mt-2">
+          <v-col cols="12">
+            <div class="manksi-panel content-panel">
+              <div class="panel-header panel-header--blue">
+                <IconTrendingUp :size="14" :stroke-width="1.7" class="mr-1" />
+                Alur produksi per workshop
+                <span class="panel-header-sub ml-1"
+                  >(semua divisi; panel atas hanya divisi 3/4/6)</span
+                >
+              </div>
+              <div class="panel-body" style="overflow-x: auto">
+                <DashState v-if="isLoadingProduksiGarmen" kind="loading" />
+                <DashState
+                  v-else-if="loadFailed.PipeCab"
+                  kind="error"
+                  message="Alur produksi per workshop gagal dimuat."
+                  @retry="fetchPipelineCabang"
+                />
+                <table
+                  v-else-if="pipelineCabangRows.length"
+                  class="gb-tbl"
+                  style="min-width: 760px"
+                >
+                  <thead>
+                    <tr>
+                      <th>Workshop</th>
+                      <th class="tr">SPK masuk</th>
+                      <th
+                        v-for="st in PIPE_CAB_STAGES"
+                        :key="st.key"
+                        class="tr"
+                      >
+                        {{ st.label }}
+                      </th>
+                      <th>Tersendat di</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="r in pipelineCabangRows" :key="r.Cab">
+                      <td style="font-weight: 600">
+                        {{ r.label }}
+                        <span
+                          v-if="r.Workshop"
+                          style="font-weight: 400; color: var(--dsh-ink-3)"
+                          >· {{ r.Workshop }}</span
+                        >
+                      </td>
+                      <td class="tr" style="font-weight: 700">
+                        {{ fmtNum(r.TotalMasuk) }}
+                      </td>
+                      <td
+                        v-for="st in PIPE_CAB_STAGES"
+                        :key="st.key"
+                        class="tr"
+                      >
+                        {{ fmtNum(r[st.key]) }}
+                      </td>
+                      <td>
+                        <span
+                          v-if="r.stuckCount"
+                          class="gb-badge gb-badge--warn"
+                        >
+                          {{ r.stuckAt }} (−{{ fmtNum(r.stuckCount) }})
+                        </span>
+                        <span v-else>-</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <DashState
+                  v-else
+                  kind="empty"
+                  message="Belum ada SPK pada periode ini."
+                />
+              </div>
+            </div>
+          </v-col>
+        </v-row>
+        <div class="manksi-panel content-panel">
+          <div class="panel-header panel-header--orange">
+            <IconPackage :size="14" :stroke-width="1.7" class="mr-1" />
+            Umur Stok per Lini
+            <span class="panel-header-sub ml-1"
+              >(SPK tahun berjalan · dihitung sejak mutasi masuk terakhir)</span
+            >
+            <button
+              class="knj-detail-btn ml-auto"
+              style="border-color: var(--dsh-warn-soft); color: var(--dsh-warn)"
+              :disabled="isExportingUlini"
+              @click="exportUliniExcel"
+            >
+              <IconFileSpreadsheet
+                :size="12"
+                style="vertical-align: middle; margin-right: 2px"
+              />
+              {{ isExportingUlini ? "Mengexport..." : "Export Excel" }}
+            </button>
+          </div>
+          <v-tabs v-model="uliniJenis" density="compact" color="primary">
+            <v-tab
+              v-for="t in PPIC_TABS"
+              :key="t.value"
+              :value="t.value"
+              class="text-caption font-weight-bold"
+            >
+              {{ t.label }}
+            </v-tab>
+          </v-tabs>
+          <div class="panel-body">
+            <DashState v-if="isLoadingUlini" kind="loading" />
+            <div v-else-if="uliniSummary.length">
+              <div class="ulini-cards">
+                <button
+                  v-for="s in uliniSummary"
+                  :key="s.lini"
+                  type="button"
+                  class="ulini-card"
+                  :class="{ 'ulini-card--on': uliniLini === s.lini }"
+                  @click="pilihUliniLini(s.lini)"
+                >
+                  <div class="ulini-card-head">
+                    <span class="ulini-card-nama">{{ s.nama }}</span>
+                    <span
+                      v-if="s.jmlSpk"
+                      class="ulini-umur"
+                      :style="{ background: umurColor(s.umurMax) }"
+                    >
+                      maks {{ s.umurMax }} hari
+                    </span>
+                  </div>
+                  <div class="ulini-card-num">
+                    {{ fmtDec(s.jmlSpk, 0) }} <small>SPK</small>
+                  </div>
+                  <div class="ulini-card-sub">
+                    {{
+                      s.totalPcs != null
+                        ? `${fmtDec(s.totalPcs, 0)} pcs`
+                        : "stok dalam satuan bahan"
+                    }}
+                  </div>
+                  <div class="ulini-bar">
+                    <span
+                      v-for="b in ULINI_BUCKET"
+                      v-show="s.bucket[b.key]"
+                      :key="b.key"
+                      :style="{ flex: s.bucket[b.key], background: b.color }"
+                      :title="`${b.label}: ${s.bucket[b.key]} SPK`"
+                    ></span>
+                  </div>
+                </button>
+              </div>
+              <div class="ulini-legend">
+                <span v-for="b in ULINI_BUCKET" :key="b.key">
+                  <i :style="{ background: b.color }"></i>{{ b.label }}
+                </span>
+                <span class="ulini-legend-hint"
+                  >Klik card untuk memfilter tabel</span
+                >
+              </div>
+
+              <div style="overflow: auto; max-height: 560px">
+                <table class="gb-tbl gb-tbl--sticky" style="min-width: 860px">
+                  <thead>
+                    <tr>
+                      <th style="width: 90px">Lini</th>
+                      <th style="width: 160px">No. SPK</th>
+                      <th>Nama SPK</th>
+                      <th class="tr" style="width: 170px">Stok</th>
+                      <th style="width: 130px">Mutasi Masuk Terakhir</th>
+                      <th class="tr" style="width: 100px">Umur (hari)</th>
+                      <!-- ruang kosong supaya angka tidak tertutup bubble chat AI -->
+                      <th style="width: 64px"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="r in uliniItems" :key="r.lini + r.spk">
+                      <td>{{ r.liniNama }}</td>
+                      <td
+                        style="
+                          font-family: monospace;
+                          font-weight: 600;
+                          color: var(--dsh-accent);
+                        "
+                      >
+                        {{ r.spk }}
+                      </td>
+                      <td>{{ r.nama }}</td>
+                      <td class="tr">{{ stokUlini(r) }}</td>
+                      <td>{{ r.tglMasukTerakhir }}</td>
+                      <td class="tr">
+                        <span
+                          class="ulini-umur"
+                          :style="{ background: umurColor(r.umur) }"
+                          >{{ r.umur }}</span
+                        >
+                      </td>
+                      <td></td>
+                    </tr>
+                    <tr v-if="!uliniItems.length && !isLoadingUliniList">
+                      <td colspan="7" class="text-center text-grey py-3">
+                        Tidak ada stok di lini ini
+                      </td>
+                    </tr>
+                    <tr v-if="isLoadingUliniList">
+                      <td colspan="7" class="text-center text-grey py-3">
+                        Memuat...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div
+                v-if="uliniItems.length < uliniTotal"
+                style="text-align: center; margin-top: 8px"
+              >
+                <button
+                  class="knj-detail-btn"
+                  :disabled="isLoadingUliniList"
+                  @click="muatLagiUlini"
+                >
+                  Muat lagi ({{ uliniItems.length }} / {{ uliniTotal }})
+                </button>
               </div>
             </div>
           </div>
@@ -15743,5 +15990,85 @@ const sisaClass = (item: any) => {
   background: #e8edf3;
   font-weight: 700;
   border-top: 1px solid var(--dsh-line);
+}
+.ulini-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.ulini-card {
+  text-align: left;
+  font: inherit;
+  font-size: 11px;
+  background: #fff;
+  border: 1px solid var(--dsh-line);
+  border-radius: var(--dsh-radius);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.ulini-card--on {
+  border-color: var(--dsh-accent);
+  box-shadow: 0 0 0 1px var(--dsh-accent);
+}
+.ulini-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ulini-card-nama {
+  font-weight: 700;
+  color: var(--dsh-ink-2);
+}
+.ulini-card-num {
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+.ulini-card-num small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--dsh-ink-2);
+}
+.ulini-card-sub {
+  color: var(--dsh-ink-2);
+  margin-bottom: 6px;
+}
+.ulini-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--dsh-line);
+}
+.ulini-umur {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.ulini-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: var(--dsh-ink-2);
+}
+.ulini-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+}
+.ulini-legend-hint {
+  margin-left: auto;
 }
 </style>

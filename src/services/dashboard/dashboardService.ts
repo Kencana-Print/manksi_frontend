@@ -361,6 +361,17 @@ export const dashboardService = {
   }) => api.post("/dashboard/outstanding-beli/progress", payload),
   getPpicOutstandingSpk: (jenis: "CORPORATE" | "KAOSAN") =>
     api.get("/dashboard/ppic-outstanding-spk", { params: { jenis } }),
+  getUmurStokLiniSummary: (jenis: "CORPORATE" | "KAOSAN") =>
+    api.get("/dashboard/umur-stok-lini-summary", { params: { jenis } }),
+  getUmurStokLiniList: (
+    jenis: "CORPORATE" | "KAOSAN",
+    lini = "",
+    limit = 50,
+    offset = 0,
+  ) =>
+    api.get("/dashboard/umur-stok-lini-list", {
+      params: { jenis, lini, limit, offset },
+    }),
   getInkasoDashboard: () => api.get("/dashboard/inkaso-dashboard"),
   getInkasoSourceOptions: (
     namaCustomer = "",
