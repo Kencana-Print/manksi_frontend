@@ -48,6 +48,16 @@ const loadDateRange = async () => {
   return d;
 };
 
+const toastDateRangeError = (err: any) => {
+  console.error("[PermintaanDriver] loadDateRange gagal:", err);
+  const status = err?.response?.status;
+  const reason =
+    err?.response?.data?.message || err?.message || "tidak diketahui";
+  toast.error(
+    `Gagal memuat tanggal server${status ? ` (HTTP ${status})` : ""}: ${reason}. Silakan muat ulang halaman.`,
+  );
+};
+
 // Hitung tipe jadwal otomatis sesuai logika Delphi 7 (acuan tanggal server):
 // if tanggal kerja > hari ini -> Terjadwal
 // else if time > 13:30 -> Keterlaluan
@@ -341,8 +351,8 @@ const onValidate = async () => {
   if (!dateRangeLoaded.value) {
     try {
       await loadDateRange();
-    } catch {
-      toast.error("Gagal memuat tanggal server. Silakan muat ulang halaman.");
+    } catch (err) {
+      toastDateRangeError(err);
       return;
     }
   }
@@ -445,8 +455,8 @@ onMounted(async () => {
         formData.value.tglKerja,
         formData.value.jamMinta,
       );
-    } catch {
-      toast.error("Gagal memuat tanggal server. Silakan muat ulang halaman.");
+    } catch (err) {
+      toastDateRangeError(err);
     }
   }
 });
