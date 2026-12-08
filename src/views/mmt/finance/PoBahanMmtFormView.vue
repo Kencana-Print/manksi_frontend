@@ -676,11 +676,9 @@
         </template>
     </BaseForm>
 
-    <SupplierLookupModal
-        v-if="isSupplierModalVisible"
-        :isVisible="isSupplierModalVisible"
-        @close="() => (isSupplierModalVisible = false)"
-        @select="handleSupplierSelect"
+    <SupplierSearchModal
+        v-model="isSupplierModalVisible"
+        @selected="handleSupplierSelect"
     />
     <PoGreigeLookupModal
         v-if="isPoGreigeModalVisible"
@@ -741,7 +739,7 @@ import {
 import { format, parseISO, isValid } from "date-fns";
 import { useToast } from "vue-toastification";
 import { useAuthStore } from "@/stores/authStore";
-import SupplierLookupModal from "@/modal/SupplierLookupModal.vue";
+import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import MasterBahanModal from "@/modal/MasterBahanModal.vue";
 import PoGreigeLookupModal from "@/components/lookups/PoGreigeSearchModal.vue";
 import MppbLookupView from "@/modal/MppbLookupView.vue";
