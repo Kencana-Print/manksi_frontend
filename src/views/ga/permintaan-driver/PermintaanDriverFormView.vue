@@ -26,26 +26,36 @@ const toast = useToast();
 const editNomor = computed(() => String(route.params.nomor || ""));
 const isEdit = computed(() => !!editNomor.value);
 
-// ── Helpers Waktu & Tanggal ──────────────────────────────────────────
-const nowWIB = () =>
-  new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
+// Batas tanggal permintaan (H s.d. H+7) — WAJIB memakai tanggal SERVER (WIB),
+// bukan tanggal device, supaya tidak bisa dimanipulasi user.
+const serverToday = ref("");
+const serverNow = ref("");
+const minTglKerja = ref("");
+const maxTglKerja = ref("");
+const dateRangeLoaded = ref(false);
 
-const getTodayStr = () => {
-  const d = nowWIB();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const loadDateRange = async () => {
+  const res = await permintaanDriverService.getDateRange();
+  const d = res.data?.data;
+  if (!d?.today || !d?.maxTgl) {
+    throw new Error("Range tanggal server tidak valid.");
+  }
+  serverToday.value = d.today;
+  serverNow.value = d.nowTime || "";
+  minTglKerja.value = d.minTgl || d.today;
+  maxTglKerja.value = d.maxTgl;
+  dateRangeLoaded.value = true;
+  return d;
 };
 
-const getNowTimeStr = () => {
-  const d = nowWIB();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
-};
-
-// Hitung tipe jadwal otomatis sesuai logika Delphi 7:
-// if time > 13:30 -> Keterlaluan
+// Hitung tipe jadwal otomatis sesuai logika Delphi 7 (acuan tanggal server):
+// if tanggal kerja > hari ini -> Terjadwal
+// else if time > 13:30 -> Keterlaluan
 // else if time > 10:00 -> Tidak Terjadwal
 // else -> Terjadwal
-const hitungTipeJadwalOtomatis = (hariKerjaVal: string, jamStr: string) => {
-  if (hariKerjaVal === "Besok") return "Terjadwal";
+const hitungTipeJadwalOtomatis = (tglKerjaVal: string, jamStr: string) => {
+  if (!tglKerjaVal || !serverToday.value) return "Terjadwal";
+  if (tglKerjaVal > serverToday.value) return "Terjadwal";
   if (jamStr > "13:30:00") return "Keterlaluan";
   if (jamStr > "10:00:00") return "Tidak Terjadwal";
   return "Terjadwal";
@@ -53,16 +63,16 @@ const hitungTipeJadwalOtomatis = (hariKerjaVal: string, jamStr: string) => {
 
 const initialData: PermintaanDriverFormData = {
   nomor: "",
-  tanggal: getTodayStr(),
-  jamMinta: getNowTimeStr(),
-  tipeJadwal: hitungTipeJadwalOtomatis("Hari Ini", getNowTimeStr()),
+  tanggal: "",
+  jamMinta: "",
+  tipeJadwal: "Terjadwal",
   customer: "",
   pengambilan: "",
   pic: "",
   uraian: "",
   jamKerja: "08:00:00",
   status: "Tidak",
-  hariKerja: "Hari Ini",
+  tglKerja: "",
   items: [
     { spk: "", keterangan: "", penerima: "" },
   ],
@@ -137,10 +147,12 @@ const {
   },
 });
 
-// ── Handler Radio Hari Kerja ──────────────────────────────────────────
-const onChangeHariKerja = (val: "Hari Ini" | "Besok") => {
-  formData.value.hariKerja = val;
-  formData.value.tipeJadwal = hitungTipeJadwalOtomatis(val, formData.value.jamMinta || getNowTimeStr());
+// ── Handler Tanggal Kerja ─────────────────────────────────────────────
+const onChangeTglKerja = (val: string) => {
+  formData.value.tipeJadwal = hitungTipeJadwalOtomatis(
+    val,
+    formData.value.jamMinta || serverNow.value,
+  );
 };
 
 // ── Detail Table Actions ──────────────────────────────────────────────
@@ -306,7 +318,7 @@ const onSpkBlur = async (row: PermintaanDriverDetailItem, idx: number) => {
 };
 
 // ── Validasi Form Sesuai Delphi 7 ─────────────────────────────────────
-const onValidate = () => {
+const onValidate = async () => {
   if (isEdit.value) {
     toast.info("Data inputan yang pernah disimpan sebelumnya tidak boleh disimpan ulang.");
     return;
@@ -325,10 +337,38 @@ const onValidate = () => {
     return;
   }
 
-  // Delphi line 246: if (RadioButton1.Checked) and (cxJamkerja.Time < time.Time) then
-  // 'Isi Estimasi jam kerja yg benar.'
+  // Batas tanggal harus berasal dari SERVER (bukan jam device)
+  if (!dateRangeLoaded.value) {
+    try {
+      await loadDateRange();
+    } catch {
+      toast.error("Gagal memuat tanggal server. Silakan muat ulang halaman.");
+      return;
+    }
+  }
+
+  // Validasi tanggal permintaan: hanya boleh H s/d H+7 (tanggal server)
+  const tglKerja = (formData.value.tglKerja || "").trim();
+  if (!tglKerja) {
+    toast.warning("Tanggal permintaan harus diisi.");
+    return;
+  }
+  if (tglKerja < minTglKerja.value || tglKerja > maxTglKerja.value) {
+    toast.warning(
+      `Tanggal permintaan hanya boleh antara hari ini (${minTglKerja.value}) s.d. H+7 (${maxTglKerja.value}) menurut tanggal server.`,
+    );
+    return;
+  }
+
+  if (!formData.value.jamKerja?.trim()) {
+    toast.warning("Estimasi jam kerja harus diisi.");
+    return;
+  }
+
+  // Delphi line 246: jika tanggal kerja = hari ini (server) dan jam kerja < jam minta
+  // maka 'Isi Estimasi jam kerja yg benar.'
   if (
-    formData.value.hariKerja === "Hari Ini" &&
+    tglKerja === serverToday.value &&
     formData.value.jamKerja < (formData.value.jamMinta || "")
   ) {
     toast.warning("Isi Estimasi jam kerja yg benar.");
@@ -365,8 +405,6 @@ onMounted(async () => {
       const d = res.data.data;
       if (!d) throw new Error("Data tidak ditemukan");
 
-      const isBesok = d.tglKerja && d.tglKerja !== d.tanggal;
-
       formData.value = {
         nomor: d.nomor,
         tanggal: d.tanggal,
@@ -378,7 +416,7 @@ onMounted(async () => {
         uraian: d.uraian || "",
         jamKerja: d.jamKerja || "08:00:00",
         status: d.status || "Tidak",
-        hariKerja: isBesok ? "Besok" : "Hari Ini",
+        tglKerja: d.tglKerja || d.tanggal,
         items: (d.items || []).map((x) => ({
           spk: x.SPK,
           keterangan: x.Keterangan,
@@ -396,6 +434,20 @@ onMounted(async () => {
   } else {
     // Mode Create Baru: Nomor sengaja kosong karena nomor tercipta saat simpan
     formData.value.nomor = "";
+
+    // Ambil tanggal & jam dari SERVER (WIB), jangan dari jam device
+    try {
+      await loadDateRange();
+      formData.value.tanggal = serverToday.value;
+      formData.value.jamMinta = serverNow.value;
+      formData.value.tglKerja = serverToday.value;
+      formData.value.tipeJadwal = hitungTipeJadwalOtomatis(
+        formData.value.tglKerja,
+        formData.value.jamMinta,
+      );
+    } catch {
+      toast.error("Gagal memuat tanggal server. Silakan muat ulang halaman.");
+    }
   }
 });
 </script>
@@ -540,39 +592,26 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Row: Estimasi Jam kerja & Radio Hari Ini / Besok -->
+        <!-- Row: Tanggal dan Jam Permintaan (tanggal kerja + estimasi jam kerja) -->
         <div class="delphi-row">
-          <label class="delphi-lbl">Estimasi Jam kerja</label>
+          <label class="delphi-lbl">Tanggal dan Jam Permintaan</label>
           <div class="delphi-val d-flex align-center">
+            <input
+              type="date"
+              v-model="formData.tglKerja"
+              class="delphi-ctrl ctrl-date"
+              :min="minTglKerja"
+              :max="maxTglKerja"
+              :disabled="isEdit"
+              @change="onChangeTglKerja(formData.tglKerja)"
+            />
             <input
               type="time"
               step="1"
               v-model="formData.jamKerja"
-              class="delphi-ctrl ctrl-time"
+              class="delphi-ctrl ctrl-time ml-2"
               :readonly="isEdit"
             />
-            <div class="delphi-radio-group ml-4">
-              <label class="delphi-radio-item">
-                <input
-                  type="radio"
-                  value="Hari Ini"
-                  v-model="formData.hariKerja"
-                  :disabled="isEdit"
-                  @change="onChangeHariKerja('Hari Ini')"
-                />
-                <span>Hari Ini</span>
-              </label>
-              <label class="delphi-radio-item ml-6">
-                <input
-                  type="radio"
-                  value="Besok"
-                  v-model="formData.hariKerja"
-                  :disabled="isEdit"
-                  @change="onChangeHariKerja('Besok')"
-                />
-                <span>Besok</span>
-              </label>
-            </div>
           </div>
         </div>
 
@@ -863,24 +902,6 @@ onMounted(async () => {
   height: 60px;
   resize: vertical;
   line-height: 1.3;
-}
-
-/* ── Radio Buttons ── */
-.delphi-radio-group {
-  display: inline-flex;
-  align-items: center;
-}
-
-.delphi-radio-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.delphi-radio-item input[type="radio"] {
-  cursor: pointer;
 }
 
 /* ── Grid MANKSI Table (Header kolom jelas terlihat) ── */
