@@ -17,6 +17,8 @@ import {
   IconTrash,
   IconSearch,
 } from "@tabler/icons-vue";
+import KonfirmasiDialog from "@/components/dialogs/KonfirmasiDialog.vue";
+import { useKonfirmasi } from "@/composables/useKonfirmasi";
 
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import MppbSearchModal from "@/components/lookups/MppbSearchModal.vue";
@@ -228,6 +230,9 @@ const {
     goBack();
   },
 });
+
+const { tampilKonfirmasi, opsiKonfirmasi, tanyaKonfirmasi, jawabKonfirmasi } =
+  useKonfirmasi();
 
 const isGreige = computed(() => formData.value.header.po_jenis === 1);
 const isCelup = computed(() => formData.value.header.po_jenis === 2);
@@ -578,7 +583,7 @@ const setMkb = async (v: any) => {
 
     // Handle dialog warning persis seperti Delphi
     for (const msg of warnings) {
-      if (!window.confirm(msg)) {
+      if (!(await tanyaKonfirmasi({ judul: "Konfirmasi MKB", pesan: msg }))) {
         // Jika user membatalkan, kosongkan input MKB di grid
         formData.value.items[idx].mkb = "";
         return;
@@ -649,6 +654,20 @@ const resetMppbInfo = (i: number) => {
   r.jmlMppb = 0;
 };
 
+interface PoLainMppb {
+  nomor: string;
+  kode: string;
+  jumlah: number | string;
+  satuan: string;
+}
+
+interface MppbHasil {
+  tanggal: string;
+  jumlah: number | string;
+  spk?: string;
+  poLain?: PoLainMppb[];
+}
+
 const cekMppbRow = async (i: number, nomorInput?: string) => {
   const r = formData.value.items[i];
   const nomor = String(nomorInput ?? r.mppb ?? "").trim();
@@ -663,10 +682,35 @@ const cekMppbRow = async (i: number, nomorInput?: string) => {
       nomor,
       formData.value.header.po_nomor,
     );
+    const d = res.data.data.data as MppbHasil;
+
+    // MPPB boleh dipakai beberapa PO (mis. harga roll vs ecer), tapi diperingatkan.
+    const poLain = d.poLain ?? [];
+    if (poLain.length > 0) {
+      const perPo = new Map<string, string[]>();
+      for (const p of poLain) {
+        perPo.set(p.nomor, [
+          ...(perPo.get(p.nomor) ?? []),
+          `${p.kode} - ${p.jumlah} ${p.satuan}`,
+        ]);
+      }
+      const lanjut = await tanyaKonfirmasi({
+        judul: "MPPB sudah dipakai di PO lain",
+        pesan: `MPPB ${nomor} sudah dipakai di:`,
+        grup: [...perPo].map(([judul, baris]) => ({ judul, baris })),
+        labelYa: "Ya, lanjutkan",
+      });
+      if (!lanjut) {
+        r.mppb = "";
+        resetMppbInfo(i);
+        return;
+      }
+    }
+
     r.mppb = nomor;
-    r.tglMppb = formatDateLocal(res.data.data.data.tanggal);
-    r.jmlMppb = Number(res.data.data.data.jumlah) || 0;
-    const spkOtomatis = String(res.data.data.data.spk || "");
+    r.tglMppb = formatDateLocal(d.tanggal);
+    r.jmlMppb = Number(d.jumlah) || 0;
+    const spkOtomatis = String(d.spk || "");
     if (!String(r.spk || "").trim() && spkOtomatis) r.spk = spkOtomatis;
   } catch (e) {
     toast.error(pesanError(e, "Gagal memvalidasi MPPB."));
@@ -695,14 +739,16 @@ const setMppbRow = (v: { Nomor?: string; mpb_nomor?: string }) => {
 };
 
 // ── Permintaan Pembelian Bahan (header): satu PO satu permintaan ──
-const onMbbSelected = (rows: MbbOutstandingRow[]) => {
+const onMbbSelected = async (rows: MbbOutstandingRow[]) => {
   if (rows.length === 0) return;
   const adaIsi = formData.value.items.some((r: { kode?: string }) => !!r.kode);
   if (
     adaIsi &&
-    !window.confirm(
-      "Baris bahan yang sudah ada akan diganti dengan isi permintaan. Lanjutkan?",
-    )
+    !(await tanyaKonfirmasi({
+      judul: "Ganti isi baris",
+      pesan: "Baris bahan yang sudah ada akan diganti dengan isi permintaan.",
+      pertanyaan: "Lanjutkan?",
+    }))
   )
     return;
 
@@ -1616,6 +1662,11 @@ const validateSave = () => {
   />
   <SpkSearchModal v-model="showSpkModal" @selected="setSpk" />
   <MkbSearchModal v-model="showMkbModal" @selected="setMkb" />
+  <KonfirmasiDialog
+    :tampil="tampilKonfirmasi"
+    :opsi="opsiKonfirmasi"
+    @jawab="jawabKonfirmasi"
+  />
 </template>
 
 <style scoped>

@@ -14,6 +14,8 @@ import {
 } from "@/services/pembelian/poBahanFormService";
 import { pesanError } from "@/services/piutang/rekapPembayaranService";
 import { IconShoppingCartPlus, IconSearch, IconLock } from "@tabler/icons-vue";
+import KonfirmasiDialog from "@/components/dialogs/KonfirmasiDialog.vue";
+import { useKonfirmasi } from "@/composables/useKonfirmasi";
 
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import MppbSearchModal from "@/components/lookups/MppbSearchModal.vue";
@@ -167,6 +169,20 @@ interface MkbDetailItem {
   jumlah: number | string;
   harga: number | string;
   spk?: string;
+}
+
+interface PoLainMppb {
+  nomor: string;
+  kode: string;
+  jumlah: number | string;
+  satuan: string;
+}
+
+interface MppbHasil {
+  tanggal: string;
+  jumlah: number | string;
+  spk?: string;
+  poLain?: PoLainMppb[];
 }
 
 interface BarisHitung {
@@ -390,6 +406,9 @@ const {
   },
 });
 
+const { tampilKonfirmasi, opsiKonfirmasi, tanyaKonfirmasi, jawabKonfirmasi } =
+  useKonfirmasi();
+
 // ── Turunan ──
 const lockedSup = computed(
   () =>
@@ -591,7 +610,7 @@ const setMkb = async (v: MkbPick) => {
     const items: MkbDetailItem[] = res.data.data.items;
 
     for (const msg of warnings) {
-      if (!window.confirm(msg)) {
+      if (!(await tanyaKonfirmasi({ judul: "Konfirmasi MKB", pesan: msg }))) {
         formData.value.items[idx].mkb = "";
         return;
       }
@@ -647,10 +666,35 @@ const cekMppbRow = async (i: number, nomorInput?: string) => {
   }
   try {
     const res = await poBahanFormService.validateField("mppb", nomor, r.nomor);
+    const hasil = res.data.data.data as MppbHasil;
+
+    // MPPB boleh dipanggil ke beberapa PO; beri peringatan supaya tidak dobel tanpa sengaja
+    const poLain = hasil.poLain ?? [];
+    if (poLain.length > 0) {
+      const perPo = new Map<string, string[]>();
+      for (const p of poLain) {
+        perPo.set(p.nomor, [
+          ...(perPo.get(p.nomor) ?? []),
+          `${p.kode} - ${p.jumlah} ${p.satuan}`,
+        ]);
+      }
+      const lanjut = await tanyaKonfirmasi({
+        judul: "MPPB sudah dipakai di PO lain",
+        pesan: `MPPB ${nomor} sudah dipakai di:`,
+        grup: [...perPo].map(([judul, baris]) => ({ judul, baris })),
+        labelYa: "Ya, lanjutkan",
+      });
+      if (!lanjut) {
+        r.mppb = "";
+        resetMppbInfo(i);
+        return;
+      }
+    }
+
     r.mppb = nomor;
-    r.tglMppb = formatDateLocal(res.data.data.data.tanggal);
-    r.jmlMppb = Number(res.data.data.data.jumlah) || 0;
-    const spkOtomatis = String(res.data.data.data.spk || "");
+    r.tglMppb = formatDateLocal(hasil.tanggal);
+    r.jmlMppb = Number(hasil.jumlah) || 0;
+    const spkOtomatis = String(hasil.spk || "");
     if (!r.spk.trim() && spkOtomatis) r.spk = spkOtomatis;
   } catch (e) {
     toast.error(pesanError(e, "Gagal memvalidasi MPPB."));
@@ -677,14 +721,16 @@ const setMppbRow = (v: { Nomor?: string; mpb_nomor?: string }) => {
 };
 
 // ── Permintaan Pembelian Bahan (header): satu rekap satu permintaan ──
-const onMbbSelected = (rows: MbbOutstandingRow[]) => {
+const onMbbSelected = async (rows: MbbOutstandingRow[]) => {
   if (rows.length === 0) return;
-  const adaIsi = formData.value.items.some((r) => !!r.kode);
+  const adaIsi = formData.value.items.some((r: { kode?: string }) => !!r.kode);
   if (
     adaIsi &&
-    !window.confirm(
-      "Baris bahan yang sudah ada akan diganti dengan isi permintaan. Lanjutkan?",
-    )
+    !(await tanyaKonfirmasi({
+      judul: "Ganti isi baris",
+      pesan: "Baris bahan yang sudah ada akan diganti dengan isi permintaan.",
+      pertanyaan: "Lanjutkan?",
+    }))
   )
     return;
 
@@ -1392,6 +1438,11 @@ const validateSave = () => {
   <BahanSearchModal v-model="showBahanModal" @selected="setBahanHandler" />
   <SpkSearchModal v-model="showSpkModal" @selected="setSpk" />
   <MkbSearchModal v-model="showMkbModal" @selected="setMkb" />
+  <KonfirmasiDialog
+    :tampil="tampilKonfirmasi"
+    :opsi="opsiKonfirmasi"
+    @jawab="jawabKonfirmasi"
+  />
 </template>
 
 <style scoped>
