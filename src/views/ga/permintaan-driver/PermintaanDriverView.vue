@@ -16,6 +16,7 @@ import {
   IconSteeringWheel,
   IconTrash,
   IconEye,
+  IconPencil,
   IconBan,
   IconPrinter,
 } from "@tabler/icons-vue";
@@ -76,8 +77,19 @@ const {
 
 const selectedItem = computed(() => (selected.value[0] as unknown as PermintaanDriverRow) ?? null);
 
+// Tombol "Ubah" hanya untuk status Belum yang belum pernah diubah; selain itu "Lihat".
+// Aturan yang sama dicek ulang di form (data server) dan di backend saat simpan.
+const canUbahSelected = computed(() => {
+  const item = selectedItem.value;
+  return (
+    !!item &&
+    item.IsClosed === "Belum" &&
+    !(item.Keterangan_Ubah || "").trim()
+  );
+});
+
 // ── Warna Font Record Berdasarkan Status Pengerjaan (Delphi cxStyle) ────
-// Belum = Merah, Proses = Biru, Sudah = Hitam
+// Belum = Merah, Proses = Biru, Close = Hitam, Batal = Silver
 const rowPropsFn = (data: any) => {
   const item = data.item?.raw || data.item;
   const status = item?.IsClosed;
@@ -91,10 +103,15 @@ const rowPropsFn = (data: any) => {
       class: "row-status-proses",
       style: "color: #1976d2 !important;",
     };
-  } else if (status === "Sudah") {
+  } else if (status === "Close") {
     return {
-      class: "row-status-sudah",
+      class: "row-status-close",
       style: "color: #000000 !important;",
+    };
+  } else if (status === "Batal") {
+    return {
+      class: "row-status-batal",
+      style: "color: #9e9e9e !important;",
     };
   }
   return {};
@@ -117,6 +134,7 @@ const headers = [
   { title: "Hari Kerja", key: "Hari_Kerja", width: "110px" },
   { title: "Driver", key: "Driver", width: "110px" },
   { title: "Status Pengerjaan", key: "IsClosed", width: "110px" },
+  { title: "Alasan Ubah Data", key: "Keterangan_Ubah", width: "220px" },
 ];
 
 // ── Headers Detail ────────────────────────────────────────────────────
@@ -194,8 +212,13 @@ const onDelete = async (item: { Nomor: string; Peminta?: string; IsClosed?: stri
     return;
   }
 
-  if (item.IsClosed === "Sudah") {
+  if (item.IsClosed === "Close") {
     toast.warning("Permintaan driver ini sudah selesai dan tidak bisa dibatalkan.");
+    return;
+  }
+
+  if (item.IsClosed === "Batal") {
+    toast.warning("Permintaan driver ini sudah dibatalkan.");
     return;
   }
 
@@ -230,6 +253,7 @@ const exportColumns: ExcelColumn[] = [
   { header: "Hari Kerja", key: "Hari_Kerja", width: 14, align: "center" },
   { header: "Driver", key: "Driver", width: 16, align: "left" },
   { header: "Status Pengerjaan", key: "IsClosed", width: 16, align: "center" },
+  { header: "Alasan Ubah Data", key: "Keterangan_Ubah", width: 35, align: "left" },
 ];
 
 const onExport = async (exportedRows?: PermintaanDriverRow[]) => {
@@ -295,8 +319,8 @@ onMounted(() => {
     :expanded="expanded"
     :selected="selected"
     :row-props-fn="rowPropsFn"
-    edit-text="Lihat"
-    :edit-icon="IconEye"
+    :edit-text="canUbahSelected ? 'Ubah' : 'Lihat'"
+    :edit-icon="canUbahSelected ? IconPencil : IconEye"
     delete-text="Batal"
     :delete-icon="IconBan"
     :filter-state="filterState"
@@ -352,7 +376,11 @@ onMounted(() => {
         </div>
         <div class="legend-item">
           <span class="legend-box box-black"></span>
-          <span>Sudah</span>
+          <span>Close</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-box box-silver"></span>
+          <span>Batal</span>
         </div>
       </div>
     </template>
@@ -441,20 +469,19 @@ onMounted(() => {
         Proses
       </span>
       <span
-        v-else-if="item.IsClosed === 'Sudah'"
+        v-else-if="item.IsClosed === 'Close'"
         class="font-weight-bold"
         style="color: #000000"
       >
-        Sudah
+        Close
       </span>
-      <v-chip
-        v-else-if="item.IsClosed === 'Batal' || item.IsClosed === 'Cancel'"
-        size="x-small"
-        color="grey"
-        variant="tonal"
+      <span
+        v-else-if="item.IsClosed === 'Batal'"
+        class="font-weight-bold"
+        style="color: #9e9e9e"
       >
-        {{ item.IsClosed }}
-      </v-chip>
+        Batal
+      </span>
       <span v-else>{{ item.IsClosed }}</span>
     </template>
 
@@ -604,6 +631,9 @@ onMounted(() => {
 .box-black {
   background-color: #000000;
 }
+.box-silver {
+  background-color: #9e9e9e;
+}
 
 /* ── Warna Font Record Berdasarkan Status Pengerjaan ── */
 :deep(.v-data-table tbody tr.row-status-belum td),
@@ -616,8 +646,13 @@ onMounted(() => {
   color: #1976d2 !important;
 }
 
-:deep(.v-data-table tbody tr.row-status-sudah td),
-:deep(.v-data-table tbody tr.row-status-sudah) {
+:deep(.v-data-table tbody tr.row-status-close td),
+:deep(.v-data-table tbody tr.row-status-close) {
   color: #000000 !important;
+}
+
+:deep(.v-data-table tbody tr.row-status-batal td),
+:deep(.v-data-table tbody tr.row-status-batal) {
+  color: #9e9e9e !important;
 }
 </style>
