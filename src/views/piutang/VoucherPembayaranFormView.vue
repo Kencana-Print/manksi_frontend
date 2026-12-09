@@ -579,32 +579,49 @@ const onBahanHargaBlur = (b: BahanRow, e: Event) => {
 };
 
 // ── Supplier search — reuse SupplierSearchModal shared (Kode/Nama) ──
+interface SupplierPick {
+  Kode: string;
+  Nama?: string;
+  Bank?: string;
+  AtasNama?: string;
+  Rekening?: string;
+}
+
 const showSupplierModal = ref(false);
-const applySupplier = async (kode: string) => {
+const applySupplier = async (kode: string, pilihan?: SupplierPick) => {
   try {
     const res = await voucherPembayaranFormService.getSupplier(kode);
     const s = res.data.data;
+    // Rekening dari baris yang diklik di modal (supplier multi rekening)
+    // didahulukan. Bank dan atas nama ikut baris yang sama supaya tidak
+    // tercampur dengan rekening lain. Cabang tidak ada di lookup, jadi
+    // dikosongkan bila rekening berasal dari baris modal.
+    const dariModal = !!pilihan?.Rekening;
+    const rekening = dariModal ? pilihan!.Rekening! : s.rekening || "";
+    const bank = dariModal ? pilihan!.Bank || "" : s.bank || "";
+    const cabang = dariModal ? "" : s.cabang || "";
+    const atasnama = dariModal ? pilihan!.AtasNama || "" : s.atasnama || "";
     Object.assign(form.value, {
       supKode: s.kode,
       supNama: s.nama,
-      supRekening: s.rekening,
-      supBank: s.bank,
-      supCabang: s.cabang,
-      supAtasnama: s.atasnama,
+      supRekening: rekening,
+      supBank: bank,
+      supCabang: cabang,
+      supAtasnama: atasnama,
     });
-    originalSupRekening.value = s.rekening || "";
-    originalSupBank.value = s.bank || "";
-    originalSupCabang.value = s.cabang || "";
-    originalSupAtasnama.value = s.atasnama || "";
+    originalSupRekening.value = rekening;
+    originalSupBank.value = bank;
+    originalSupCabang.value = cabang;
+    originalSupAtasnama.value = atasnama;
   } catch {
     toast.error("Kode supplier tidak ditemukan.");
     form.value.supKode = "";
     form.value.supNama = "";
   }
 };
-const selectSupplier = async (s: any) => {
+const selectSupplier = async (s: SupplierPick) => {
   showSupplierModal.value = false;
-  await applySupplier(s.Kode);
+  await applySupplier(s.Kode, s);
 };
 const onSupKodeBlur = async () => {
   if (!form.value.supKode) return;

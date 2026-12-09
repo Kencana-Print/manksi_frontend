@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from "vue";
+import { ref, computed, watch, onMounted, onActivated, nextTick } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { useAuthStore } from "@/stores/authStore";
-import { mutasiProduksiFormService } from "@/services/garmen/mutasiProduksiFormService";
+import {
+  mutasiProduksiFormService,
+  type PraLhkData,
+  type PraLhkMenunggu,
+} from "@/services/garmen/mutasiProduksiFormService";
+import PraLhkSearchModal from "@/components/lookups/PraLhkSearchModal.vue";
 import BaseForm from "@/components/BaseForm.vue";
 import { useForm } from "@/composables/useForm";
 import api from "@/services/api";
@@ -248,8 +253,18 @@ const spkLama = ref("");
 const gdgQ = ref("");
 const gdgList = ref<any[]>([]);
 
+// ── Pra-LHK Sewing (input tablet) ──────────────────────────────────────
+const praList = ref<PraLhkMenunggu[]>([]);
+const pra = ref<(PraLhkData & { head: PraLhkMenunggu }) | null>(null);
+const showPraModal = ref(false);
+const praLoading = ref(false);
+const tolakId = ref<number | null>(null);
+const tolakAlasan = ref("");
+
 // ── useForm ────────────────────────────────────────────────────────────
 const resetLocalFormState = () => {
+  pra.value = null;
+  tolakId.value = null;
   tab.value = "h";
   spkLama.value = "";
   spkDirty.value = false;
@@ -414,6 +429,37 @@ const {
       PlanStatus: pl?.status || "",
       Detail: data.Detail.map(({ _key, ...r }) => r),
     };
+    // Dari Pra-LHK WAJIB lewat jalur validasi, supaya kirimannya ikut ditandai
+    if (pra.value) {
+      const { head, ids, detail: asal } = pra.value;
+      return mutasiProduksiFormService.validasiPraLhk({
+        tanggal: head.tanggal,
+        cab: head.cab,
+        line: head.line,
+        spk: head.spk,
+        ids,
+        keterangan: data.Keterangan,
+        planNomor: payload.PlanNomor,
+        detail: data.Detail.filter(
+          (r) =>
+            asal.some((a) => a.kode === r.kode && a.size === (r.size || "")) ||
+            (r.jumlah || 0) +
+              (r.bslini || 0) +
+              (r.bskainsablon || 0) +
+              (r.bskain || 0) +
+              (r.gantibs || 0) >
+              0,
+        ).map((r) => ({
+          kode: r.kode,
+          size: r.size || "",
+          baik: r.jumlah || 0,
+          bsLini: r.bslini || 0,
+          bsSablon: r.bskainsablon || 0,
+          bsKain: r.bskain || 0,
+          gantiBs: r.gantibs || 0,
+        })),
+      });
+    }
     return isEditMode.value
       ? mutasiProduksiFormService.update(data.Nomor, payload)
       : mutasiProduksiFormService.save(payload);
@@ -1181,7 +1227,188 @@ const openHistoryMaterial = () => {
   showHistoryModal.value = true;
 };
 // ── Validate save ──────────────────────────────────────────────────────
+const canValidasiPra = computed(() => authStore.can("1330", "edit"));
+const showPraBanner = computed(
+  () =>
+    !isEditMode.value &&
+    canValidasiPra.value &&
+    (!!pra.value ||
+      (praList.value.length > 0 && ["", "5"].includes(fd.value.JenisMutasi))),
+);
+// Input manual padahal SPK + line ini masih punya antrean = rawan dobel
+const praBentrok = computed(() =>
+  isEditMode.value || pra.value || fd.value.JenisMutasi !== "5"
+    ? []
+    : praList.value.filter(
+        (p) => p.spk === fd.value.NomorSpk && p.line === fd.value.Kelompok,
+      ),
+);
+
+// Angka leader vs angka di tabel, per komponen + size
+const praBanding = computed(() =>
+  (pra.value?.detail || []).map((a) => {
+    const rows = fd.value.Detail.filter(
+      (r) => r.kode === a.kode && (r.size || "") === a.size,
+    );
+    const sum = (f: (r: DetailRow) => number) =>
+      rows.reduce((n, r) => n + (Number(f(r)) || 0), 0);
+    return {
+      ...a,
+      baikForm: sum((r) => r.jumlah),
+      bsForm: sum((r) => r.bslini + r.bskainsablon + r.bskain),
+    };
+  }),
+);
+
+// SPK setelan bisa punya Badan Depan dan Celana sekaligus
+const praMultiKomponen = computed(
+  () => new Set(pra.value?.detail.map((d) => d.kode)).size > 1,
+);
+
+const praKiriman = computed(() => {
+  const map = new Map<
+    number,
+    { id: number; jam: string; leader: string; ket: string; total: number }
+  >();
+  for (const r of pra.value?.kiriman || []) {
+    const k = map.get(r.plsId) || {
+      id: r.plsId,
+      jam: r.jam,
+      leader: r.leader,
+      ket: r.keterangan || "",
+      total: 0,
+    };
+    k.total += Number(r.baik) + Number(r.bs);
+    map.set(r.plsId, k);
+  }
+  return [...map.values()];
+});
+
+const loadPraList = async () => {
+  if (isEditMode.value || !canValidasiPra.value) return;
+  try {
+    const res = await mutasiProduksiFormService.getPraLhkMenunggu();
+    praList.value = res.data.data || [];
+  } catch {
+    praList.value = [];
+  }
+};
+
+const lepasPra = () => {
+  pra.value = null;
+  tolakId.value = null;
+  fd.value.Detail = [mkRow()];
+};
+
+const pilihPra = async (head: PraLhkMenunggu) => {
+  if (
+    !pra.value &&
+    fd.value.Detail.some((r) => r.nama) &&
+    !confirm("Detail di form akan diganti data Pra-LHK. Lanjutkan?")
+  )
+    return;
+  praLoading.value = true;
+  pra.value = null;
+  try {
+    const res = await mutasiProduksiFormService.getPraLhkValidasi(head);
+    const data = res.data.data;
+    if (!data.ids.length) {
+      toast.warning("Pra-LHK ini sudah diproses.");
+      fd.value.Detail = [mkRow()];
+      await loadPraList();
+      return;
+    }
+
+    fd.value.Tanggal = head.tanggal;
+    fd.value.Cab = head.cab;
+    fd.value.Kelompok = head.line;
+    fd.value.JenisMutasi = "";
+    await applySpk(head.spk);
+    if (fd.value.NomorSpk !== head.spk) return;
+    await onMutasi("5");
+    // onMutasi mengosongkan jenis bila prasyarat mutasi tidak lolos
+    if (fd.value.JenisMutasi !== "5") return;
+
+    const rows: DetailRow[] = [];
+    for (const kode of new Set(data.detail.map((d) => d.kode))) {
+      const bahan = await mutasiProduksiFormService.loadKodeBahan(
+        kode,
+        head.spk,
+        fd.value.GdgAsal,
+        "",
+        fd.value.SpkKodek,
+      );
+      for (const r of bahan.data.data || [])
+        rows.push({ ...mkRow(), ...r, size: r.size || "" });
+    }
+    // Leader mengisi jumlah baik. BS dibagi sendiri oleh admin.
+    for (const d of data.detail) {
+      let row = rows.find((r) => r.kode === d.kode && r.size === d.size);
+      if (!row) {
+        row = { ...mkRow(), kode: d.kode, nama: d.nama, size: d.size };
+        rows.push(row);
+      }
+      row.jumlah = Number(d.baik);
+      row.lhk = Number(d.baik);
+    }
+    fd.value.Detail = rows;
+    pra.value = { ...data, head };
+    tab.value = "d";
+  } catch (e) {
+    const err = e as { response?: { data?: { message?: string } } };
+    toast.error(err.response?.data?.message || "Gagal memuat Pra-LHK.");
+  } finally {
+    praLoading.value = false;
+  }
+};
+
+const tolakKiriman = async (id: number) => {
+  if (!tolakAlasan.value.trim()) {
+    toast.warning("Alasan tolak harus diisi.");
+    return;
+  }
+  try {
+    await mutasiProduksiFormService.tolakPraLhk(id, tolakAlasan.value.trim());
+    toast.success("Kiriman ditolak.");
+    tolakId.value = null;
+    tolakAlasan.value = "";
+    const head = pra.value?.head;
+    const sisaKiriman = praKiriman.value.length - 1;
+    await loadPraList();
+    if (head && sisaKiriman > 0) await pilihPra(head);
+    else lepasPra();
+  } catch (e) {
+    const err = e as { response?: { data?: { message?: string } } };
+    toast.error(err.response?.data?.message || "Gagal menolak kiriman.");
+  }
+};
+
+// Header diganti setelah memuat Pra-LHK: lepaskan, jangan sampai tersimpan
+// sebagai validasi untuk data yang berbeda
+watch(
+  () => [
+    fd.value.Tanggal,
+    fd.value.NomorSpk,
+    fd.value.JenisMutasi,
+    fd.value.Kelompok,
+  ],
+  ([tanggal, spk, jenis, line]) => {
+    const head = pra.value?.head;
+    if (!head || praLoading.value) return;
+    if (
+      tanggal === head.tanggal &&
+      spk === head.spk &&
+      jenis === "5" &&
+      line === head.line
+    )
+      return;
+    lepasPra();
+    toast.warning("Header diubah, Pra-LHK dilepas. Pilih lagi bila perlu.");
+  },
+);
+
 const validateSave = async () => {
+  if (praLoading.value) return;
   if (["MINTA", "WAIT", "TOLAK"].includes(fd.value.pin5Status)) {
     toast.error(
       "Transaksi sudah diclose. Silahkan minta approve untuk menyimpan.",
@@ -1323,6 +1550,32 @@ const validateSave = async () => {
     }
   }
 
+  if (pra.value) {
+    const beda = praBanding.value.filter((b) => b.bsForm !== Number(b.bs));
+    if (
+      beda.length &&
+      !confirm(
+        "BS yang dibagi tidak sama dengan angka leader:\n" +
+          beda
+            .map(
+              (b) =>
+                `${praMultiKomponen.value ? b.nama + " " : ""}${b.size || "-"}: leader ${b.bs}, form ${b.bsForm}`,
+            )
+            .join("\n") +
+          "\n\nTetap simpan?",
+      )
+    )
+      return;
+  } else if (
+    praBentrok.value.length &&
+    !confirm(
+      "SPK dan line ini masih punya Pra-LHK yang menunggu validasi.\n" +
+        "Simpan manual bisa membuat hasil jahit tercatat dua kali.\n\nTetap simpan manual?",
+    )
+  ) {
+    return;
+  }
+
   showSaveDialog.value = true;
 };
 
@@ -1335,8 +1588,11 @@ watch(
 );
 
 // ── Lifecycle ──────────────────────────────────────────────────────────
+onActivated(loadPraList);
+
 onMounted(async () => {
   loadDivisi();
+  loadPraList();
   if (isEditMode.value) {
     await fetchData(); // ← ini harus await sampai selesai
     // Cek langsung dari formData (bukan fd)
@@ -1405,6 +1661,104 @@ onMounted(async () => {
         <span v-else-if="fd.noPlanStatus === 'TOLAK'"
           >Pengajuan tanpa planning DITOLAK — mohon lengkapi Planning PPIC</span
         >
+      </div>
+
+      <!-- Pra-LHK Sewing -->
+      <div v-if="showPraBanner" class="pra">
+        <div class="pra-top">
+          <template v-if="pra">
+            <b
+              >Validasi Pra-LHK {{ pra.head.line }}, {{ pra.head.spk }},
+              {{ pra.head.tanggal.split("-").reverse().join("/") }}</b
+            >
+            <button type="button" class="btn-s" @click="lepasPra">Lepas</button>
+          </template>
+          <template v-else>
+            <span v-if="praBentrok.length" class="pra-warn">
+              SPK dan line ini punya Pra-LHK menunggu. Jangan input manual.
+            </span>
+            <span v-else
+              >{{ praList.length }} Pra-LHK Sewing menunggu validasi</span
+            >
+          </template>
+          <button
+            type="button"
+            class="btn-s"
+            :disabled="praLoading"
+            @click="showPraModal = true"
+          >
+            {{ pra ? "Ganti" : "Pilih Pra-LHK" }}
+          </button>
+        </div>
+        <div v-if="pra" class="pra-body">
+          <table class="pra-tbl">
+            <thead>
+              <tr>
+                <th>Size</th>
+                <th v-for="b in praBanding" :key="b.kode + b.size">
+                  {{ b.size || "-" }}
+                  <small v-if="praMultiKomponen">{{ b.nama }}</small>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Baik (leader)</td>
+                <td
+                  v-for="b in praBanding"
+                  :key="b.kode + b.size"
+                  :class="{ beda: b.baikForm !== Number(b.baik) }"
+                >
+                  {{ b.baik }}
+                </td>
+              </tr>
+              <tr>
+                <td>BS (leader)</td>
+                <td
+                  v-for="b in praBanding"
+                  :key="b.kode + b.size"
+                  :class="{ beda: b.bsForm !== Number(b.bs) }"
+                >
+                  {{ b.bs }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="pra-kiriman">
+            <div v-for="k in praKiriman" :key="k.id" class="pra-row">
+              <span
+                >{{ k.jam }} {{ k.leader }}, {{ k.total }} pcs
+                <i v-if="k.ket">{{ k.ket }}</i></span
+              >
+              <template v-if="tolakId === k.id">
+                <input
+                  v-model="tolakAlasan"
+                  class="inp"
+                  maxlength="200"
+                  placeholder="Alasan tolak"
+                  @keydown.enter.prevent="tolakKiriman(k.id)"
+                />
+                <button type="button" class="btn-s" @click="tolakKiriman(k.id)">
+                  Tolak
+                </button>
+                <button type="button" class="btn-s" @click="tolakId = null">
+                  Batal
+                </button>
+              </template>
+              <button
+                v-else
+                type="button"
+                class="btn-s"
+                @click="
+                  tolakId = k.id;
+                  tolakAlasan = '';
+                "
+              >
+                Tolak
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Tab bar -->
@@ -2205,6 +2559,12 @@ onMounted(async () => {
     </div>
   </BaseForm>
 
+  <PraLhkSearchModal
+    v-model="showPraModal"
+    :items="praList"
+    @selected="pilihPra"
+  />
+
   <!-- SPK Modal -->
   <SpkSearchModal
     v-model="showSpkModal"
@@ -2286,6 +2646,58 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.pra {
+  flex-shrink: 0;
+  border: 1px solid #1565c0;
+  background: #e3eefc;
+  font-size: 11px;
+}
+.pra-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+.pra-warn {
+  color: #b42318;
+  font-weight: 700;
+}
+.pra-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-height: 110px;
+  overflow: auto;
+  padding: 0 8px 6px;
+}
+.pra-tbl {
+  border-collapse: collapse;
+  background: white;
+}
+.pra-tbl th,
+.pra-tbl td {
+  border: 1px solid #d3deef;
+  padding: 2px 8px;
+  text-align: right;
+}
+.pra-tbl th:first-child,
+.pra-tbl td:first-child {
+  text-align: left;
+}
+.pra-tbl td.beda {
+  background: #fff3d1;
+  font-weight: 700;
+}
+.pra-kiriman {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pra-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .mp {
   display: flex;
   flex-direction: column;
