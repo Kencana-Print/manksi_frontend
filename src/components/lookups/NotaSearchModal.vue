@@ -37,7 +37,7 @@ const TIPE_CONFIG: Record<string, { title: string; color: string }> = {
   PON: { title: "PO Non Bahan", color: "#00838f" },
   RES: { title: "Resi Surat Jalan", color: "#546e7a" },
 };
-const TIPE_DENGAN_DETAIL = ["BPB", "MMT"];
+const TIPE_DENGAN_DETAIL = ["BPB", "MMT", "BPG"];
 const TIPE_SPK = ["POE", "BPE", "POJ"];
 
 const config = computed(
