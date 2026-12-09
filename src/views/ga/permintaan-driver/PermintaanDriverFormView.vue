@@ -10,6 +10,7 @@ import {
   type PermintaanDriverDetailItem,
 } from "@/services/ga/permintaanDriverService";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
+import { useAuthStore } from "@/stores/authStore";
 import {
   IconSteeringWheel,
   IconSearch,
@@ -22,6 +23,7 @@ import {
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+const authStore = useAuthStore();
 
 const editNomor = computed(() => String(route.params.nomor || ""));
 const isEdit = computed(() => !!editNomor.value);
@@ -337,7 +339,7 @@ const onSpkBlur = async (row: PermintaanDriverDetailItem, idx: number) => {
 // ── Validasi Form Sesuai Delphi 7 ─────────────────────────────────────
 const onValidate = async () => {
   if (isReadonly.value) {
-    toast.info("Data ini tidak dapat diubah (bukan status Belum atau sudah pernah diubah).");
+    toast.info("Data ini tidak dapat diubah (bukan milik Anda, bukan status Belum, atau sudah pernah diubah).");
     return;
   }
 
@@ -455,8 +457,12 @@ onMounted(async () => {
         formData.value.items = [{ spk: "", keterangan: "", penerima: "" }];
       }
 
+      const currentUser = (authStore.user?.kode || "").trim().toUpperCase();
       canUbah.value =
-        Number(d.isClosed ?? 0) === 0 && !(d.noteUbah || "").trim();
+        Number(d.isClosed ?? 0) === 0 &&
+        !(d.noteUbah || "").trim() &&
+        !!currentUser &&
+        (d.userPeminta || "").trim().toUpperCase() === currentUser;
 
       // SPK yang sudah tersimpan dianggap valid (tidak perlu dicek ulang saat blur)
       formData.value.items.forEach((it) => {

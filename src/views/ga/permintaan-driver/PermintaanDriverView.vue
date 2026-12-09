@@ -92,12 +92,17 @@ const isBolehBatal = (item?: { Peminta?: string; IsClosed?: string } | null) => 
 };
 const canBatalSelected = computed(() => isBolehBatal(selectedItem.value));
 
+// Tombol "Ubah": status Belum, belum pernah diubah, DAN peminta = user login.
+// Selain itu tombol tetap "Lihat" (bisa dibuka read-only).
 const canUbahSelected = computed(() => {
   const item = selectedItem.value;
+  const currentUser = (authStore.user?.kode || "").trim().toUpperCase();
   return (
     !!item &&
+    !!currentUser &&
     item.IsClosed === "Belum" &&
-    !(item.Keterangan_Ubah || "").trim()
+    !(item.Keterangan_Ubah || "").trim() &&
+    (item.Peminta || "").trim().toUpperCase() === currentUser
   );
 });
 
