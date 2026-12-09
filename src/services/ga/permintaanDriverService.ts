@@ -18,6 +18,7 @@ export interface PermintaanDriverRow {
   pd_iscancel: number;
   Driver: string;
   Hari_Kerja: string;
+  Keterangan_Ubah: string;
 }
 
 export interface PermintaanDriverDetailRow {
@@ -49,6 +50,7 @@ export interface PermintaanDriverFormData {
   jamKerja: string;
   status: string;
   tglKerja: string;
+  noteUbah?: string;
   items: PermintaanDriverDetailItem[];
 }
 
@@ -83,6 +85,7 @@ export const permintaanDriverService = {
         isClosed: number;
         isCancel: number;
         driver: string;
+        noteUbah: string;
         items: PermintaanDriverDetailRow[];
       };
     }>(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`),
