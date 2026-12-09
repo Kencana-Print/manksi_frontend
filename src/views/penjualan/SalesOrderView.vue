@@ -1092,6 +1092,9 @@ const onExport = async () => {
           row.CetakStatusDisplay = `Sudah Dicetak ${cetakCount}x`;
         }
       }
+      if ("PerluApproval" in row) {
+        row.PerluApproval = approvalText(it.PerluApproval);
+      }
 
       return row;
     });
