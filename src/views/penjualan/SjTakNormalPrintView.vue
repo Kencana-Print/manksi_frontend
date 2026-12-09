@@ -223,11 +223,11 @@ const generateTxt = (withCodes = true) => {
     const maxLines = Math.max(namaLines.length, ketLines.length);
 
     allPhysicalRows.push(
-      `${padR(String(currentRowNo), 3)} ${padR(r.sjd_spk_nomor || "", SO_W)} ${padR(namaLines[0], NAMA_W)} ${padR(r.sjd_ukuran || "", 13)} ${padL(num(r.sjd_jumlah), 10)} ${padL(num(r.sjd_koli), 9)} ${padR(r.sjd_keterangan || "", KET_W)}`,
+      `${padR(String(currentRowNo), 3)} ${padR(r.sjd_spk_nomor || "", SO_W)} ${padR(namaLines[0], NAMA_W)} ${padR(r.sjd_ukuran || "", 13)} ${padL(num(r.sjd_jumlah), 10)} ${padL(num(r.sjd_koli), 9)} ${padR(ketLines[0], KET_W)}`,
     );
     for (let i = 1; i < maxLines; i++) {
       allPhysicalRows.push(
-        `${padR("", 3)} ${padR("", SO_W)} ${padR(namaLines[i] || "", NAMA_W)} ${padR("", 13)} ${padL("", 10)} ${padL("", 9)} ${padR("", KET_W)}`,
+        `${padR("", 3)} ${padR("", SO_W)} ${padR(namaLines[i] || "", NAMA_W)} ${padR("", 13)} ${padL("", 10)} ${padL("", 9)} ${padR(ketLines[i] || "", KET_W)}`,
       );
     }
     currentRowNo++;
