@@ -79,6 +79,19 @@ const selectedItem = computed(() => (selected.value[0] as unknown as PermintaanD
 
 // Tombol "Ubah" hanya untuk status Belum yang belum pernah diubah; selain itu "Lihat".
 // Aturan yang sama dicek ulang di form (data server) dan di backend saat simpan.
+// Tombol "Batal" hanya aktif jika status pengerjaan Belum DAN peminta = user login.
+// Tidak ada pengecualian admin. Aturan yang sama ditegakkan di backend.
+const isBolehBatal = (item?: { Peminta?: string; IsClosed?: string } | null) => {
+  const currentUser = (authStore.user?.kode || "").trim().toUpperCase();
+  return (
+    !!item &&
+    !!currentUser &&
+    item.IsClosed === "Belum" &&
+    (item.Peminta || "").trim().toUpperCase() === currentUser
+  );
+};
+const canBatalSelected = computed(() => isBolehBatal(selectedItem.value));
+
 const canUbahSelected = computed(() => {
   const item = selectedItem.value;
   return (
@@ -202,24 +215,11 @@ const onCetak = (item?: { Nomor: string }) => {
 
 // ── Hapus / Batalkan Data ──────────────────────────────────────────────
 const onDelete = async (item: { Nomor: string; Peminta?: string; IsClosed?: string }) => {
-  const currentUser = (authStore.user?.kode || "").toUpperCase();
-  const isOwner = (item.Peminta || "").toUpperCase() === currentUser;
-  const isAdmin =
-    authStore.user?.bagian?.toUpperCase() === "IT" ||
-    ["ADMIN", "DEVELOPER"].includes(authStore.user?.kode?.toUpperCase() || "");
-
-  if (!isOwner && !isAdmin) {
-    toast.warning("Anda hanya bisa membatalkan permintaan driver milik Anda sendiri.");
-    return;
-  }
-
-  if (item.IsClosed === "Close") {
-    toast.warning("Permintaan driver ini sudah selesai dan tidak bisa dibatalkan.");
-    return;
-  }
-
-  if (item.IsClosed === "Batal") {
-    toast.warning("Permintaan driver ini sudah dibatalkan.");
+  // Pengaman tambahan: tombol sudah disabled jika syarat tidak terpenuhi
+  if (!isBolehBatal(item)) {
+    toast.warning(
+      "Hanya permintaan milik Anda sendiri dengan status pengerjaan Belum yang bisa dibatalkan.",
+    );
     return;
   }
 
@@ -324,6 +324,7 @@ onMounted(() => {
     :edit-text="canUbahSelected ? 'Ubah' : 'Lihat'"
     :edit-icon="canUbahSelected ? IconPencil : IconEye"
     delete-text="Batal"
+    :delete-disabled="!canBatalSelected"
     :delete-icon="IconBan"
     :filter-state="filterState"
     search-placeholder="Cari nomor, peminta, customer, PIC, uraian..."
