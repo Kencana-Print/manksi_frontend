@@ -72,6 +72,8 @@ const props = withDefaults(
     editIcon?: any;
     deleteText?: string;
     deleteIcon?: any;
+    /** Nonaktifkan tombol hapus/batal secara kondisional (mis. berdasarkan record terpilih). */
+    deleteDisabled?: boolean;
     height?: string | number;
     fixedHeader?: boolean;
   }>(),
@@ -953,6 +955,7 @@ const resolvedRowProps = (data: any) => {
 
 // ── Delete confirmation ────────────────────────────────────────────────
 const requestDelete = async (item: any) => {
+  if (props.deleteDisabled) return;
   if (props.beforeDelete) {
     const allowed = await props.beforeDelete(item);
     if (!allowed) return; // gagal validasi → dialog tidak dibuka
@@ -1151,7 +1154,7 @@ watch(
           v-if="canShowDelete"
           size="small"
           color="error"
-          :disabled="!isSingleSelected"
+          :disabled="!isSingleSelected || deleteDisabled"
           @click="handleDelete(internalSelected[0])"
         >
           <template #prepend>
