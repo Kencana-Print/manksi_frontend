@@ -16,6 +16,8 @@ import {
   dashboardService,
   STATUS_BELI_LABEL,
   STATUS_BELI_PILIHAN,
+  type UmurKategori,
+  type UmurGrup,
 } from "@/services/dashboard/dashboardService";
 import {
   IconX,
@@ -5101,7 +5103,7 @@ const exportPpicExcel = async () => {
   }
 };
 
-// ── Dashboard Produksi Garmen: umur stok per lini ──
+// ── Dashboard Produksi Garmen: umur stok & outstanding per lini ──
 interface UmurLiniBucket {
   b0: number;
   b1: number;
@@ -5125,6 +5127,7 @@ interface UmurLiniItem {
   nama: string;
   lini: string;
   liniNama: string;
+  kategori: "BAHAN" | "KOMPONEN";
   stok: number | null;
   stokGudang: UmurLiniStokBahan[] | null;
   tglMasukTerakhir: string;
@@ -5134,6 +5137,29 @@ interface UmurLiniList {
   total: number;
   items: UmurLiniItem[];
 }
+interface UmurLiniDetailRow {
+  Nomor: string;
+  Tanggal: string;
+  Arah: string;
+  Asal?: string;
+  Tujuan?: string;
+  Keterangan?: string;
+  Minta?: number;
+  Realisasi?: number;
+  Terpakai?: number;
+  Jumlah: number;
+  Satuan: string;
+}
+
+const ULINI_KATEGORI: { value: UmurKategori; label: string }[] = [
+  { value: "", label: "Semua" },
+  { value: "BAHAN", label: "Bahan" },
+  { value: "KOMPONEN", label: "Komponen" },
+];
+const ULINI_SUB_BAHAN: Record<string, string> = {
+  GUDANG: "permintaan belum direalisasi",
+  CUTTING: "realisasi belum habis di-LHK",
+};
 
 const ULINI_PAGE = 50;
 const ULINI_BUCKET: {
@@ -5149,24 +5175,32 @@ const ULINI_BUCKET: {
 const umurColor = (hari: number) =>
   hari <= 7 ? C.good : hari <= 14 ? C.neutral : hari <= 30 ? C.warn : C.bad;
 
+// sama dengan aturan backend: hanya PCS/PC = komponen, selain itu = bahan
+const kategoriUlini = (satuan: string): "BAHAN" | "KOMPONEN" =>
+  ["PCS", "PC"].includes((satuan ?? "").trim().toUpperCase())
+    ? "KOMPONEN"
+    : "BAHAN";
+
+const ULINI_GRUP: UmurGrup[] = ["UMUR", "OUTSTANDING"];
+// Lipat & Koli ada di grup OUTSTANDING, lini lainnya di grup UMUR
+const grupOfLini = (lini: string): UmurGrup =>
+  lini === "LIPAT" || lini === "KOLI" ? "OUTSTANDING" : "UMUR";
+
 const uliniLoaded = ref(false);
 const isLoadingUlini = ref(false);
 const isLoadingUliniList = ref(false);
 const uliniJenis = ref<"CORPORATE" | "KAOSAN">("CORPORATE");
+const uliniKategori = ref<UmurKategori>("");
 const uliniLini = ref("");
 const uliniSummary = ref<UmurLiniSummary[]>([]);
 const uliniItems = ref<UmurLiniItem[]>([]);
-const uliniTotal = ref(0);
+const uliniTotals = reactive<Record<UmurGrup, number>>({
+  UMUR: 0,
+  OUTSTANDING: 0,
+});
+const uliniTotal = computed(() => uliniTotals.UMUR + uliniTotals.OUTSTANDING);
 let uliniReqId = 0;
 let uliniListReqId = 0;
-
-const fetchUliniList = (offset: number) =>
-  dashboardService.getUmurStokLiniList(
-    uliniJenis.value,
-    uliniLini.value,
-    ULINI_PAGE,
-    offset,
-  );
 
 const stokUlini = (it: UmurLiniItem) =>
   it.stok != null
@@ -5175,6 +5209,40 @@ const stokUlini = (it: UmurLiniItem) =>
         .map((q) => `${fmtDec(q.qty, 2)} ${q.satuan}`.trim())
         .join(" · ") || "—";
 
+type UliniHalaman = { g: UmurGrup; items: UmurLiniItem[]; total: number };
+
+// satu halaman per grup yang relevan; offset dihitung dari baris yang sudah dimuat per grup
+const ambilListUlini = async (append: boolean): Promise<UliniHalaman[]> => {
+  const grups = uliniLini.value ? [grupOfLini(uliniLini.value)] : ULINI_GRUP;
+  return Promise.all(
+    grups.map(async (g) => {
+      const offset = append
+        ? uliniItems.value.filter((i) => grupOfLini(i.lini) === g).length
+        : 0;
+      const res = await dashboardService.getUmurStokLiniList(
+        uliniJenis.value,
+        uliniLini.value,
+        ULINI_PAGE,
+        offset,
+        uliniKategori.value,
+        g,
+      );
+      const l = (res.data?.data ?? null) as UmurLiniList | null;
+      return { g, items: l?.items ?? [], total: l?.total ?? 0 };
+    }),
+  );
+};
+
+// gabung semua grup, umur terlama di atas
+const terapkanListUlini = (hasil: UliniHalaman[], append: boolean) => {
+  const baru = hasil.flatMap((h) => h.items);
+  uliniItems.value = (append ? [...uliniItems.value, ...baru] : baru).sort(
+    (a, b) => b.umur - a.umur,
+  );
+  if (!append) ULINI_GRUP.forEach((g) => (uliniTotals[g] = 0));
+  hasil.forEach((h) => (uliniTotals[h.g] = h.total));
+};
+
 const loadUlini = async () => {
   if (!showPpic.value) return;
   const myReq = ++uliniReqId;
@@ -5182,15 +5250,23 @@ const loadUlini = async () => {
   isLoadingUlini.value = true;
   loadFailed.Ulini = false;
   try {
-    const [sum, list] = await Promise.all([
-      dashboardService.getUmurStokLiniSummary(uliniJenis.value),
-      fetchUliniList(0),
+    const [sums, hasil] = await Promise.all([
+      Promise.all(
+        ULINI_GRUP.map((g) =>
+          dashboardService.getUmurStokLiniSummary(
+            uliniJenis.value,
+            uliniKategori.value,
+            g,
+          ),
+        ),
+      ),
+      ambilListUlini(false),
     ]);
     if (myReq !== uliniReqId) return;
-    uliniSummary.value = (sum.data?.data ?? []) as UmurLiniSummary[];
-    const l = (list.data?.data ?? null) as UmurLiniList | null;
-    uliniItems.value = l?.items ?? [];
-    uliniTotal.value = l?.total ?? 0;
+    uliniSummary.value = sums.flatMap(
+      (r) => (r.data?.data ?? []) as UmurLiniSummary[],
+    );
+    terapkanListUlini(hasil, false);
     uliniLoaded.value = true;
   } catch {
     if (myReq === uliniReqId) loadFailed.Ulini = true;
@@ -5203,6 +5279,7 @@ watch(uliniJenis, () => {
   uliniLini.value = "";
   loadUlini();
 });
+watch(uliniKategori, () => loadUlini());
 
 // klik card lini = filter tabel; klik lagi = batal filter
 const pilihUliniLini = async (kode: string) => {
@@ -5210,11 +5287,9 @@ const pilihUliniLini = async (kode: string) => {
   const myReq = ++uliniListReqId;
   isLoadingUliniList.value = true;
   try {
-    const res = await fetchUliniList(0);
+    const hasil = await ambilListUlini(false);
     if (myReq !== uliniListReqId) return;
-    const l = (res.data?.data ?? null) as UmurLiniList | null;
-    uliniItems.value = l?.items ?? [];
-    uliniTotal.value = l?.total ?? 0;
+    terapkanListUlini(hasil, false);
   } catch {
     if (myReq === uliniListReqId) loadFailed.Ulini = true;
   } finally {
@@ -5226,11 +5301,9 @@ const muatLagiUlini = async () => {
   const myReq = ++uliniListReqId;
   isLoadingUliniList.value = true;
   try {
-    const res = await fetchUliniList(uliniItems.value.length);
+    const hasil = await ambilListUlini(true);
     if (myReq !== uliniListReqId) return;
-    const l = (res.data?.data ?? null) as UmurLiniList | null;
-    uliniItems.value = [...uliniItems.value, ...(l?.items ?? [])];
-    uliniTotal.value = l?.total ?? uliniTotal.value;
+    terapkanListUlini(hasil, true);
   } catch {
     if (myReq === uliniListReqId) loadFailed.Ulini = true;
   } finally {
@@ -5238,26 +5311,75 @@ const muatLagiUlini = async () => {
   }
 };
 
+// ── Detail stok (klik angka stok) ──
+const ulDetailOpen = ref(false);
+const ulDetailItem = ref<UmurLiniItem | null>(null);
+const ulDetailRows = ref<UmurLiniDetailRow[]>([]);
+const isLoadingUlDetail = ref(false);
+const ulDetailError = ref(false);
+let ulDetailReqId = 0;
+
+const ulDetailGudang = computed(() => ulDetailItem.value?.lini === "GUDANG");
+const ulDetailCutting = computed(() => ulDetailItem.value?.lini === "CUTTING");
+const ulDetailMutasi = computed(
+  () => !!ulDetailItem.value && !ulDetailGudang.value && !ulDetailCutting.value,
+);
+const decDetailUlini = (r: UmurLiniDetailRow) =>
+  kategoriUlini(r.Satuan) === "KOMPONEN" ? 0 : 2;
+
+const bukaDetailUlini = async (it: UmurLiniItem) => {
+  const myReq = ++ulDetailReqId;
+  ulDetailItem.value = it;
+  ulDetailRows.value = [];
+  ulDetailError.value = false;
+  isLoadingUlDetail.value = true;
+  ulDetailOpen.value = true;
+  try {
+    const res = await dashboardService.getUmurStokLiniDetail(
+      uliniJenis.value,
+      it.lini,
+      it.spk,
+    );
+    if (myReq !== ulDetailReqId) return;
+    const rows = (res.data?.data ?? []) as UmurLiniDetailRow[];
+    // Gudang/Cutting: endpoint mengembalikan Bahan + Komponen satu SPK, saring sesuai baris yang diklik
+    ulDetailRows.value =
+      it.lini === "GUDANG" || it.lini === "CUTTING"
+        ? rows.filter((r) => kategoriUlini(r.Satuan) === it.kategori)
+        : rows;
+  } catch {
+    if (myReq === ulDetailReqId) ulDetailError.value = true;
+  } finally {
+    if (myReq === ulDetailReqId) isLoadingUlDetail.value = false;
+  }
+};
+
+const tutupDetailUlini = () => {
+  ulDetailReqId++;
+  ulDetailOpen.value = false;
+};
+
 const isExportingUlini = ref(false);
 
 const exportUliniExcel = async () => {
   isExportingUlini.value = true;
   try {
+    const grups: UmurGrup[] = ["UMUR", "OUTSTANDING"];
     const hasil = await Promise.all(
       PPIC_TABS.map(async (t) => {
-        const res = await dashboardService.getUmurStokLiniList(
-          t.value,
-          "",
-          100000,
-          0,
+        const res = await Promise.all(
+          grups.map((g) =>
+            dashboardService.getUmurStokLiniList(t.value, "", 100000, 0, "", g),
+          ),
         );
-        return {
-          tab: t,
-          data: (res.data?.data ?? null) as UmurLiniList | null,
-        };
+        const items = res.flatMap(
+          (r) =>
+            ((r.data?.data ?? null) as UmurLiniList | null)?.items ?? [],
+        );
+        return { tab: t, items };
       }),
     );
-    if (!hasil.some((h) => h.data?.items.length)) {
+    if (!hasil.some((h) => h.items.length)) {
       alert("Tidak ada data Umur Stok per Lini untuk diexport.");
       return;
     }
@@ -5266,17 +5388,19 @@ const exportUliniExcel = async () => {
       lini: string;
       spk: string;
       nama: string;
+      kategori: string;
       stok: number | null;
       bahan: string;
       tgl: string;
       umur: number;
     };
 
-    const sheets = hasil.map(({ tab, data }) => {
-      const rows: UliniExportRow[] = (data?.items ?? []).map((r) => ({
+    const sheets = hasil.map(({ tab, items }) => {
+      const rows: UliniExportRow[] = items.map((r) => ({
         lini: r.liniNama,
         spk: r.spk,
         nama: r.nama,
+        kategori: r.kategori === "BAHAN" ? "Bahan" : "Komponen",
         stok: r.stok,
         bahan: r.stok == null ? stokUlini(r) : "",
         tgl: r.tglMasukTerakhir,
@@ -5285,9 +5409,10 @@ const exportUliniExcel = async () => {
       return {
         name: tab.label,
         columns: [
-          { header: "Lini", key: "lini", width: 12 },
+          { header: "Lini", key: "lini", width: 14 },
           { header: "No. SPK", key: "spk", width: 20 },
           { header: "Nama SPK", key: "nama", width: 44 },
+          { header: "Kategori", key: "kategori", width: 12 },
           {
             header: "Stok (pcs)",
             key: "stok",
@@ -5295,8 +5420,8 @@ const exportUliniExcel = async () => {
             numFmt: "#,##0",
             align: "right" as const,
           },
-          { header: "Bahan (lini Gudang)", key: "bahan", width: 28 },
-          { header: "Mutasi Masuk Terakhir", key: "tgl", width: 22 },
+          { header: "Stok Bahan (Gudang/Cutting)", key: "bahan", width: 30 },
+          { header: "Tanggal Acuan Umur", key: "tgl", width: 20 },
           {
             header: "Umur (hari)",
             key: "umur",
@@ -12677,13 +12802,11 @@ const sisaClass = (item: any) => {
             </div>
           </v-col>
         </v-row>
-        <div class="manksi-panel content-panel">
+               <div class="manksi-panel content-panel">
           <div class="panel-header panel-header--orange">
             <IconPackage :size="14" :stroke-width="1.7" class="mr-1" />
-            Umur Stok per Lini
-            <span class="panel-header-sub ml-1"
-              >(SPK tahun berjalan · dihitung sejak mutasi masuk terakhir)</span
-            >
+            Umur Stok &amp; Outstanding per Lini
+            <span class="panel-header-sub ml-1">(SPK tahun berjalan)</span>
             <button
               class="knj-detail-btn ml-auto"
               style="border-color: var(--dsh-warn-soft); color: var(--dsh-warn)"
@@ -12708,14 +12831,26 @@ const sisaClass = (item: any) => {
             </v-tab>
           </v-tabs>
           <div class="panel-body">
+                      <div class="ulini-filter">
+              <button
+                v-for="k in ULINI_KATEGORI"
+                :key="k.value"
+                type="button"
+                class="ulini-chip"
+                :class="{ 'ulini-chip--on': uliniKategori === k.value }"
+                @click="uliniKategori = k.value"
+              >
+                {{ k.label }}
+              </button>
+            </div>
             <DashState v-if="isLoadingUlini" kind="loading" />
             <div v-else-if="uliniSummary.length">
               <div class="ulini-cards">
                 <button
-                  v-for="s in uliniSummary"
+               v-for="s in uliniSummary"
                   :key="s.lini"
                   type="button"
-                  class="ulini-card"
+                                  class="ulini-card"
                   :class="{ 'ulini-card--on': uliniLini === s.lini }"
                   @click="pilihUliniLini(s.lini)"
                 >
@@ -12736,7 +12871,7 @@ const sisaClass = (item: any) => {
                     {{
                       s.totalPcs != null
                         ? `${fmtDec(s.totalPcs, 0)} pcs`
-                        : "stok dalam satuan bahan"
+                        : (ULINI_SUB_BAHAN[s.lini] ?? "stok dalam satuan bahan")
                     }}
                   </div>
                   <div class="ulini-bar">
@@ -12754,27 +12889,41 @@ const sisaClass = (item: any) => {
                 <span v-for="b in ULINI_BUCKET" :key="b.key">
                   <i :style="{ background: b.color }"></i>{{ b.label }}
                 </span>
-                <span class="ulini-legend-hint"
-                  >Klik card untuk memfilter tabel</span
+                                <span class="ulini-legend-hint"
+                  >Klik card untuk memfilter tabel · klik angka stok untuk
+                  detail</span
                 >
+              </div>
+                          <div class="ulini-legend">
+                <span>
+                  Tanggal acuan umur: Gudang = permintaan tertua yang belum
+                  direalisasi · Cutting = realisasi terbaru yang masih bersisa ·
+                  QC Cutting, DC, Sewing, Lipat, Koli = mutasi masuk terakhir
+                  (Lipat dan Koli: outstanding yang belum dimutasi ke proses
+                  berikutnya, Koli sampai STBJ)
+                </span>
               </div>
 
               <div style="overflow: auto; max-height: 560px">
-                <table class="gb-tbl gb-tbl--sticky" style="min-width: 860px">
+                <table class="gb-tbl gb-tbl--sticky" style="min-width: 940px">
                   <thead>
                     <tr>
-                      <th style="width: 90px">Lini</th>
+                      <th style="width: 100px">Lini</th>
                       <th style="width: 160px">No. SPK</th>
                       <th>Nama SPK</th>
+                      <th style="width: 80px">Kategori</th>
                       <th class="tr" style="width: 170px">Stok</th>
-                      <th style="width: 130px">Mutasi Masuk Terakhir</th>
+                      <th style="width: 110px">Tgl Acuan</th>
                       <th class="tr" style="width: 100px">Umur (hari)</th>
                       <!-- ruang kosong supaya angka tidak tertutup bubble chat AI -->
                       <th style="width: 64px"></th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="r in uliniItems" :key="r.lini + r.spk">
+                    <tr
+                      v-for="r in uliniItems"
+                      :key="`${r.lini}|${r.spk}|${r.kategori}`"
+                    >
                       <td>{{ r.liniNama }}</td>
                       <td
                         style="
@@ -12786,7 +12935,17 @@ const sisaClass = (item: any) => {
                         {{ r.spk }}
                       </td>
                       <td>{{ r.nama }}</td>
-                      <td class="tr">{{ stokUlini(r) }}</td>
+                      <td>{{ r.kategori === "BAHAN" ? "Bahan" : "Komponen" }}</td>
+                      <td class="tr">
+                        <button
+                          type="button"
+                          class="ulini-stok-link"
+                          title="Lihat detail"
+                          @click="bukaDetailUlini(r)"
+                        >
+                          {{ stokUlini(r) }}
+                        </button>
+                      </td>
                       <td>{{ r.tglMasukTerakhir }}</td>
                       <td class="tr">
                         <span
@@ -12798,12 +12957,12 @@ const sisaClass = (item: any) => {
                       <td></td>
                     </tr>
                     <tr v-if="!uliniItems.length && !isLoadingUliniList">
-                      <td colspan="7" class="text-center text-grey py-3">
-                        Tidak ada stok di lini ini
+                      <td colspan="8" class="text-center text-grey py-3">
+                        Tidak ada data di lini ini
                       </td>
                     </tr>
                     <tr v-if="isLoadingUliniList">
-                      <td colspan="7" class="text-center text-grey py-3">
+                      <td colspan="8" class="text-center text-grey py-3">
                         Memuat...
                       </td>
                     </tr>
@@ -12823,10 +12982,98 @@ const sisaClass = (item: any) => {
                 </button>
               </div>
             </div>
+            <div v-else class="text-center text-grey py-3">
+              Tidak ada data
+            </div>
           </div>
         </div>
       </v-window-item>
     </v-window>
+
+        <v-dialog v-model="ulDetailOpen" max-width="900px" scrollable>
+      <v-card rounded="lg">
+        <div class="ulini-dlg-head">
+          <div>
+            <div class="ulini-dlg-title">
+              {{ ulDetailItem?.liniNama }} · {{ ulDetailItem?.spk }}
+            </div>
+            <div class="ulini-dlg-sub">
+              {{ ulDetailItem?.nama }} ·
+              {{ ulDetailItem?.kategori === "BAHAN" ? "Bahan" : "Komponen" }}
+              · stok {{ ulDetailItem ? stokUlini(ulDetailItem) : "" }}
+            </div>
+          </div>
+          <v-btn icon variant="text" size="small" @click="tutupDetailUlini">
+            <IconX :size="16" :stroke-width="2" />
+          </v-btn>
+        </div>
+        <div class="ulini-dlg-body">
+          <DashState v-if="isLoadingUlDetail" kind="loading" />
+          <div v-else-if="ulDetailError" class="text-center text-grey py-3">
+            Gagal memuat detail
+          </div>
+          <table v-else class="gb-tbl gb-tbl--sticky" style="min-width: 640px">
+            <thead>
+              <tr>
+                <th style="width: 150px">Nomor</th>
+                <th style="width: 90px">Tanggal</th>
+                <th style="width: 90px">Arah</th>
+                <th v-if="ulDetailMutasi">Asal → Tujuan</th>
+                <th v-else>Bahan</th>
+                <th v-if="ulDetailGudang" class="tr">Diminta</th>
+                <th v-if="ulDetailGudang || ulDetailCutting" class="tr">
+                  Realisasi
+                </th>
+                <th v-if="ulDetailCutting" class="tr">Terpakai</th>
+                <th class="tr">
+                  {{ ulDetailMutasi ? "Jumlah" : "Sisa" }}
+                </th>
+                <th style="width: 60px">Satuan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(r, i) in ulDetailRows" :key="r.Nomor + i">
+                <td class="ulini-mono">{{ r.Nomor }}</td>
+                <td>{{ r.Tanggal }}</td>
+                <td>
+                  <span
+                    class="ulini-arah"
+                    :class="{
+                      'ulini-arah--keluar': r.Arah === 'KELUAR',
+                      'ulini-arah--masuk': r.Arah === 'MASUK',
+                    }"
+                    >{{ r.Arah }}</span
+                  >
+                </td>
+                <td v-if="ulDetailMutasi">
+                  {{ r.Asal }} → {{ r.Tujuan }}
+                  <span v-if="r.Keterangan" class="ulini-dlg-sub">
+                    · {{ r.Keterangan }}</span
+                  >
+                </td>
+                <td v-else>{{ r.Keterangan }}</td>
+                <td v-if="ulDetailGudang" class="tr">
+                  {{ r.Minta != null ? fmtDec(r.Minta, 2) : "" }}
+                </td>
+                <td v-if="ulDetailGudang || ulDetailCutting" class="tr">
+                  {{ r.Realisasi != null ? fmtDec(r.Realisasi, 2) : "" }}
+                </td>
+                <td v-if="ulDetailCutting" class="tr">
+                  {{ r.Terpakai != null ? fmtDec(r.Terpakai, 2) : "" }}
+                </td>
+                <td class="tr">{{ fmtDec(r.Jumlah, decDetailUlini(r)) }}</td>
+                <td>{{ r.Satuan }}</td>
+              </tr>
+              <tr v-if="!ulDetailRows.length">
+                <td colspan="9" class="text-center text-grey py-3">
+                  Tidak ada data
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </v-card>
+    </v-dialog>
 
     <!-- ════════════════════════════════════════
          DIALOG SPK URGENT (di luar v-window)
@@ -16070,5 +16317,71 @@ const sisaClass = (item: any) => {
 }
 .ulini-legend-hint {
   margin-left: auto;
+}
+.ulini-filter {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ulini-chip {
+  font: inherit;
+  font-size: 11px;
+  background: #fff;
+  border: 1px solid var(--dsh-line);
+  border-radius: 10px;
+  padding: 1px 10px;
+  color: var(--dsh-ink-2);
+  cursor: pointer;
+}
+.ulini-chip--on {
+  border-color: var(--dsh-accent);
+  color: var(--dsh-accent);
+  font-weight: 700;
+}
+.ulini-stok-link {
+  font: inherit;
+  font-size: 11px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--dsh-accent);
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+.ulini-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--dsh-line);
+}
+.ulini-dlg-title {
+  font-size: 11px;
+  font-weight: 700;
+}
+.ulini-dlg-sub {
+  font-size: 11px;
+  color: var(--dsh-ink-2);
+}
+.ulini-dlg-body {
+  padding: 10px 14px;
+  overflow: auto;
+  max-height: 70vh;
+  font-size: 11px;
+}
+.ulini-mono {
+  font-family: monospace;
+  font-weight: 600;
+}
+.ulini-arah {
+  font-weight: 700;
+  color: var(--dsh-ink-2);
+}
+.ulini-arah--masuk {
+  color: #2e7d32;
+}
+.ulini-arah--keluar {
+  color: #c62828;
 }
 </style>
