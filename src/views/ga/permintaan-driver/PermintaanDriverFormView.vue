@@ -26,6 +26,12 @@ const toast = useToast();
 const editNomor = computed(() => String(route.params.nomor || ""));
 const isEdit = computed(() => !!editNomor.value);
 
+// Mode Ubah: data lama boleh diedit HANYA jika status pengerjaan Belum
+// (pd_isclosed = 0) dan Keterangan Ubah Data masih kosong (belum pernah diubah).
+// Ditentukan dari data server saat form dibuka; backend mengecek ulang saat simpan.
+const canUbah = ref(false);
+const isReadonly = computed(() => isEdit.value && !canUbah.value);
+
 // Batas tanggal permintaan (H s.d. H+7) — WAJIB memakai tanggal SERVER (WIB),
 // bukan tanggal device, supaya tidak bisa dimanipulasi user.
 const serverToday = ref("");
@@ -83,6 +89,7 @@ const initialData: PermintaanDriverFormData = {
   jamKerja: "08:00:00",
   status: "Tidak",
   tglKerja: "",
+  noteUbah: "",
   items: [
     { spk: "", keterangan: "", penerima: "" },
   ],
@@ -245,7 +252,7 @@ const onSpkSelected = (spkItem: any) => {
 };
 
 const onSpkKeydown = (e: KeyboardEvent, idx: number) => {
-  if (e.key === "F1") {
+  if (e.key === "F1" && !isReadonly.value) {
     e.preventDefault();
     openSpkLookup(idx);
   }
@@ -329,8 +336,13 @@ const onSpkBlur = async (row: PermintaanDriverDetailItem, idx: number) => {
 
 // ── Validasi Form Sesuai Delphi 7 ─────────────────────────────────────
 const onValidate = async () => {
-  if (isEdit.value) {
-    toast.info("Data inputan yang pernah disimpan sebelumnya tidak boleh disimpan ulang.");
+  if (isReadonly.value) {
+    toast.info("Data ini tidak dapat diubah (bukan status Belum atau sudah pernah diubah).");
+    return;
+  }
+
+  if (isEdit.value && !formData.value.noteUbah?.trim()) {
+    toast.warning("Alasan Ubah Data harus diisi.");
     return;
   }
 
@@ -377,9 +389,13 @@ const onValidate = async () => {
 
   // Delphi line 246: jika tanggal kerja = hari ini (server) dan jam kerja < jam minta
   // maka 'Isi Estimasi jam kerja yg benar.'
+  // Saat Ubah, acuannya jam server sekarang (jam minta asli bisa sudah lewat lama).
+  const jamAcuan = isEdit.value
+    ? serverNow.value
+    : formData.value.jamMinta || "";
   if (
     tglKerja === serverToday.value &&
-    formData.value.jamKerja < (formData.value.jamMinta || "")
+    formData.value.jamKerja < jamAcuan
   ) {
     toast.warning("Isi Estimasi jam kerja yg benar.");
     return;
@@ -427,6 +443,7 @@ onMounted(async () => {
         jamKerja: d.jamKerja || "08:00:00",
         status: d.status || "Tidak",
         tglKerja: d.tglKerja || d.tanggal,
+        noteUbah: d.noteUbah || "",
         items: (d.items || []).map((x) => ({
           spk: x.SPK,
           keterangan: x.Keterangan,
@@ -436,6 +453,23 @@ onMounted(async () => {
 
       if (!formData.value.items.length) {
         formData.value.items = [{ spk: "", keterangan: "", penerima: "" }];
+      }
+
+      canUbah.value =
+        Number(d.isClosed ?? 0) === 0 && !(d.noteUbah || "").trim();
+
+      // SPK yang sudah tersimpan dianggap valid (tidak perlu dicek ulang saat blur)
+      formData.value.items.forEach((it) => {
+        it._lastValidatedSpk = (it.spk || "").trim().toUpperCase();
+      });
+
+      // Mode Ubah butuh batas tanggal dari server untuk validasi tanggal kerja
+      if (canUbah.value) {
+        try {
+          await loadDateRange();
+        } catch (err) {
+          toastDateRangeError(err);
+        }
       }
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Gagal memuat data Permintaan Driver.");
@@ -464,11 +498,17 @@ onMounted(async () => {
 
 <template>
   <BaseForm
-    :title="isEdit ? 'Lihat Permintaan Driver' : 'Permintaan Driver'"
+    :title="
+      isEdit
+        ? canUbah
+          ? 'Ubah Permintaan Driver'
+          : 'Lihat Permintaan Driver'
+        : 'Permintaan Driver'
+    "
     menu-id="612"
     :icon="IconSteeringWheel"
     :is-saving="isSaving"
-    :disabled-save="isEdit"
+    :disabled-save="isReadonly"
     :item-name="isEdit ? `Permintaan Driver ${editNomor}` : 'Permintaan Driver'"
     v-model:show-save-dialog="showSaveDialog"
     v-model:show-cancel-dialog="showCancelDialog"
@@ -558,7 +598,7 @@ onMounted(async () => {
               type="text"
               v-model="formData.pengambilan"
               class="delphi-ctrl ctrl-text"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             />
           </div>
         </div>
@@ -571,7 +611,7 @@ onMounted(async () => {
               type="text"
               v-model="formData.customer"
               class="delphi-ctrl ctrl-text"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             />
           </div>
         </div>
@@ -584,7 +624,7 @@ onMounted(async () => {
               type="text"
               v-model="formData.pic"
               class="delphi-ctrl ctrl-text"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             />
           </div>
         </div>
@@ -597,7 +637,7 @@ onMounted(async () => {
               v-model="formData.uraian"
               rows="3"
               class="delphi-ctrl ctrl-textarea"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             ></textarea>
           </div>
         </div>
@@ -612,7 +652,7 @@ onMounted(async () => {
               class="delphi-ctrl ctrl-date"
               :min="minTglKerja"
               :max="maxTglKerja"
-              :disabled="isEdit"
+              :disabled="isReadonly"
               @change="onChangeTglKerja(formData.tglKerja)"
             />
             <input
@@ -620,7 +660,7 @@ onMounted(async () => {
               step="1"
               v-model="formData.jamKerja"
               class="delphi-ctrl ctrl-time ml-2"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             />
           </div>
         </div>
@@ -629,11 +669,29 @@ onMounted(async () => {
         <div class="delphi-row">
           <label class="delphi-lbl">Status Pekerjaan</label>
           <div class="delphi-val">
-            <select v-model="formData.status" class="delphi-ctrl ctrl-select" :disabled="isEdit">
+            <select v-model="formData.status" class="delphi-ctrl ctrl-select" :disabled="isReadonly">
               <option value="Tidak">Tidak</option>
               <option value="Urgent">Urgent</option>
               <option value="Top Urgent">Top Urgent</option>
             </select>
+          </div>
+        </div>
+
+        <!-- Row: Alasan Ubah Data (wajib saat Ubah; tampil read-only jika sudah pernah diubah) -->
+        <div v-if="isEdit && (canUbah || formData.noteUbah)" class="delphi-row">
+          <label class="delphi-lbl align-top">Alasan Ubah Data</label>
+          <div class="delphi-val">
+            <textarea
+              v-model="formData.noteUbah"
+              rows="2"
+              maxlength="100"
+              class="delphi-ctrl ctrl-textarea"
+              :readonly="isReadonly"
+              :placeholder="canUbah ? 'Wajib diisi: alasan perubahan data (hanya diperbolehkan 1x melakukan perubahan data)' : ''"
+            ></textarea>
+            <div v-if="canUbah" class="text-caption text-medium-emphasis text-right">
+              {{ (formData.noteUbah || "").length }}/100
+            </div>
           </div>
         </div>
 
@@ -649,7 +707,7 @@ onMounted(async () => {
                 <span>Barang/Dokumen yang dibawa</span>
               </div>
               <v-btn
-                v-if="!isEdit"
+                v-if="!isReadonly"
                 type="button"
                 size="x-small"
                 color="success"
@@ -690,7 +748,7 @@ onMounted(async () => {
                           v-model="item.spk"
                           class="cell-input"
                           placeholder="F1 / SPK"
-                          :readonly="isEdit"
+                          :readonly="isReadonly"
                           style="
                             text-transform: uppercase;
                             font-weight: 600;
@@ -701,7 +759,7 @@ onMounted(async () => {
                           @blur="onSpkBlur(item, Number(index))"
                         />
                         <button
-                          v-if="!isEdit"
+                          v-if="!isReadonly"
                           type="button"
                           class="cell-search-btn"
                           @click="openSpkLookup(Number(index))"
@@ -718,7 +776,7 @@ onMounted(async () => {
                         v-model="item.keterangan"
                         class="cell-input"
                         placeholder="..."
-                        :readonly="isEdit"
+                        :readonly="isReadonly"
                       />
                     </td>
 
@@ -729,15 +787,15 @@ onMounted(async () => {
                         v-model="item.penerima"
                         class="cell-input"
                         placeholder="Nama penerima..."
-                        :readonly="isEdit"
-                        @keydown.enter.prevent="!isEdit && onPenerimaEnter(Number(index))"
+                        :readonly="isReadonly"
+                        @keydown.enter.prevent="!isReadonly && onPenerimaEnter(Number(index))"
                       />
                     </td>
 
                     <!-- Kolom Hapus -->
                     <td class="text-center">
                       <v-btn
-                        v-if="!isEdit"
+                        v-if="!isReadonly"
                         type="button"
                         size="x-small"
                         variant="text"
