@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from "vue";
+import { ref, onMounted, watch, computed, nextTick } from "vue";
 import { useToast } from "vue-toastification";
 import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/authStore";
@@ -181,6 +181,10 @@ const activeDetailIndex = ref(-1); // Mencatat baris mana yang sedang diedit
 const showPrintConfirm = ref(false);
 const savedNomor = ref("");
 
+// Watcher keterangan baru boleh jalan setelah data edit selesai dimuat,
+// supaya perubahan nilai akibat fetchData tidak menimpa rincian tersimpan.
+const siapWatchKeterangan = ref(false);
+
 onMounted(async () => {
   // 1. Fetch Komponen untuk Grid
   try {
@@ -210,11 +214,12 @@ onMounted(async () => {
     cabangOptions.value = ["P01", "P02", "P04", "P05"]; // Fallback
   }
 
-  // --- 3. TAMBAHKAN KODE INI UNTUK MEMICU REQUEST DATA EDIT ---
+  // --- 3. Muat data edit ---
   if (isEditMode.value) {
     await fetchData();
   }
-  // -----------------------------------------------------------
+  await nextTick();
+  siapWatchKeterangan.value = true;
 });
 
 const addRow = () => {
@@ -370,6 +375,7 @@ const doNotPrint = () => {
 watch(
   () => formData.value.keterangan,
   () => {
+    if (!siapWatchKeterangan.value) return;
     if (formData.value.spk) {
       onSpkSelected({
         Nomor: formData.value.spk,
