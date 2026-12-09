@@ -19,6 +19,7 @@ export interface PermintaanDriverRow {
   Driver: string;
   Hari_Kerja: string;
   Keterangan_Ubah: string;
+  Keterangan_Driver: string;
 }
 
 export interface PermintaanDriverDetailRow {

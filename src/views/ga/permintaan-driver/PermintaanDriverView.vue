@@ -134,6 +134,7 @@ const headers = [
   { title: "Hari Kerja", key: "Hari_Kerja", width: "110px" },
   { title: "Driver", key: "Driver", width: "110px" },
   { title: "Status Pengerjaan", key: "IsClosed", width: "110px" },
+  { title: "Keterangan Driver", key: "Keterangan_Driver", width: "220px" },
   { title: "Alasan Ubah Data", key: "Keterangan_Ubah", width: "220px" },
 ];
 
@@ -253,6 +254,7 @@ const exportColumns: ExcelColumn[] = [
   { header: "Hari Kerja", key: "Hari_Kerja", width: 14, align: "center" },
   { header: "Driver", key: "Driver", width: 16, align: "left" },
   { header: "Status Pengerjaan", key: "IsClosed", width: 16, align: "center" },
+  { header: "Keterangan Driver", key: "Keterangan_Driver", width: 35, align: "left" },
   { header: "Alasan Ubah Data", key: "Keterangan_Ubah", width: 35, align: "left" },
 ];
 
