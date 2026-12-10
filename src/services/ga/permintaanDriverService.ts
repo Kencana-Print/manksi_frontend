@@ -20,6 +20,9 @@ export interface PermintaanDriverRow {
   Hari_Kerja: string;
   Keterangan_Ubah: string;
   Keterangan_Driver: string;
+  Alasan_Batal: string;
+  Jam_Ket_Driver: string;
+  TglKerjaHariIni: number;
 }
 
 export interface PermintaanDriverDetailRow {
@@ -87,6 +90,7 @@ export const permintaanDriverService = {
         isCancel: number;
         driver: string;
         noteUbah: string;
+        tglKerjaHariIni: number;
         items: PermintaanDriverDetailRow[];
       };
     }>(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`),
@@ -120,6 +124,8 @@ export const permintaanDriverService = {
   update: (nomor: string, data: PermintaanDriverFormData) =>
     api.put(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`, data),
 
-  deleteData: (nomor: string) =>
-    api.delete(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`),
+  deleteData: (nomor: string, alasanBatal: string) =>
+    api.delete(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`, {
+      data: { alasanBatal },
+    }),
 };
