@@ -100,101 +100,6 @@
                         />
                     </div>
 
-                    <!-- Jenis PO -->
-                    <div class="fr">
-                        <label class="lbl">Jenis PO</label>
-                        <div
-                            class="d-flex align-center ga-3 flex-1 font-size-11"
-                        >
-                            <label
-                                class="ck"
-                                :class="{ 'ck-disabled': !isJenisPoEnabled(0) }"
-                            >
-                                <input
-                                    type="radio"
-                                    name="jenisPo"
-                                    :value="0"
-                                    :checked="formData.jenisPo === 0"
-                                    :disabled="!isJenisPoEnabled(0)"
-                                    @change="handleJenisPoChange(0)"
-                                />
-                                <span>Bahan</span>
-                            </label>
-                            <label
-                                class="ck"
-                                :class="{ 'ck-disabled': !isJenisPoEnabled(1) }"
-                            >
-                                <input
-                                    type="radio"
-                                    name="jenisPo"
-                                    :value="1"
-                                    :checked="formData.jenisPo === 1"
-                                    :disabled="!isJenisPoEnabled(1)"
-                                    @change="handleJenisPoChange(1)"
-                                />
-                                <span>Bahan Baku</span>
-                            </label>
-                            <label
-                                class="ck"
-                                :class="{ 'ck-disabled': !isJenisPoEnabled(2) }"
-                            >
-                                <input
-                                    type="radio"
-                                    name="jenisPo"
-                                    :value="2"
-                                    :checked="formData.jenisPo === 2"
-                                    :disabled="!isJenisPoEnabled(2)"
-                                    @change="handleJenisPoChange(2)"
-                                />
-                                <span>Celup</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Khusus PO Celup: PO Greige & MPPB -->
-                    <template v-if="formData.jenisPo === 2">
-                        <div class="fr">
-                            <label class="lbl">PO Greige</label>
-                            <div class="igrp flex-1">
-                                <input
-                                    v-model="formData.poGreige"
-                                    class="inp cursor-pointer"
-                                    placeholder="Pilih PO Greige..."
-                                    readonly
-                                    @click="openPoGreigeSearch"
-                                />
-                                <button
-                                    type="button"
-                                    class="blkp"
-                                    title="Cari PO Greige"
-                                    @click="openPoGreigeSearch"
-                                >
-                                    <IconSearch :size="13" />
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="fr">
-                            <label class="lbl">No. MPPB</label>
-                            <div class="igrp flex-1">
-                                <input
-                                    v-model="formData.mppbNomor"
-                                    class="inp cursor-pointer"
-                                    placeholder="Pilih MPPB..."
-                                    readonly
-                                    @click="openMppbSearch"
-                                />
-                                <button
-                                    type="button"
-                                    class="blkp"
-                                    title="Cari MPPB"
-                                    @click="openMppbSearch"
-                                >
-                                    <IconSearch :size="13" />
-                                </button>
-                            </div>
-                        </div>
-                    </template>
 
                     <!-- Nomor Permintaan -->
                     <div class="fr">
@@ -1114,15 +1019,7 @@ const isFormValid = computed(() => {
     return true;
 });
 
-// Menentukan apakah radio button jenis PO harus di-disable
-const isJenisPoEnabled = (jenis: 0 | 1 | 2) => {
-    if (!isNewEntry.value) {
-        // Hanya jenis PO yang sudah dipilih yang boleh aktif di mode edit
-        return formData.jenisPo === jenis;
-    }
-    // Jika New Entry, semua aktif
-    return true;
-};
+
 
 const getPinStatusColor = (status: string) => {
     switch (status) {
@@ -1247,18 +1144,7 @@ const handlePpnToggle = () => {
     hitung();
 };
 
-const handleJenisPoChange = (jenis: 0 | 1 | 2) => {
-    // ufrmPO.rbBahanClick (Logic utama untuk visibility)
-    if (!isNewEntry.value && formData.jenisPo !== jenis) return; // Stop jika edit dan mencoba ganti jenis
 
-    formData.jenisPo = jenis;
-
-    // Clear detail/komitmen yang tidak relevan saat berganti jenis
-    formData.detail = [createEmptyDetail()];
-    formData.commitments = [createEmptyCommitment()];
-    formData.rolls = [];
-    formData.poGreige = "";
-};
 
 // Jenis PO selain MMT berpindah ke form PO Bahan (garmen).
 const onPilihJenis = (v: number | "MMT") => {
@@ -1862,7 +1748,7 @@ const loaddataall = async (nomor: string) => {
         formData.supAlamat = data.SupAlamat;
         formData.supKota = data.SupKota;
 
-        formData.jenisPo = data.JenisPo;
+        formData.jenisPo = 0; // MMT: selalu Bahan
         formData.poGreige = data.PoGreige || "";
 
         // FIX NOMOR PERMINTAAN: Ambil dari key baru hasil mapping backend
