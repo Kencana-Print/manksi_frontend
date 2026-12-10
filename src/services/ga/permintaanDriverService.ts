@@ -18,6 +18,11 @@ export interface PermintaanDriverRow {
   pd_iscancel: number;
   Driver: string;
   Hari_Kerja: string;
+  Keterangan_Ubah: string;
+  Keterangan_Driver: string;
+  Alasan_Batal: string;
+  Jam_Ket_Driver: string;
+  TglKerjaHariIni: number;
 }
 
 export interface PermintaanDriverDetailRow {
@@ -48,7 +53,8 @@ export interface PermintaanDriverFormData {
   uraian: string;
   jamKerja: string;
   status: string;
-  hariKerja: "Hari Ini" | "Besok";
+  tglKerja: string;
+  noteUbah?: string;
   items: PermintaanDriverDetailItem[];
 }
 
@@ -83,6 +89,8 @@ export const permintaanDriverService = {
         isClosed: number;
         isCancel: number;
         driver: string;
+        noteUbah: string;
+        tglKerjaHariIni: number;
         items: PermintaanDriverDetailRow[];
       };
     }>(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`),
@@ -92,6 +100,17 @@ export const permintaanDriverService = {
       "/ga/permintaan-driver/generate-nomor",
       { params: { tanggal } },
     ),
+
+  getDateRange: () =>
+    api.get<{
+      success: boolean;
+      data: {
+        today: string;
+        minTgl: string;
+        maxTgl: string;
+        nowTime: string;
+      };
+    }>("/ga/permintaan-driver/date-range"),
 
   searchSpk: (q: string) =>
     api.get<{
@@ -105,6 +124,8 @@ export const permintaanDriverService = {
   update: (nomor: string, data: PermintaanDriverFormData) =>
     api.put(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`, data),
 
-  deleteData: (nomor: string) =>
-    api.delete(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`),
+  deleteData: (nomor: string, alasanBatal: string) =>
+    api.delete(`/ga/permintaan-driver/${encodeURIComponent(nomor)}`, {
+      data: { alasanBatal },
+    }),
 };

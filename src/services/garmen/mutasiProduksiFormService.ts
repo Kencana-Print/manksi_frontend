@@ -1,6 +1,76 @@
 import api from "@/services/api";
 
+export interface PraLhkMenunggu {
+  tanggal: string;
+  cab: string;
+  line: string;
+  spk: string;
+  namaSpk: string;
+  leader: string;
+  kiriman: number;
+  baik: number;
+  bs: number;
+}
+export interface PraLhkBaris {
+  id: number;
+  plsId: number;
+  kode: string;
+  nama: string;
+  size: string;
+  baik: number;
+  bs: number;
+  leader: string;
+  keterangan: string;
+  jam: string;
+}
+export interface PraLhkData {
+  ids: number[];
+  detail: {
+    kode: string;
+    nama: string;
+    size: string;
+    baik: number;
+    bs: number;
+  }[];
+  kiriman: PraLhkBaris[];
+}
+export interface PraLhkValidasiBody {
+  tanggal: string;
+  cab: string;
+  line: string;
+  spk: string;
+  ids: number[];
+  keterangan: string;
+  planNomor: string;
+  detail: {
+    kode: string;
+    size: string;
+    baik: number;
+    bsLini: number;
+    bsSablon: number;
+    bsKain: number;
+    gantiBs: number;
+  }[];
+}
+
 export const mutasiProduksiFormService = {
+  // Pra-LHK Sewing (input tablet)
+  getPraLhkMenunggu: () =>
+    api.get<{ data: PraLhkMenunggu[] }>("/garmen/pra-lhk-sewing/menunggu"),
+  getPraLhkValidasi: (params: {
+    tanggal: string;
+    cab: string;
+    line: string;
+    spk: string;
+  }) =>
+    api.get<{ data: PraLhkData }>("/garmen/pra-lhk-sewing/validasi", {
+      params,
+    }),
+  validasiPraLhk: (body: PraLhkValidasiBody) =>
+    api.post("/garmen/pra-lhk-sewing/validasi", body),
+  tolakPraLhk: (id: number, alasan: string) =>
+    api.post(`/garmen/pra-lhk-sewing/${id}/tolak`, { alasan }),
+
   // Gudang asal/tujuan berdasarkan jenis mutasi
   getGudangByMutasi: (cab: string, jenis: string) =>
     api.get("/garmen/mutasi-produksi-form/gudang-mutasi", {

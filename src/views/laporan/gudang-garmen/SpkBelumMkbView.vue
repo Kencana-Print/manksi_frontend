@@ -4,14 +4,21 @@ import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { spkBelumMkbService } from "@/services/laporan/gudang-garmen/spkBelumMkbService";
-import { IconFileAlert } from "@tabler/icons-vue";
 import { formatTanggal } from "@/utils/dateFormat";
+import { useRouter } from "vue-router";
+import { IconFileAlert } from "@tabler/icons-vue";
 
 // Import utility Excel baru Anda
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
 
 const toast = useToast();
 const menuId = "510";
+const router = useRouter();
+
+interface SoRow {
+  SPK: string;
+}
+const selected = ref<SoRow[]>([]);
 
 // Default awal bulan
 const getStartOfMonth = () => {
@@ -102,6 +109,15 @@ const onExport = async () => {
   }
 };
 
+// Cetak Sales Order di tab baru supaya filter dan hasil browse tidak hilang
+const onPrint = (row: SoRow) => {
+  const href = router.resolve({
+    name: "SalesOrderPrint",
+    params: { nomor: row.SPK },
+  }).href;
+  window.open(href, "_blank");
+};
+
 const fmtNum = (val: number) =>
   new Intl.NumberFormat("id-ID").format(Math.ceil(val || 0));
 </script>
@@ -116,9 +132,12 @@ const fmtNum = (val: number) =>
     item-value="SPK"
     :is-loading="isLoading"
     v-model:filterState="filterState"
+    v-model:selected="selected"
     :can-export="canExport"
+    has-print
     @refresh="fetchData"
     @export="onExport"
+    @print="onPrint"
   >
     <template #filter-left>
       <div class="f-group">

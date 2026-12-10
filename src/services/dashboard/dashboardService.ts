@@ -34,6 +34,9 @@ export interface PotensiPeriode {
   tahun: number;
 }
 
+export type UmurKategori = "" | "BAHAN" | "KOMPONEN";
+export type UmurGrup = "UMUR" | "OUTSTANDING";
+
 export const dashboardService = {
   getSpkUrgent: () => api.get("/dashboard/spk-urgent"),
   getSaldoKas: () => api.get("/dashboard/saldo-kas"),
@@ -361,6 +364,33 @@ export const dashboardService = {
   }) => api.post("/dashboard/outstanding-beli/progress", payload),
   getPpicOutstandingSpk: (jenis: "CORPORATE" | "KAOSAN") =>
     api.get("/dashboard/ppic-outstanding-spk", { params: { jenis } }),
+  getUmurStokLiniSummary: (
+    jenis: "CORPORATE" | "KAOSAN",
+    kategori: UmurKategori = "",
+    grup: UmurGrup = "UMUR",
+  ) =>
+    api.get("/dashboard/umur-stok-lini-summary", {
+      params: { jenis, kategori, grup },
+    }),
+  getUmurStokLiniList: (
+    jenis: "CORPORATE" | "KAOSAN",
+    lini = "",
+    limit = 50,
+    offset = 0,
+    kategori: UmurKategori = "",
+    grup: UmurGrup = "UMUR",
+  ) =>
+    api.get("/dashboard/umur-stok-lini-list", {
+      params: { jenis, lini, limit, offset, kategori, grup },
+    }),
+  getUmurStokLiniDetail: (
+    jenis: "CORPORATE" | "KAOSAN",
+    lini: string,
+    spk: string,
+  ) =>
+    api.get("/dashboard/umur-stok-lini-detail", {
+      params: { jenis, lini, spk },
+    }),
   getInkasoDashboard: () => api.get("/dashboard/inkaso-dashboard"),
   getInkasoSourceOptions: (
     namaCustomer = "",

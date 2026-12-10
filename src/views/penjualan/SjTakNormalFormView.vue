@@ -375,35 +375,35 @@ const barangInputValues = ref<Record<number, string>>({});
 const showBarangModal = ref(false);
 const activeRowKey = ref<number | null>(null);
 
-const addBarangByKode = async (kode: string, rowKey?: number) => {
-  const dup = fd.value.Detail.find((r) => r.Kode === kode);
-  if (dup) {
-    toast.warning("Kode ini sudah di inputkan.");
-    return;
-  }
-
+const addBarangByKode = async (kode: string) => {
   isLoadingBarang.value = true;
   try {
     const res = await svc.loadBarangDetail(kode, fd.value.Divisi);
-    const b = res.data.data;
+    const data = res.data.data;
+    const list = Array.isArray(data) ? data : [data];
 
-    if (rowKey !== undefined) {
-      const idx = fd.value.Detail.findIndex(
-        (r) => r._key === rowKey && !r.Kode,
+    // buang baris kosong supaya baris baru masuk di paling bawah
+    fd.value.Detail = fd.value.Detail.filter((r) => r.Kode);
+
+    let tambah = 0;
+    for (const b of list) {
+      const dup = fd.value.Detail.some(
+        (r) => r.Kode === b.Kode && r.Ukuran === b.Ukuran,
       );
-      if (idx !== -1) fd.value.Detail.splice(idx, 1);
+      if (dup) continue;
+      fd.value.Detail.push({
+        _key: _key++,
+        Kode: b.Kode,
+        Nama: b.Nama,
+        Ukuran: b.Ukuran,
+        JenisOrder: b.JenisOrder,
+        Jumlah: 0,
+        Koli: 0,
+        Keterangan: "",
+      });
+      tambah++;
     }
-
-    fd.value.Detail.push({
-      _key: _key++,
-      Kode: b.Kode,
-      Nama: b.Nama,
-      Ukuran: b.Ukuran,
-      JenisOrder: b.JenisOrder,
-      Jumlah: 0,
-      Koli: 0,
-      Keterangan: "",
-    });
+    if (!tambah) toast.warning("Kode ini sudah di inputkan.");
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Barang Tidak di temukan");
   } finally {
@@ -415,7 +415,7 @@ const addBarangByKode = async (kode: string, rowKey?: number) => {
 const onBarangInputEnter = async (rowKey: number) => {
   const val = (barangInputValues.value[rowKey] || "").trim();
   if (!val) return;
-  await addBarangByKode(val, rowKey);
+  await addBarangByKode(val);
   barangInputValues.value[rowKey] = "";
 };
 
@@ -449,7 +449,7 @@ const barangFetchFn = async (q: string, page: number, limit: number) => {
 
 const selectBarang = async (item: any) => {
   showBarangModal.value = false;
-  await addBarangByKode(item.Kode, activeRowKey.value ?? undefined);
+  await addBarangByKode(item.Kode);
   activeRowKey.value = null;
 };
 

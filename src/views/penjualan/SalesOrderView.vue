@@ -32,6 +32,7 @@ import {
   IconBan,
   IconSwitchHorizontal,
   IconEdit,
+  IconAlertTriangle,
 } from "@tabler/icons-vue";
 import { formatTanggal, formatTanggalJam } from "@/utils/dateFormat";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
@@ -202,6 +203,7 @@ const {
 // --- HEADERS ---
 const baseHeadersFront = [
   { title: "Nomor", key: "Nomor", width: "135px", fixed: true },
+
   { title: "SPK PPIC", key: "SpkPpic", width: "155px" },
   { title: "Tgl SPK PPIC", key: "TglSpkPpic", width: "110px", align: "center" },
   { title: "MO", key: "MO", width: "80px" },
@@ -222,6 +224,7 @@ const custHeadersMid = [{ title: "Customer", key: "Customer", width: "200px" }];
 const middleHeaders = [
   { title: "Nama Pesanan", key: "Nama", width: "250px" },
   { title: "Ukuran", key: "Ukuran", width: "100px" },
+  { title: "Perlu Approval", key: "PerluApproval", width: "190px" },
   { title: "Cab", key: "Cab", width: "60px", align: "center" },
   { title: "Workshop", key: "Workshop", width: "100px" },
   { title: "Pending", key: "Pending", width: "80px" },
@@ -405,6 +408,26 @@ const getNomorStyle = (ngedit: string) => {
   if (ngedit === "ACC") return "background-color: #388e3c; color: #fff;"; // Green
   return "";
 };
+
+// --- PENANDA CUSTOMER PRIORITAS & PERLU APPROVAL ---
+const APPROVAL_LABEL: Record<string, string> = {
+  PIUTANG: "Piutang > 90 hari",
+  HARGA0: "Harga 0",
+  PRIORITAS: "Klien Prioritas",
+  BATAL: "Pembatalan",
+  GANTI: "Ganti Qty/Kain",
+  NOPO: "Tanpa No. PO",
+};
+const approvalText = (v?: string | null) =>
+  (v ? v.split(",").filter(Boolean) : [])
+    .map((k) => APPROVAL_LABEL[k] ?? k)
+    .join(" · ");
+const isPrioritas = (v: unknown) =>
+  ["Y", "1"].includes(
+    String(v ?? "")
+      .trim()
+      .toUpperCase(),
+  );
 
 // --- HANDLERS ---
 onMounted(async () => {
@@ -1069,6 +1092,9 @@ const onExport = async () => {
           row.CetakStatusDisplay = `Sudah Dicetak ${cetakCount}x`;
         }
       }
+      if ("PerluApproval" in row) {
+        row.PerluApproval = approvalText(it.PerluApproval);
+      }
 
       return row;
     });
@@ -1349,6 +1375,19 @@ const submitRevisiPin = async () => {
             Tolak
           </div>
         </div>
+        <div class="legend-divider" />
+        <div class="legend-row">
+          <span class="legend-title">Penanda:</span>
+          <div class="legend-item">
+            <span class="apv-badge"
+              ><IconAlertTriangle :size="10" />Perlu approval</span
+            >
+          </div>
+          <div class="legend-item">
+            <span class="prio-name">Nama Customer</span>
+            Customer prioritas
+          </div>
+        </div>
       </div>
     </template>
 
@@ -1356,6 +1395,29 @@ const submitRevisiPin = async () => {
       <div class="nomor-cell" :style="getNomorStyle(item.Ngedit)">
         {{ item.Nomor }}
       </div>
+    </template>
+
+    <template #item.PerluApproval="{ item }">
+      <span
+        v-if="item.PerluApproval"
+        class="apv-badge"
+        :title="approvalText(item.PerluApproval)"
+      >
+        <IconAlertTriangle :size="12" />
+        {{ approvalText(item.PerluApproval) }}
+      </span>
+      <span v-else class="text-grey">-</span>
+    </template>
+
+    <template #item.Customer="{ item }">
+      <span
+        v-if="isPrioritas(item.CusPrioritas)"
+        class="prio-name"
+        title="Customer prioritas"
+      >
+        {{ item.Customer }}
+      </span>
+      <template v-else>{{ item.Customer }}</template>
     </template>
 
     <template #item.Nama="{ item }">
@@ -2721,6 +2783,26 @@ const submitRevisiPin = async () => {
 .sts-tolak {
   background: #757575;
   color: white;
+}
+.apv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px dashed #ef6c00;
+  border-radius: 3px;
+  background: #fff8e1;
+  color: #bf360c;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.prio-name {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1.5px solid #f9a825;
+  border-radius: 4px;
+  background: #fffde7;
 }
 
 .cetak-badge {

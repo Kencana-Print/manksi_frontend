@@ -10,6 +10,7 @@ import {
   type PermintaanDriverDetailItem,
 } from "@/services/ga/permintaanDriverService";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
+import { useAuthStore } from "@/stores/authStore";
 import {
   IconSteeringWheel,
   IconSearch,
@@ -22,30 +23,58 @@ import {
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+const authStore = useAuthStore();
 
 const editNomor = computed(() => String(route.params.nomor || ""));
 const isEdit = computed(() => !!editNomor.value);
 
-// ── Helpers Waktu & Tanggal ──────────────────────────────────────────
-const nowWIB = () =>
-  new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
+// Mode Ubah: data lama boleh diedit HANYA jika status pengerjaan Belum
+// (pd_isclosed = 0), Keterangan Ubah Data masih kosong (belum pernah diubah),
+// dan tanggal kerja (pd_tglkerja) bukan hari ini menurut tanggal server.
+// Ditentukan dari data server saat form dibuka; backend mengecek ulang saat simpan.
+const canUbah = ref(false);
+const isReadonly = computed(() => isEdit.value && !canUbah.value);
 
-const getTodayStr = () => {
-  const d = nowWIB();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// Batas tanggal permintaan (H s.d. H+7) — WAJIB memakai tanggal SERVER (WIB),
+// bukan tanggal device, supaya tidak bisa dimanipulasi user.
+const serverToday = ref("");
+const serverNow = ref("");
+const minTglKerja = ref("");
+const maxTglKerja = ref("");
+const dateRangeLoaded = ref(false);
+
+const loadDateRange = async () => {
+  const res = await permintaanDriverService.getDateRange();
+  const d = res.data?.data;
+  if (!d?.today || !d?.maxTgl) {
+    throw new Error("Range tanggal server tidak valid.");
+  }
+  serverToday.value = d.today;
+  serverNow.value = d.nowTime || "";
+  minTglKerja.value = d.minTgl || d.today;
+  maxTglKerja.value = d.maxTgl;
+  dateRangeLoaded.value = true;
+  return d;
 };
 
-const getNowTimeStr = () => {
-  const d = nowWIB();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+const toastDateRangeError = (err: any) => {
+  console.error("[PermintaanDriver] loadDateRange gagal:", err);
+  const status = err?.response?.status;
+  const reason =
+    err?.response?.data?.message || err?.message || "tidak diketahui";
+  toast.error(
+    `Gagal memuat tanggal server${status ? ` (HTTP ${status})` : ""}: ${reason}. Silakan muat ulang halaman.`,
+  );
 };
 
-// Hitung tipe jadwal otomatis sesuai logika Delphi 7:
-// if time > 13:30 -> Keterlaluan
+// Hitung tipe jadwal otomatis sesuai logika Delphi 7 (acuan tanggal server):
+// if tanggal kerja > hari ini -> Terjadwal
+// else if time > 13:30 -> Keterlaluan
 // else if time > 10:00 -> Tidak Terjadwal
 // else -> Terjadwal
-const hitungTipeJadwalOtomatis = (hariKerjaVal: string, jamStr: string) => {
-  if (hariKerjaVal === "Besok") return "Terjadwal";
+const hitungTipeJadwalOtomatis = (tglKerjaVal: string, jamStr: string) => {
+  if (!tglKerjaVal || !serverToday.value) return "Terjadwal";
+  if (tglKerjaVal > serverToday.value) return "Terjadwal";
   if (jamStr > "13:30:00") return "Keterlaluan";
   if (jamStr > "10:00:00") return "Tidak Terjadwal";
   return "Terjadwal";
@@ -53,16 +82,17 @@ const hitungTipeJadwalOtomatis = (hariKerjaVal: string, jamStr: string) => {
 
 const initialData: PermintaanDriverFormData = {
   nomor: "",
-  tanggal: getTodayStr(),
-  jamMinta: getNowTimeStr(),
-  tipeJadwal: hitungTipeJadwalOtomatis("Hari Ini", getNowTimeStr()),
+  tanggal: "",
+  jamMinta: "",
+  tipeJadwal: "Terjadwal",
   customer: "",
   pengambilan: "",
   pic: "",
   uraian: "",
   jamKerja: "08:00:00",
   status: "Tidak",
-  hariKerja: "Hari Ini",
+  tglKerja: "",
+  noteUbah: "",
   items: [
     { spk: "", keterangan: "", penerima: "" },
   ],
@@ -137,10 +167,12 @@ const {
   },
 });
 
-// ── Handler Radio Hari Kerja ──────────────────────────────────────────
-const onChangeHariKerja = (val: "Hari Ini" | "Besok") => {
-  formData.value.hariKerja = val;
-  formData.value.tipeJadwal = hitungTipeJadwalOtomatis(val, formData.value.jamMinta || getNowTimeStr());
+// ── Handler Tanggal Kerja ─────────────────────────────────────────────
+const onChangeTglKerja = (val: string) => {
+  formData.value.tipeJadwal = hitungTipeJadwalOtomatis(
+    val,
+    formData.value.jamMinta || serverNow.value,
+  );
 };
 
 // ── Detail Table Actions ──────────────────────────────────────────────
@@ -223,7 +255,7 @@ const onSpkSelected = (spkItem: any) => {
 };
 
 const onSpkKeydown = (e: KeyboardEvent, idx: number) => {
-  if (e.key === "F1") {
+  if (e.key === "F1" && !isReadonly.value) {
     e.preventDefault();
     openSpkLookup(idx);
   }
@@ -306,9 +338,14 @@ const onSpkBlur = async (row: PermintaanDriverDetailItem, idx: number) => {
 };
 
 // ── Validasi Form Sesuai Delphi 7 ─────────────────────────────────────
-const onValidate = () => {
-  if (isEdit.value) {
-    toast.info("Data inputan yang pernah disimpan sebelumnya tidak boleh disimpan ulang.");
+const onValidate = async () => {
+  if (isReadonly.value) {
+    toast.info("Data ini tidak dapat diubah (bukan milik Anda, bukan status Belum, sudah pernah diubah, atau tanggal kerja hari ini).");
+    return;
+  }
+
+  if (isEdit.value && !formData.value.noteUbah?.trim()) {
+    toast.warning("Alasan Ubah Data harus diisi.");
     return;
   }
 
@@ -325,11 +362,43 @@ const onValidate = () => {
     return;
   }
 
-  // Delphi line 246: if (RadioButton1.Checked) and (cxJamkerja.Time < time.Time) then
-  // 'Isi Estimasi jam kerja yg benar.'
+  // Batas tanggal harus berasal dari SERVER (bukan jam device)
+  if (!dateRangeLoaded.value) {
+    try {
+      await loadDateRange();
+    } catch (err) {
+      toastDateRangeError(err);
+      return;
+    }
+  }
+
+  // Validasi tanggal permintaan: hanya boleh H s/d H+7 (tanggal server)
+  const tglKerja = (formData.value.tglKerja || "").trim();
+  if (!tglKerja) {
+    toast.warning("Tanggal permintaan harus diisi.");
+    return;
+  }
+  if (tglKerja < minTglKerja.value || tglKerja > maxTglKerja.value) {
+    toast.warning(
+      `Tanggal permintaan hanya boleh antara hari ini (${minTglKerja.value}) s.d. H+7 (${maxTglKerja.value}) menurut tanggal server.`,
+    );
+    return;
+  }
+
+  if (!formData.value.jamKerja?.trim()) {
+    toast.warning("Estimasi jam kerja harus diisi.");
+    return;
+  }
+
+  // Delphi line 246: jika tanggal kerja = hari ini (server) dan jam kerja < jam minta
+  // maka 'Isi Estimasi jam kerja yg benar.'
+  // Saat Ubah, acuannya jam server sekarang (jam minta asli bisa sudah lewat lama).
+  const jamAcuan = isEdit.value
+    ? serverNow.value
+    : formData.value.jamMinta || "";
   if (
-    formData.value.hariKerja === "Hari Ini" &&
-    formData.value.jamKerja < (formData.value.jamMinta || "")
+    tglKerja === serverToday.value &&
+    formData.value.jamKerja < jamAcuan
   ) {
     toast.warning("Isi Estimasi jam kerja yg benar.");
     return;
@@ -365,8 +434,6 @@ onMounted(async () => {
       const d = res.data.data;
       if (!d) throw new Error("Data tidak ditemukan");
 
-      const isBesok = d.tglKerja && d.tglKerja !== d.tanggal;
-
       formData.value = {
         nomor: d.nomor,
         tanggal: d.tanggal,
@@ -378,7 +445,8 @@ onMounted(async () => {
         uraian: d.uraian || "",
         jamKerja: d.jamKerja || "08:00:00",
         status: d.status || "Tidak",
-        hariKerja: isBesok ? "Besok" : "Hari Ini",
+        tglKerja: d.tglKerja || d.tanggal,
+        noteUbah: d.noteUbah || "",
         items: (d.items || []).map((x) => ({
           spk: x.SPK,
           keterangan: x.Keterangan,
@@ -389,6 +457,28 @@ onMounted(async () => {
       if (!formData.value.items.length) {
         formData.value.items = [{ spk: "", keterangan: "", penerima: "" }];
       }
+
+      const currentUser = (authStore.user?.kode || "").trim().toUpperCase();
+      canUbah.value =
+        Number(d.isClosed ?? 0) === 0 &&
+        !(d.noteUbah || "").trim() &&
+        Number(d.tglKerjaHariIni) !== 1 &&
+        !!currentUser &&
+        (d.userPeminta || "").trim().toUpperCase() === currentUser;
+
+      // SPK yang sudah tersimpan dianggap valid (tidak perlu dicek ulang saat blur)
+      formData.value.items.forEach((it) => {
+        it._lastValidatedSpk = (it.spk || "").trim().toUpperCase();
+      });
+
+      // Mode Ubah butuh batas tanggal dari server untuk validasi tanggal kerja
+      if (canUbah.value) {
+        try {
+          await loadDateRange();
+        } catch (err) {
+          toastDateRangeError(err);
+        }
+      }
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Gagal memuat data Permintaan Driver.");
       goBack();
@@ -396,17 +486,37 @@ onMounted(async () => {
   } else {
     // Mode Create Baru: Nomor sengaja kosong karena nomor tercipta saat simpan
     formData.value.nomor = "";
+
+    // Ambil tanggal & jam dari SERVER (WIB), jangan dari jam device
+    try {
+      await loadDateRange();
+      formData.value.tanggal = serverToday.value;
+      formData.value.jamMinta = serverNow.value;
+      formData.value.tglKerja = serverToday.value;
+      formData.value.tipeJadwal = hitungTipeJadwalOtomatis(
+        formData.value.tglKerja,
+        formData.value.jamMinta,
+      );
+    } catch (err) {
+      toastDateRangeError(err);
+    }
   }
 });
 </script>
 
 <template>
   <BaseForm
-    :title="isEdit ? 'Lihat Permintaan Driver' : 'Permintaan Driver'"
+    :title="
+      isEdit
+        ? canUbah
+          ? 'Ubah Permintaan Driver'
+          : 'Lihat Permintaan Driver'
+        : 'Permintaan Driver'
+    "
     menu-id="612"
     :icon="IconSteeringWheel"
     :is-saving="isSaving"
-    :disabled-save="isEdit"
+    :disabled-save="isReadonly"
     :item-name="isEdit ? `Permintaan Driver ${editNomor}` : 'Permintaan Driver'"
     v-model:show-save-dialog="showSaveDialog"
     v-model:show-cancel-dialog="showCancelDialog"
@@ -496,7 +606,7 @@ onMounted(async () => {
               type="text"
               v-model="formData.pengambilan"
               class="delphi-ctrl ctrl-text"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             />
           </div>
         </div>
@@ -509,7 +619,7 @@ onMounted(async () => {
               type="text"
               v-model="formData.customer"
               class="delphi-ctrl ctrl-text"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             />
           </div>
         </div>
@@ -522,7 +632,7 @@ onMounted(async () => {
               type="text"
               v-model="formData.pic"
               class="delphi-ctrl ctrl-text"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             />
           </div>
         </div>
@@ -535,44 +645,31 @@ onMounted(async () => {
               v-model="formData.uraian"
               rows="3"
               class="delphi-ctrl ctrl-textarea"
-              :readonly="isEdit"
+              :readonly="isReadonly"
             ></textarea>
           </div>
         </div>
 
-        <!-- Row: Estimasi Jam kerja & Radio Hari Ini / Besok -->
+        <!-- Row: Tanggal dan Jam Permintaan (tanggal kerja + estimasi jam kerja) -->
         <div class="delphi-row">
-          <label class="delphi-lbl">Estimasi Jam kerja</label>
+          <label class="delphi-lbl">Tanggal dan Jam Permintaan</label>
           <div class="delphi-val d-flex align-center">
+            <input
+              type="date"
+              v-model="formData.tglKerja"
+              class="delphi-ctrl ctrl-date"
+              :min="minTglKerja"
+              :max="maxTglKerja"
+              :disabled="isReadonly"
+              @change="onChangeTglKerja(formData.tglKerja)"
+            />
             <input
               type="time"
               step="1"
               v-model="formData.jamKerja"
-              class="delphi-ctrl ctrl-time"
-              :readonly="isEdit"
+              class="delphi-ctrl ctrl-time ml-2"
+              :readonly="isReadonly"
             />
-            <div class="delphi-radio-group ml-4">
-              <label class="delphi-radio-item">
-                <input
-                  type="radio"
-                  value="Hari Ini"
-                  v-model="formData.hariKerja"
-                  :disabled="isEdit"
-                  @change="onChangeHariKerja('Hari Ini')"
-                />
-                <span>Hari Ini</span>
-              </label>
-              <label class="delphi-radio-item ml-6">
-                <input
-                  type="radio"
-                  value="Besok"
-                  v-model="formData.hariKerja"
-                  :disabled="isEdit"
-                  @change="onChangeHariKerja('Besok')"
-                />
-                <span>Besok</span>
-              </label>
-            </div>
           </div>
         </div>
 
@@ -580,11 +677,29 @@ onMounted(async () => {
         <div class="delphi-row">
           <label class="delphi-lbl">Status Pekerjaan</label>
           <div class="delphi-val">
-            <select v-model="formData.status" class="delphi-ctrl ctrl-select" :disabled="isEdit">
+            <select v-model="formData.status" class="delphi-ctrl ctrl-select" :disabled="isReadonly">
               <option value="Tidak">Tidak</option>
               <option value="Urgent">Urgent</option>
               <option value="Top Urgent">Top Urgent</option>
             </select>
+          </div>
+        </div>
+
+        <!-- Row: Alasan Ubah Data (wajib saat Ubah; tampil read-only jika sudah pernah diubah) -->
+        <div v-if="isEdit && (canUbah || formData.noteUbah)" class="delphi-row">
+          <label class="delphi-lbl align-top">Alasan Ubah Data</label>
+          <div class="delphi-val">
+            <textarea
+              v-model="formData.noteUbah"
+              rows="2"
+              maxlength="100"
+              class="delphi-ctrl ctrl-textarea"
+              :readonly="isReadonly"
+              :placeholder="canUbah ? 'Wajib diisi: alasan perubahan data (hanya diperbolehkan 1x melakukan perubahan data)' : ''"
+            ></textarea>
+            <div v-if="canUbah" class="text-caption text-medium-emphasis text-right">
+              {{ (formData.noteUbah || "").length }}/100
+            </div>
           </div>
         </div>
 
@@ -600,7 +715,7 @@ onMounted(async () => {
                 <span>Barang/Dokumen yang dibawa</span>
               </div>
               <v-btn
-                v-if="!isEdit"
+                v-if="!isReadonly"
                 type="button"
                 size="x-small"
                 color="success"
@@ -641,7 +756,7 @@ onMounted(async () => {
                           v-model="item.spk"
                           class="cell-input"
                           placeholder="F1 / SPK"
-                          :readonly="isEdit"
+                          :readonly="isReadonly"
                           style="
                             text-transform: uppercase;
                             font-weight: 600;
@@ -652,7 +767,7 @@ onMounted(async () => {
                           @blur="onSpkBlur(item, Number(index))"
                         />
                         <button
-                          v-if="!isEdit"
+                          v-if="!isReadonly"
                           type="button"
                           class="cell-search-btn"
                           @click="openSpkLookup(Number(index))"
@@ -669,7 +784,7 @@ onMounted(async () => {
                         v-model="item.keterangan"
                         class="cell-input"
                         placeholder="..."
-                        :readonly="isEdit"
+                        :readonly="isReadonly"
                       />
                     </td>
 
@@ -680,15 +795,15 @@ onMounted(async () => {
                         v-model="item.penerima"
                         class="cell-input"
                         placeholder="Nama penerima..."
-                        :readonly="isEdit"
-                        @keydown.enter.prevent="!isEdit && onPenerimaEnter(Number(index))"
+                        :readonly="isReadonly"
+                        @keydown.enter.prevent="!isReadonly && onPenerimaEnter(Number(index))"
                       />
                     </td>
 
                     <!-- Kolom Hapus -->
                     <td class="text-center">
                       <v-btn
-                        v-if="!isEdit"
+                        v-if="!isReadonly"
                         type="button"
                         size="x-small"
                         variant="text"
@@ -863,24 +978,6 @@ onMounted(async () => {
   height: 60px;
   resize: vertical;
   line-height: 1.3;
-}
-
-/* ── Radio Buttons ── */
-.delphi-radio-group {
-  display: inline-flex;
-  align-items: center;
-}
-
-.delphi-radio-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.delphi-radio-item input[type="radio"] {
-  cursor: pointer;
 }
 
 /* ── Grid MANKSI Table (Header kolom jelas terlihat) ── */

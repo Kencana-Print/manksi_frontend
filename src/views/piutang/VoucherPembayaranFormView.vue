@@ -6,8 +6,12 @@ import { useTabsStore } from "@/stores/tabsStore";
 import BaseForm from "@/components/BaseForm.vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import AccountSearchModal from "@/components/lookups/AccountSearchModal.vue";
+import NotaSearchModal from "@/components/lookups/NotaSearchModal.vue";
 import { voucherPembayaranFormService } from "@/services/piutang/voucherPembayaranFormService";
-import type { RekapUnit } from "@/services/piutang/voucherPembayaranFormService";
+import type {
+  RekapUnit,
+  NotaOption,
+} from "@/services/piutang/voucherPembayaranFormService";
 import {
   IconFileInvoice,
   IconSearch,
@@ -575,149 +579,80 @@ const onBahanHargaBlur = (b: BahanRow, e: Event) => {
 };
 
 // ── Supplier search — reuse SupplierSearchModal shared (Kode/Nama) ──
+interface SupplierPick {
+  Kode: string;
+  Nama?: string;
+  Bank?: string;
+  AtasNama?: string;
+  Rekening?: string;
+}
+
 const showSupplierModal = ref(false);
-const applySupplier = async (kode: string) => {
+const applySupplier = async (kode: string, pilihan?: SupplierPick) => {
   try {
     const res = await voucherPembayaranFormService.getSupplier(kode);
     const s = res.data.data;
+    // Rekening dari baris yang diklik di modal (supplier multi rekening)
+    // didahulukan. Bank dan atas nama ikut baris yang sama supaya tidak
+    // tercampur dengan rekening lain. Cabang tidak ada di lookup, jadi
+    // dikosongkan bila rekening berasal dari baris modal.
+    const dariModal = !!pilihan?.Rekening;
+    const rekening = dariModal ? pilihan!.Rekening! : s.rekening || "";
+    const bank = dariModal ? pilihan!.Bank || "" : s.bank || "";
+    const cabang = dariModal ? "" : s.cabang || "";
+    const atasnama = dariModal ? pilihan!.AtasNama || "" : s.atasnama || "";
     Object.assign(form.value, {
       supKode: s.kode,
       supNama: s.nama,
-      supRekening: s.rekening,
-      supBank: s.bank,
-      supCabang: s.cabang,
-      supAtasnama: s.atasnama,
+      supRekening: rekening,
+      supBank: bank,
+      supCabang: cabang,
+      supAtasnama: atasnama,
     });
-    originalSupRekening.value = s.rekening || "";
-    originalSupBank.value = s.bank || "";
-    originalSupCabang.value = s.cabang || "";
-    originalSupAtasnama.value = s.atasnama || "";
+    originalSupRekening.value = rekening;
+    originalSupBank.value = bank;
+    originalSupCabang.value = cabang;
+    originalSupAtasnama.value = atasnama;
   } catch {
     toast.error("Kode supplier tidak ditemukan.");
     form.value.supKode = "";
     form.value.supNama = "";
   }
 };
-const selectSupplier = async (s: any) => {
+const selectSupplier = async (s: SupplierPick) => {
   showSupplierModal.value = false;
-  await applySupplier(s.Kode);
+  await applySupplier(s.Kode, s);
 };
 const onSupKodeBlur = async () => {
   if (!form.value.supKode) return;
   await applySupplier(form.value.supKode);
 };
 
-// ── Nota search modal (custom, banyak tipe) ──
+// ── Nota search modal (komponen NotaSearchModal) ──
 const showNotaModal = ref(false);
 const notaModalType = ref("BPB");
 const activeNotaIdx = ref(-1);
-const notaOptions = ref<any[]>([]);
-const notaLoading = ref(false);
-const notaSearch = ref("");
-const selectedNotas = ref<any[]>([]);
 
-const notaTypeConfig = computed(() => {
-  const map: Record<string, { title: string; color: string }> = {
-    RTG: { title: "Retur Barang", color: "#e65100" },
-    BPB: { title: "BPB Bahan", color: "#1565c0" },
-    BPJ: { title: "BPB Jasa", color: "#2e7d32" },
-    POE: { title: "PO External", color: "#6a1b9a" },
-    POJ: { title: "PO Jasa MMT", color: "#00838f" },
-    PJG: { title: "Potongan Jasa", color: "#4e342e" },
-    MMT: { title: "BPB MMT", color: "#00695c" },
-    BPE: { title: "BPB PO External MMT", color: "#0277bd" },
-    BPG: { title: "BPB Non Bahan", color: "#6a1b9a" },
-    POL: { title: "Rekap Belanja", color: "#ef6c00" },
-    POB: { title: "PO Bahan, Greige, Celup", color: "#ad1457" },
-    PON: { title: "PO Non Bahan", color: "#00838f" },
-    RES: { title: "Resi Surat Jalan", color: "#546e7a" },
-  };
-  return map[notaModalType.value] ?? { title: "Cari Nota", color: "#1565c0" };
-});
+// Nomor nota yang sudah ada di baris mana pun; tidak bisa dipilih lagi di modal.
+const nomorTerpakai = computed(() =>
+  detail.value.map((d) => d.nomor).filter((n) => n),
+);
 
-const openNotaModal = async (type: string, idx: number) => {
+const openNotaModal = (type: string, idx: number) => {
   if (!form.value.supKode && !["BPG", "RES"].includes(type)) {
     toast.warning("Pilih supplier dahulu.");
     return;
   }
   notaModalType.value = type;
   activeNotaIdx.value = idx;
-  notaSearch.value = "";
-  notaOptions.value = [];
-  selectedNotas.value = [];
   showNotaModal.value = true;
-  notaLoading.value = true;
-  try {
-    const res = await voucherPembayaranFormService.searchNota(
-      type,
-      form.value.supKode,
-      "",
-    );
-    notaOptions.value = res.data.data || [];
-  } finally {
-    notaLoading.value = false;
-  }
-};
-const doSearchNota = async () => {
-  notaLoading.value = true;
-  try {
-    const res = await voucherPembayaranFormService.searchNota(
-      notaModalType.value,
-      form.value.supKode,
-      notaSearch.value,
-    );
-    notaOptions.value = res.data.data || [];
-  } finally {
-    notaLoading.value = false;
-  }
-};
-// Nota yang sudah dipakai di baris mana pun. Baris aktif yang terisi tidak
-// ditimpa (nota baru ditambahkan di bawahnya), jadi ikut dihitung.
-const isNotaUsed = (n: any) => detail.value.some((d) => d.nomor === n.Nomor);
-
-const isNotaSelected = (n: any) =>
-  selectedNotas.value.some((s) => s.Nomor === n.Nomor);
-
-const toggleNota = (n: any) => {
-  if (isNotaUsed(n)) return;
-  if (isNotaSelected(n)) {
-    selectedNotas.value = selectedNotas.value.filter(
-      (s) => s.Nomor !== n.Nomor,
-    );
-  } else {
-    selectedNotas.value.push(n);
-  }
 };
 
-const selectableNotas = computed(() =>
-  notaOptions.value.filter((n) => !isNotaUsed(n)),
-);
-const allNotaSelected = computed(
-  () =>
-    selectableNotas.value.length > 0 &&
-    selectableNotas.value.every((n) => isNotaSelected(n)),
-);
-const toggleAllNota = () => {
-  if (allNotaSelected.value) {
-    const ids = new Set(selectableNotas.value.map((n) => n.Nomor));
-    selectedNotas.value = selectedNotas.value.filter((s) => !ids.has(s.Nomor));
-  } else {
-    for (const n of selectableNotas.value) {
-      if (!isNotaSelected(n)) selectedNotas.value.push(n);
-    }
-  }
-};
-
-const confirmNotaSelection = async () => {
-  if (!selectedNotas.value.length) {
-    toast.warning("Pilih minimal satu nota.");
-    return;
-  }
+const confirmNotaSelection = async (picked: NotaOption[]) => {
+  if (!picked.length) return;
 
   const type = notaModalType.value;
   const startIdx = activeNotaIdx.value;
-  const picked = [...selectedNotas.value];
-  showNotaModal.value = false;
 
   // Baris aktif kosong → dipakai nota pertama. Baris aktif sudah terisi →
   // semua nota ditambahkan di bawahnya (pakai baris kosong yang ada, atau
@@ -748,7 +683,6 @@ const confirmNotaSelection = async () => {
   if (type === "BPG" && picked[0]?.SupKode && !form.value.supKode) {
     await applySupplier(picked[0].SupKode);
   }
-  selectedNotas.value = [];
 };
 
 // ── PPN & Disc ──
@@ -1709,132 +1643,13 @@ const executeClose = () => {
     @selected="onAkunSelected"
   />
 
-  <!-- Modal Nota Search -->
-  <v-dialog v-model="showNotaModal" max-width="700px" scrollable>
-    <v-card class="rounded-lg">
-      <v-card-title
-        class="pa-3 text-subtitle-1 text-white"
-        :style="{ background: notaTypeConfig.color }"
-      >
-        {{ notaTypeConfig.title }}
-      </v-card-title>
-      <v-card-text class="pa-3">
-        <div class="d-flex" style="gap: 8px; margin-bottom: 10px">
-          <input
-            v-model="notaSearch"
-            class="f-inp"
-            style="flex: 1"
-            placeholder="Cari nomor atau supplier..."
-            autofocus
-            @keydown.enter="doSearchNota"
-          />
-          <v-btn
-            size="small"
-            :style="{ background: notaTypeConfig.color }"
-            style="color: white"
-            :loading="notaLoading"
-            @click="doSearchNota"
-            >Cari</v-btn
-          >
-        </div>
-        <div style="max-height: 380px; overflow-y: auto">
-          <div v-if="notaLoading" class="text-center py-4 text-grey">
-            Memuat...
-          </div>
-          <table v-else class="mini-table">
-            <thead>
-              <tr>
-                <th style="width: 32px" class="text-center">
-                  <input
-                    type="checkbox"
-                    :checked="allNotaSelected"
-                    :disabled="!selectableNotas.length"
-                    @change="toggleAllNota"
-                  />
-                </th>
-                <th style="width: 140px">Nomor</th>
-                <th style="width: 100px">Tanggal</th>
-                <th v-if="notaModalType === 'BPG'" style="width: 90px">
-                  Jenis
-                </th>
-                <th v-if="!['POE', 'BPE', 'POJ'].includes(notaModalType)">
-                  Keterangan
-                </th>
-                <th v-if="['POE', 'BPE', 'POJ'].includes(notaModalType)">
-                  SPK
-                </th>
-                <th v-if="['POE', 'POJ'].includes(notaModalType)">Nama SPK</th>
-                <th>
-                  {{ notaModalType === "RES" ? "Ekspedisi" : "Supplier" }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="n in notaOptions"
-                :key="n.Nomor"
-                class="mini-row"
-                :class="{
-                  'mini-row--selected': isNotaSelected(n),
-                  'mini-row--used': isNotaUsed(n),
-                }"
-                @click="toggleNota(n)"
-              >
-                <td class="text-center">
-                  <input
-                    type="checkbox"
-                    :checked="isNotaSelected(n)"
-                    :disabled="isNotaUsed(n)"
-                    @click.stop
-                    @change="toggleNota(n)"
-                  />
-                </td>
-                <td>{{ n.Nomor }}</td>
-                <td>{{ n.Tanggal }}</td>
-                <td v-if="notaModalType === 'BPG'">{{ n.Jenis }}</td>
-                <td v-if="!['POE', 'BPE', 'POJ'].includes(notaModalType)">
-                  {{ n.Keterangan }}
-                </td>
-                <td v-if="['POE', 'BPE', 'POJ'].includes(notaModalType)">
-                  {{ n.Spk }}
-                </td>
-                <td v-if="['POE', 'POJ'].includes(notaModalType)">
-                  {{ n.NamaSpk }}
-                </td>
-                <td>{{ n.Supplier }}</td>
-              </tr>
-              <tr v-if="!notaOptions.length">
-                <td colspan="6" class="text-center text-grey py-3">
-                  Tidak ada data
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </v-card-text>
-      <v-card-actions class="pa-3 border-t bg-grey-lighten-4">
-        <span class="text-caption text-grey-darken-1">
-          {{ selectedNotas.length }} nota dipilih
-        </span>
-        <v-spacer />
-        <v-btn
-          variant="text"
-          color="grey-darken-1"
-          @click="showNotaModal = false"
-        >
-          Batal
-        </v-btn>
-        <v-btn
-          variant="flat"
-          :style="{ background: notaTypeConfig.color, color: 'white' }"
-          :disabled="!selectedNotas.length"
-          @click="confirmNotaSelection"
-        >
-          Pilih ({{ selectedNotas.length }})
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <NotaSearchModal
+    v-model="showNotaModal"
+    :type="notaModalType"
+    :sup-kode="form.supKode"
+    :used-nomor="nomorTerpakai"
+    @selected="confirmNotaSelection"
+  />
 
   <!-- Modal Panggil Rekap -->
   <v-dialog v-model="showRekapModal" max-width="1000px" scrollable>
@@ -2414,17 +2229,6 @@ const executeClose = () => {
 }
 .mini-row--selected td {
   background: #e3f2fd;
-}
-.mini-row--used {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-.mini-row--used:hover td {
-  background: transparent;
-}
-.mini-table input[type="checkbox"] {
-  accent-color: #1565c0;
-  cursor: pointer;
 }
 .cell-plus {
   color: #2e7d32;

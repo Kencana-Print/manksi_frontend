@@ -133,6 +133,8 @@ export interface PenyerahanItem {
   qty: number;
   keterangan: string;
   nominalAsli: number;
+  // Hanya untuk INSENTIF: nominal yang dibayar tahap ini (≤ sisa insentif)
+  nominalBayar?: number;
 }
 export interface PenyerahanPayload {
   tanggal: string;

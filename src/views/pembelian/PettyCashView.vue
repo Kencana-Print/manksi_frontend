@@ -156,6 +156,7 @@ interface SerahkanItem {
   Qty: number;
   Keterangan: string;
   NominalSumber: number;
+  NominalBayar: number;
 }
 
 const fetchData = async () => {
@@ -495,6 +496,13 @@ const savedPdNomor = ref("");
 const serahkanTotalSumber = computed(() =>
   serahkanItems.value.reduce((s, r) => s + r.NominalSumber, 0),
 );
+const serahkanTotalBayar = computed(() =>
+  serahkanItems.value.reduce((s, r) => s + (Number(r.NominalBayar) || 0), 0),
+);
+// Nominal Diserahkan mengikuti rincian saat nominal dibayar insentif diubah
+watch(serahkanTotalBayar, (v) => {
+  serahkanNominal.value = v;
+});
 // Cek klien saja; server memeriksa ulang dengan kunci laci
 const melebihiTersedia = computed(
   () => !!infoLaci.value && serahkanNominal.value > infoLaci.value.tersedia,
@@ -510,30 +518,53 @@ const openSerahkan = async () => {
       return;
     }
     infoLaci.value = laci.data;
-    const hasil = await Promise.all(
-      selectedOutstanding.value.map(async (h) => {
-        const res = await uangMukaService.getOutstandingPettyDetail(
-          h.Sumber,
-          h.Nomor,
-        );
-        return { header: h, rows: res.data as OutstandingDetailRaw[] };
-      }),
-    );
-    serahkanItems.value = hasil.flatMap(({ header, rows }) =>
-      rows.map((d) => {
-        const v = normDetail(header.Sumber, d);
+    // Insentif satu dokumen = satu baris, nominalnya = sisa (boleh dibayar sebagian)
+    const itemInsentif: SerahkanItem[] = selectedOutstanding.value
+      .filter((h) => h.Sumber === "INSENTIF")
+      .map((h) => {
+        const sisa = Number(h.Nominal) || 0;
         return {
-          Sumber: header.Sumber,
-          NomorHeader: header.Nomor,
-          ItemNourut: d.ItemNourut,
-          Nama: v.nama,
-          Satuan: v.satuan,
-          Qty: v.qty,
-          Keterangan: header.Keterangan,
-          NominalSumber: v.nominal,
+          Sumber: h.Sumber,
+          NomorHeader: h.Nomor,
+          ItemNourut: 0,
+          Nama: `Insentif ${h.Nomor}`,
+          Satuan: "",
+          Qty: 1,
+          Keterangan: h.Keterangan,
+          NominalSumber: sisa,
+          NominalBayar: sisa,
         };
-      }),
+      });
+    const hasil = await Promise.all(
+      selectedOutstanding.value
+        .filter((h) => h.Sumber !== "INSENTIF")
+        .map(async (h) => {
+          const res = await uangMukaService.getOutstandingPettyDetail(
+            h.Sumber,
+            h.Nomor,
+          );
+          return { header: h, rows: res.data as OutstandingDetailRaw[] };
+        }),
     );
+    serahkanItems.value = [
+      ...itemInsentif,
+      ...hasil.flatMap(({ header, rows }) =>
+        rows.map((d) => {
+          const v = normDetail(header.Sumber, d);
+          return {
+            Sumber: header.Sumber,
+            NomorHeader: header.Nomor,
+            ItemNourut: d.ItemNourut,
+            Nama: v.nama,
+            Satuan: v.satuan,
+            Qty: v.qty,
+            Keterangan: header.Keterangan,
+            NominalSumber: v.nominal,
+            NominalBayar: v.nominal,
+          };
+        }),
+      ),
+    ];
     if (!serahkanItems.value.length) {
       toast.warning(
         "Tidak ada item tersisa pada transaksi terpilih. Muat ulang daftar.",
@@ -543,7 +574,7 @@ const openSerahkan = async () => {
     serahkanTanggal.value = todayStr;
     serahkanKeterangan.value = "";
     // Default = total nominal sumber; Purchasing boleh mengubah
-    serahkanNominal.value = serahkanTotalSumber.value;
+    serahkanNominal.value = serahkanTotalBayar.value;
     showSerahkan.value = true;
   } catch (e) {
     toast.error(errMsg(e, "Gagal memuat rincian item."));
@@ -561,6 +592,17 @@ const submitSerahkan = async () => {
     toast.warning("Nominal melebihi dana tersedia di laci.");
     return;
   }
+  const salah = serahkanItems.value.find(
+    (r) =>
+      r.Sumber === "INSENTIF" &&
+      (r.NominalBayar <= 0 || r.NominalBayar > r.NominalSumber + 0.005),
+  );
+  if (salah) {
+    toast.warning(
+      `Nominal dibayar ${salah.NomorHeader} harus lebih dari 0 dan tidak melebihi sisa insentif.`,
+    );
+    return;
+  }
   isSubmittingSerahkan.value = true;
   try {
     const payload: PenyerahanPayload = {
@@ -576,6 +618,7 @@ const submitSerahkan = async () => {
         qty: r.Qty,
         keterangan: r.Keterangan,
         nominalAsli: r.NominalSumber,
+        ...(r.Sumber === "INSENTIF" ? { nominalBayar: r.NominalBayar } : {}),
       })),
     };
     const res = await pettyCashService.createPenyerahan(payload);
@@ -1313,6 +1356,7 @@ const pdHeaders = [
                 <th>Item</th>
                 <th style="width: 110px" class="tr">Qty</th>
                 <th style="width: 150px" class="tr">Nominal Sumber</th>
+                <th style="width: 170px" class="tr">Nominal Dibayar</th>
               </tr>
             </thead>
             <tbody>
@@ -1325,12 +1369,19 @@ const pdHeaders = [
                 <td class="wrap-cell">{{ r.Nama }}</td>
                 <td class="tr">{{ numFmt(r.Qty) }} {{ r.Satuan }}</td>
                 <td class="tr">{{ numFmt(r.NominalSumber) }}</td>
+                <td class="tr">
+                  <div v-if="r.Sumber === 'INSENTIF'" class="bayar-wrap">
+                    <NumberInputIDR v-model="r.NominalBayar" cursor-to-end />
+                  </div>
+                  <span v-else>{{ numFmt(r.NominalBayar) }}</span>
+                </td>
               </tr>
             </tbody>
             <tfoot class="sticky-foot">
               <tr>
-                <td colspan="4" class="tr fw">Total Nominal Sumber</td>
+                <td colspan="4" class="tr fw">Total</td>
                 <td class="tr fw">{{ numFmt(serahkanTotalSumber) }}</td>
+                <td class="tr fw">{{ numFmt(serahkanTotalBayar) }}</td>
               </tr>
             </tfoot>
           </table>
@@ -1496,6 +1547,18 @@ const pdHeaders = [
   border: 1.5px solid #1565c0;
   border-radius: 4px;
   padding: 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  background: white;
+  outline: none;
+}
+.bayar-wrap :deep(input) {
+  width: 100%;
+  height: 24px;
+  border: 1.5px solid #1565c0;
+  border-radius: 4px;
+  padding: 0 6px;
   font-size: 11px;
   font-weight: 700;
   text-align: right;

@@ -16,6 +16,7 @@ import {
   IconSteeringWheel,
   IconTrash,
   IconEye,
+  IconPencil,
   IconBan,
   IconPrinter,
 } from "@tabler/icons-vue";
@@ -76,8 +77,39 @@ const {
 
 const selectedItem = computed(() => (selected.value[0] as unknown as PermintaanDriverRow) ?? null);
 
+// Tombol "Ubah" hanya untuk status Belum yang belum pernah diubah; selain itu "Lihat".
+// Aturan yang sama dicek ulang di form (data server) dan di backend saat simpan.
+// Tombol "Batal" hanya aktif jika status pengerjaan Belum DAN peminta = user login.
+// Tidak ada pengecualian admin. Aturan yang sama ditegakkan di backend.
+const isBolehBatal = (item?: { Peminta?: string; IsClosed?: string } | null) => {
+  const currentUser = (authStore.user?.kode || "").trim().toUpperCase();
+  return (
+    !!item &&
+    !!currentUser &&
+    item.IsClosed === "Belum" &&
+    (item.Peminta || "").trim().toUpperCase() === currentUser
+  );
+};
+const canBatalSelected = computed(() => isBolehBatal(selectedItem.value));
+
+// Tombol "Ubah": status Belum, belum pernah diubah, tanggal kerja bukan hari ini
+// (tanggal server), DAN peminta = user login.
+// Selain itu tombol tetap "Lihat" (bisa dibuka read-only).
+const canUbahSelected = computed(() => {
+  const item = selectedItem.value;
+  const currentUser = (authStore.user?.kode || "").trim().toUpperCase();
+  return (
+    !!item &&
+    !!currentUser &&
+    item.IsClosed === "Belum" &&
+    !(item.Keterangan_Ubah || "").trim() &&
+    Number(item.TglKerjaHariIni) !== 1 &&
+    (item.Peminta || "").trim().toUpperCase() === currentUser
+  );
+});
+
 // ── Warna Font Record Berdasarkan Status Pengerjaan (Delphi cxStyle) ────
-// Belum = Merah, Proses = Biru, Sudah = Hitam
+// Belum = Merah, Proses = Biru, Close = Hitam, Batal = Silver
 const rowPropsFn = (data: any) => {
   const item = data.item?.raw || data.item;
   const status = item?.IsClosed;
@@ -91,10 +123,15 @@ const rowPropsFn = (data: any) => {
       class: "row-status-proses",
       style: "color: #1976d2 !important;",
     };
-  } else if (status === "Sudah") {
+  } else if (status === "Close") {
     return {
-      class: "row-status-sudah",
+      class: "row-status-close",
       style: "color: #000000 !important;",
+    };
+  } else if (status === "Batal") {
+    return {
+      class: "row-status-batal",
+      style: "color: #9e9e9e !important;",
     };
   }
   return {};
@@ -117,6 +154,10 @@ const headers = [
   { title: "Hari Kerja", key: "Hari_Kerja", width: "110px" },
   { title: "Driver", key: "Driver", width: "110px" },
   { title: "Status Pengerjaan", key: "IsClosed", width: "110px" },
+  { title: "Alasan Batal", key: "Alasan_Batal", width: "220px" },
+  { title: "Keterangan Driver", key: "Keterangan_Driver", width: "220px" },
+  { title: "Jam Ket.Driver", key: "Jam_Ket_Driver", width: "150px" },
+  { title: "Alasan Ubah Data", key: "Keterangan_Ubah", width: "220px" },
 ];
 
 // ── Headers Detail ────────────────────────────────────────────────────
@@ -182,31 +223,61 @@ const onCetak = (item?: { Nomor: string }) => {
 };
 
 // ── Hapus / Batalkan Data ──────────────────────────────────────────────
-const onDelete = async (item: { Nomor: string; Peminta?: string; IsClosed?: string }) => {
-  const currentUser = (authStore.user?.kode || "").toUpperCase();
-  const isOwner = (item.Peminta || "").toUpperCase() === currentUser;
-  const isAdmin =
-    authStore.user?.bagian?.toUpperCase() === "IT" ||
-    ["ADMIN", "DEVELOPER"].includes(authStore.user?.kode?.toUpperCase() || "");
+// Alur: tombol Batal -> konfirmasi BaseBrowse -> "Ya, Batal" -> dialog
+// input Alasan Batal (wajib, maks 100) -> Simpan = batalkan, Tidak = tutup.
+const ALASAN_BATAL_MAX = 100;
+const batalDialog = ref(false);
+const batalItem = ref<{ Nomor: string } | null>(null);
+const alasanBatal = ref("");
+const isSavingBatal = ref(false);
 
-  if (!isOwner && !isAdmin) {
-    toast.warning("Anda hanya bisa membatalkan permintaan driver milik Anda sendiri.");
+const onDelete = (item: { Nomor: string; Peminta?: string; IsClosed?: string }) => {
+  // Pengaman tambahan: tombol sudah disabled jika syarat tidak terpenuhi
+  if (!isBolehBatal(item)) {
+    toast.warning(
+      "Hanya permintaan milik Anda sendiri dengan status pengerjaan Belum yang bisa dibatalkan.",
+    );
+    return;
+  }
+  batalItem.value = item;
+  alasanBatal.value = "";
+  batalDialog.value = true;
+};
+
+const onTidakBatal = () => {
+  if (isSavingBatal.value) return;
+  batalDialog.value = false;
+  batalItem.value = null;
+  alasanBatal.value = "";
+};
+
+const onSimpanBatal = async () => {
+  if (isSavingBatal.value || !batalItem.value) return;
+  const alasan = alasanBatal.value.trim();
+  if (!alasan) {
+    toast.warning("Alasan Batal harus diisi.");
+    return;
+  }
+  if (alasan.length > ALASAN_BATAL_MAX) {
+    toast.warning(`Alasan Batal maksimal ${ALASAN_BATAL_MAX} karakter.`);
     return;
   }
 
-  if (item.IsClosed === "Sudah") {
-    toast.warning("Permintaan driver ini sudah selesai dan tidak bisa dibatalkan.");
-    return;
-  }
-
+  const nomor = batalItem.value.Nomor;
+  isSavingBatal.value = true;
   try {
-    await permintaanDriverService.deleteData(item.Nomor);
-    toast.success(`Permintaan Driver ${item.Nomor} berhasil dibatalkan.`);
-    delete detailCache.value[item.Nomor];
+    await permintaanDriverService.deleteData(nomor, alasan);
+    toast.success(`Permintaan Driver ${nomor} berhasil dibatalkan.`);
+    batalDialog.value = false;
+    batalItem.value = null;
+    alasanBatal.value = "";
+    delete detailCache.value[nomor];
     clearSelection();
     await fetchData();
   } catch (err: any) {
     toast.error(err.response?.data?.message || "Gagal membatalkan permintaan driver.");
+  } finally {
+    isSavingBatal.value = false;
   }
 };
 
@@ -230,6 +301,10 @@ const exportColumns: ExcelColumn[] = [
   { header: "Hari Kerja", key: "Hari_Kerja", width: 14, align: "center" },
   { header: "Driver", key: "Driver", width: 16, align: "left" },
   { header: "Status Pengerjaan", key: "IsClosed", width: 16, align: "center" },
+  { header: "Alasan Batal", key: "Alasan_Batal", width: 35, align: "left" },
+  { header: "Keterangan Driver", key: "Keterangan_Driver", width: 35, align: "left" },
+  { header: "Jam Ket.Driver", key: "Jam_Ket_Driver", width: 20, align: "center" },
+  { header: "Alasan Ubah Data", key: "Keterangan_Ubah", width: 35, align: "left" },
 ];
 
 const onExport = async (exportedRows?: PermintaanDriverRow[]) => {
@@ -295,9 +370,10 @@ onMounted(() => {
     :expanded="expanded"
     :selected="selected"
     :row-props-fn="rowPropsFn"
-    edit-text="Lihat"
-    :edit-icon="IconEye"
+    :edit-text="canUbahSelected ? 'Ubah' : 'Lihat'"
+    :edit-icon="canUbahSelected ? IconPencil : IconEye"
     delete-text="Batal"
+    :delete-disabled="!canBatalSelected"
     :delete-icon="IconBan"
     :filter-state="filterState"
     search-placeholder="Cari nomor, peminta, customer, PIC, uraian..."
@@ -352,7 +428,11 @@ onMounted(() => {
         </div>
         <div class="legend-item">
           <span class="legend-box box-black"></span>
-          <span>Sudah</span>
+          <span>Close</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-box box-silver"></span>
+          <span>Batal</span>
         </div>
       </div>
     </template>
@@ -441,20 +521,19 @@ onMounted(() => {
         Proses
       </span>
       <span
-        v-else-if="item.IsClosed === 'Sudah'"
+        v-else-if="item.IsClosed === 'Close'"
         class="font-weight-bold"
         style="color: #000000"
       >
-        Sudah
+        Close
       </span>
-      <v-chip
-        v-else-if="item.IsClosed === 'Batal' || item.IsClosed === 'Cancel'"
-        size="x-small"
-        color="grey"
-        variant="tonal"
+      <span
+        v-else-if="item.IsClosed === 'Batal'"
+        class="font-weight-bold"
+        style="color: #9e9e9e"
       >
-        {{ item.IsClosed }}
-      </v-chip>
+        Batal
+      </span>
       <span v-else>{{ item.IsClosed }}</span>
     </template>
 
@@ -497,9 +576,72 @@ onMounted(() => {
       </div>
     </template>
   </BaseBrowse>
+
+  <!-- Dialog Input Alasan Batal (muncul setelah "Ya, Batal") -->
+  <v-dialog v-model="batalDialog" max-width="440px" persistent>
+    <v-card class="batal-dialog-card rounded-lg">
+      <v-card-title class="d-flex align-center pa-4 bg-error-lighten-5">
+        <IconBan :size="20" :stroke-width="1.7" color="#c62828" class="mr-2" />
+        <span class="text-subtitle-1 font-weight-bold text-error">
+          Alasan Batal
+        </span>
+      </v-card-title>
+
+      <v-card-text class="pa-5 pt-4">
+        <div class="text-body-2 mb-3">
+          Nomor: <b>{{ batalItem?.Nomor }}</b>
+        </div>
+        <v-textarea
+          v-model="alasanBatal"
+          label="Alasan Batal *"
+          placeholder="Tulis alasannya kenapa dibatalkan?"
+          variant="outlined"
+          density="compact"
+          rows="3"
+          auto-grow
+          autofocus
+          hide-details="auto"
+          :maxlength="ALASAN_BATAL_MAX"
+          :counter="ALASAN_BATAL_MAX"
+          :disabled="isSavingBatal"
+        />
+      </v-card-text>
+
+      <v-divider />
+
+      <v-card-actions class="pa-3 bg-grey-lighten-4">
+        <v-spacer />
+        <v-btn
+          variant="text"
+          class="font-weight-bold"
+          :disabled="isSavingBatal"
+          @click="onTidakBatal"
+        >
+          Tidak
+        </v-btn>
+        <v-btn
+          color="error"
+          variant="elevated"
+          class="font-weight-bold px-6"
+          :loading="isSavingBatal"
+          :disabled="!alasanBatal.trim()"
+          @click="onSimpanBatal"
+        >
+          Simpan
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
+.batal-dialog-card :deep(*) {
+  font-size: 11px !important;
+}
+.batal-dialog-card :deep(.text-subtitle-1) {
+  font-size: 13px !important;
+}
+
 .f-grp {
   display: flex;
   align-items: center;
@@ -604,6 +746,9 @@ onMounted(() => {
 .box-black {
   background-color: #000000;
 }
+.box-silver {
+  background-color: #9e9e9e;
+}
 
 /* ── Warna Font Record Berdasarkan Status Pengerjaan ── */
 :deep(.v-data-table tbody tr.row-status-belum td),
@@ -616,8 +761,13 @@ onMounted(() => {
   color: #1976d2 !important;
 }
 
-:deep(.v-data-table tbody tr.row-status-sudah td),
-:deep(.v-data-table tbody tr.row-status-sudah) {
+:deep(.v-data-table tbody tr.row-status-close td),
+:deep(.v-data-table tbody tr.row-status-close) {
   color: #000000 !important;
+}
+
+:deep(.v-data-table tbody tr.row-status-batal td),
+:deep(.v-data-table tbody tr.row-status-batal) {
+  color: #9e9e9e !important;
 }
 </style>
