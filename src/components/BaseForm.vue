@@ -39,6 +39,9 @@ const isLeftCollapsed = ref(false);
 
 <template>
   <PageLayout :title="title" :icon="icon" :menu-id="menuId" desktop-mode>
+    <template #title-append>
+      <slot name="title-append" />
+    </template>
     <template #header-actions>
       <slot name="header-actions">
         <slot name="header-actions-prepend"></slot>

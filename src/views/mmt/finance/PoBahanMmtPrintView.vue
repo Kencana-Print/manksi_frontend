@@ -39,6 +39,7 @@ interface PrintDetail {
     Quantity: number;
     Satuan: string;
     UnitPrice: number;
+    SatuanHarga?: string;
     Diskon?: number;
     Total: number;
 }
@@ -282,7 +283,12 @@ onMounted(async () => {
                         <td class="tr font-weight-medium">
                             {{ formatQty(item.Quantity) }} {{ item.Satuan }}
                         </td>
-                        <td class="tr">{{ formatRupiah(item.UnitPrice) }}</td>
+                        <td class="tr">
+                            {{ formatRupiah(item.UnitPrice) }}
+                            <span v-if="item.SatuanHarga" class="dimension-tag">
+                                /{{ item.SatuanHarga === "M2" ? "m²" : item.SatuanHarga.toLowerCase() }}
+                            </span>
+                        </td>
                         <td class="tr font-weight-bold">
                             {{ formatRupiah(item.Total) }}
                         </td>

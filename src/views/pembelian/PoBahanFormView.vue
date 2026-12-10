@@ -5,6 +5,7 @@ import { useRoute } from "vue-router";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
+import PoJenisSelect from "@/components/PoJenisSelect.vue";
 import { useForm } from "@/composables/useForm";
 import {
   poBahanFormService,
@@ -82,6 +83,15 @@ const focusNextRollJumlah = (idx: number) => {
   }
 };
 
+// Jenis PO dipilih di title bar; "MMT" berpindah ke form PO Bahan MMT.
+const onPilihJenis = (v: number | "MMT") => {
+  if (v === "MMT") {
+    router.replace({ query: { ...route.query, jenis: "MMT" } });
+  } else {
+    formData.value.header.po_jenis = v;
+  }
+};
+
 // ── Default data ──
 const defaultData = {
   header: {
@@ -89,7 +99,10 @@ const defaultData = {
     po_greige: "",
     po_mbb_nomor: "",
     po_tanggal: todayLocal,
-    po_jenis: 3,
+    // Dari pilihan Jenis PO di title bar (saat berpindah dari MMT)
+    po_jenis: [1, 2, 3, 5].includes(Number(route.query.jenis))
+      ? Number(route.query.jenis)
+      : 3,
     po_keterangan: "",
     po_sup_kode: "",
     sup_nama: "",
@@ -919,23 +932,16 @@ const validateSave = () => {
     @confirm-cancel="executeCancel"
     @confirm-close="executeClose"
   >
+    <template #title-append>
+      <PoJenisSelect
+        :model-value="formData.header.po_jenis"
+        :disabled="isEditMode"
+        @update:model-value="onPilihJenis"
+      />
+    </template>
+
     <template #left-column>
       <div class="po-left-container desktop-form-section header-section">
-        <div class="fr shaded-row mb-2">
-          <span class="lbl fw">Jenis PO</span>
-          <select
-            v-model="formData.header.po_jenis"
-            class="inp"
-            style="width: 160px"
-            :disabled="isEditMode"
-          >
-            <option :value="1">Greige</option>
-            <option :value="2">Celup</option>
-            <option :value="3">Bahan</option>
-            <option :value="5">Spanduk</option>
-          </select>
-        </div>
-
         <div class="fr">
           <label class="lbl">Nomor</label
           ><input
