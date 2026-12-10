@@ -92,7 +92,8 @@ const isBolehBatal = (item?: { Peminta?: string; IsClosed?: string } | null) => 
 };
 const canBatalSelected = computed(() => isBolehBatal(selectedItem.value));
 
-// Tombol "Ubah": status Belum, belum pernah diubah, DAN peminta = user login.
+// Tombol "Ubah": status Belum, belum pernah diubah, tanggal kerja bukan hari ini
+// (tanggal server), DAN peminta = user login.
 // Selain itu tombol tetap "Lihat" (bisa dibuka read-only).
 const canUbahSelected = computed(() => {
   const item = selectedItem.value;
@@ -102,6 +103,7 @@ const canUbahSelected = computed(() => {
     !!currentUser &&
     item.IsClosed === "Belum" &&
     !(item.Keterangan_Ubah || "").trim() &&
+    Number(item.TglKerjaHariIni) !== 1 &&
     (item.Peminta || "").trim().toUpperCase() === currentUser
   );
 });
@@ -152,7 +154,9 @@ const headers = [
   { title: "Hari Kerja", key: "Hari_Kerja", width: "110px" },
   { title: "Driver", key: "Driver", width: "110px" },
   { title: "Status Pengerjaan", key: "IsClosed", width: "110px" },
+  { title: "Alasan Batal", key: "Alasan_Batal", width: "220px" },
   { title: "Keterangan Driver", key: "Keterangan_Driver", width: "220px" },
+  { title: "Jam Ket.Driver", key: "Jam_Ket_Driver", width: "150px" },
   { title: "Alasan Ubah Data", key: "Keterangan_Ubah", width: "220px" },
 ];
 
@@ -219,7 +223,15 @@ const onCetak = (item?: { Nomor: string }) => {
 };
 
 // ── Hapus / Batalkan Data ──────────────────────────────────────────────
-const onDelete = async (item: { Nomor: string; Peminta?: string; IsClosed?: string }) => {
+// Alur: tombol Batal -> konfirmasi BaseBrowse -> "Ya, Batal" -> dialog
+// input Alasan Batal (wajib, maks 100) -> Simpan = batalkan, Tidak = tutup.
+const ALASAN_BATAL_MAX = 100;
+const batalDialog = ref(false);
+const batalItem = ref<{ Nomor: string } | null>(null);
+const alasanBatal = ref("");
+const isSavingBatal = ref(false);
+
+const onDelete = (item: { Nomor: string; Peminta?: string; IsClosed?: string }) => {
   // Pengaman tambahan: tombol sudah disabled jika syarat tidak terpenuhi
   if (!isBolehBatal(item)) {
     toast.warning(
@@ -227,15 +239,45 @@ const onDelete = async (item: { Nomor: string; Peminta?: string; IsClosed?: stri
     );
     return;
   }
+  batalItem.value = item;
+  alasanBatal.value = "";
+  batalDialog.value = true;
+};
 
+const onTidakBatal = () => {
+  if (isSavingBatal.value) return;
+  batalDialog.value = false;
+  batalItem.value = null;
+  alasanBatal.value = "";
+};
+
+const onSimpanBatal = async () => {
+  if (isSavingBatal.value || !batalItem.value) return;
+  const alasan = alasanBatal.value.trim();
+  if (!alasan) {
+    toast.warning("Alasan Batal harus diisi.");
+    return;
+  }
+  if (alasan.length > ALASAN_BATAL_MAX) {
+    toast.warning(`Alasan Batal maksimal ${ALASAN_BATAL_MAX} karakter.`);
+    return;
+  }
+
+  const nomor = batalItem.value.Nomor;
+  isSavingBatal.value = true;
   try {
-    await permintaanDriverService.deleteData(item.Nomor);
-    toast.success(`Permintaan Driver ${item.Nomor} berhasil dibatalkan.`);
-    delete detailCache.value[item.Nomor];
+    await permintaanDriverService.deleteData(nomor, alasan);
+    toast.success(`Permintaan Driver ${nomor} berhasil dibatalkan.`);
+    batalDialog.value = false;
+    batalItem.value = null;
+    alasanBatal.value = "";
+    delete detailCache.value[nomor];
     clearSelection();
     await fetchData();
   } catch (err: any) {
     toast.error(err.response?.data?.message || "Gagal membatalkan permintaan driver.");
+  } finally {
+    isSavingBatal.value = false;
   }
 };
 
@@ -259,7 +301,9 @@ const exportColumns: ExcelColumn[] = [
   { header: "Hari Kerja", key: "Hari_Kerja", width: 14, align: "center" },
   { header: "Driver", key: "Driver", width: 16, align: "left" },
   { header: "Status Pengerjaan", key: "IsClosed", width: 16, align: "center" },
+  { header: "Alasan Batal", key: "Alasan_Batal", width: 35, align: "left" },
   { header: "Keterangan Driver", key: "Keterangan_Driver", width: 35, align: "left" },
+  { header: "Jam Ket.Driver", key: "Jam_Ket_Driver", width: 20, align: "center" },
   { header: "Alasan Ubah Data", key: "Keterangan_Ubah", width: 35, align: "left" },
 ];
 
@@ -532,9 +576,72 @@ onMounted(() => {
       </div>
     </template>
   </BaseBrowse>
+
+  <!-- Dialog Input Alasan Batal (muncul setelah "Ya, Batal") -->
+  <v-dialog v-model="batalDialog" max-width="440px" persistent>
+    <v-card class="batal-dialog-card rounded-lg">
+      <v-card-title class="d-flex align-center pa-4 bg-error-lighten-5">
+        <IconBan :size="20" :stroke-width="1.7" color="#c62828" class="mr-2" />
+        <span class="text-subtitle-1 font-weight-bold text-error">
+          Alasan Batal
+        </span>
+      </v-card-title>
+
+      <v-card-text class="pa-5 pt-4">
+        <div class="text-body-2 mb-3">
+          Nomor: <b>{{ batalItem?.Nomor }}</b>
+        </div>
+        <v-textarea
+          v-model="alasanBatal"
+          label="Alasan Batal *"
+          placeholder="Tulis alasannya kenapa dibatalkan?"
+          variant="outlined"
+          density="compact"
+          rows="3"
+          auto-grow
+          autofocus
+          hide-details="auto"
+          :maxlength="ALASAN_BATAL_MAX"
+          :counter="ALASAN_BATAL_MAX"
+          :disabled="isSavingBatal"
+        />
+      </v-card-text>
+
+      <v-divider />
+
+      <v-card-actions class="pa-3 bg-grey-lighten-4">
+        <v-spacer />
+        <v-btn
+          variant="text"
+          class="font-weight-bold"
+          :disabled="isSavingBatal"
+          @click="onTidakBatal"
+        >
+          Tidak
+        </v-btn>
+        <v-btn
+          color="error"
+          variant="elevated"
+          class="font-weight-bold px-6"
+          :loading="isSavingBatal"
+          :disabled="!alasanBatal.trim()"
+          @click="onSimpanBatal"
+        >
+          Simpan
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
+.batal-dialog-card :deep(*) {
+  font-size: 11px !important;
+}
+.batal-dialog-card :deep(.text-subtitle-1) {
+  font-size: 13px !important;
+}
+
 .f-grp {
   display: flex;
   align-items: center;
