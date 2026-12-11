@@ -18,6 +18,10 @@ import {
 } from "@tabler/icons-vue";
 import api from "@/services/api";
 import { hitungPoExternal } from "@/utils/poExternalMmtCalc";
+import { useTabsStore } from "@/stores/tabsStore";
+import { useAuthStore } from "@/stores/authStore";
+import KonfirmasiDialog from "@/components/dialogs/KonfirmasiDialog.vue";
+import { useKonfirmasi } from "@/composables/useKonfirmasi";
 
 // Modals Lookup Manksi
 import SpkLookupModal from "@/modal/SpkLookupModal.vue";
@@ -26,6 +30,31 @@ import AccountSearchModal from "@/components/lookups/AccountSearchModal.vue";
 
 const route = useRoute();
 const router = useRouter();
+const tabsStore = useTabsStore();
+const authStore = useAuthStore();
+
+// ── Cabang: grup Garmen vs MMT (host PoExternalFormHost memilih form dari ?cab=) ──
+const CAB_GARMEN = ["P01", "P04"];
+const CAB_MMT = ["P02", "P05", "MT1"];
+const cabQuery = String(route.query.cab || "")
+    .trim()
+    .toUpperCase();
+const userCabAuth = String(authStore.user?.cabang || "")
+    .trim()
+    .toUpperCase();
+const initialCab = CAB_MMT.includes(cabQuery)
+    ? cabQuery
+    : CAB_MMT.includes(userCabAuth)
+      ? userCabAuth
+      : "P05";
+// Cabang terakhir yang sah di form ini — utk mengembalikan select saat
+// konfirmasi pindah form dibatalkan, dan membedakan pindah dalam grup.
+const cabTerakhir = ref(initialCab);
+const { tampilKonfirmasi, opsiKonfirmasi, tanyaKonfirmasi, jawabKonfirmasi } =
+    useKonfirmasi();
+// Cabang saat simpan — dipakai utk kembali ke browse PO External (Pembelian)
+// dgn cabang yg benar setelah sukses simpan (onSuccessRoute statis tdk cukup).
+const savedCab = ref(initialCab);
 
 // --- Interfaces ---
 interface CustomDetailItem {
@@ -105,7 +134,7 @@ const initialData: PoExtForm = {
     nomor: "AUTO",
     tanggal: new Date().toISOString().substring(0, 10),
     deadline: new Date().toISOString().substring(0, 10),
-    cab: "P05",
+    cab: initialCab,
     spkNomor: "",
     spkNama: "",
     divisi: "",
@@ -134,11 +163,31 @@ const initialData: PoExtForm = {
 };
 
 // --- Computed: Cabang Options ---
+// Backend browse MMT menyaring poe_cab IN ('P02','P05','MT1').
+// Mode buat baru: HQ boleh semua cabang (memilih grup Garmen menukar form
+// lewat ?cab=); non-HQ hanya cabang loginnya. Mode edit: dibatasi grup MMT
+// saja agar record tidak bisa berpindah model detail di tengah edit.
+const isEditRoute = computed(() => !!route.params.nomor);
+const isHQ = computed(() => {
+    const c = userCabAuth;
+    return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
+});
 const cabangOptions = computed(() => {
-    const base = ["P02", "P04", "P05"];
+    let base: string[];
+    if (isEditRoute.value) {
+        base =
+            isHQ.value || !CAB_MMT.includes(userCabAuth)
+                ? [...CAB_MMT]
+                : [userCabAuth];
+    } else {
+        base = isHQ.value
+            ? [...CAB_GARMEN, ...CAB_MMT]
+            : [userCabAuth || "P05"];
+    }
     const cur = String(formData.value.cab || "")
         .trim()
         .toUpperCase();
+    // Cab record legacy di luar opsi tetap harus tampil di dropdown.
     if (cur && !base.includes(cur)) return [...base, cur];
     return base;
 });
@@ -194,7 +243,7 @@ const {
     executeCancel,
     executeClose,
 } = useForm<PoExtForm>({
-    menuId: "5505",
+    menuId: "144",
     initialData,
     fetchApi: async () => {
         const nomor = route.params.nomor;
@@ -283,6 +332,8 @@ const {
                       },
                   ];
 
+        cabTerakhir.value = h.poe_cab || initialCab;
+
         return {
             nomor: h.poe_nomor || String(nomor),
             tanggal: h.poe_tanggal
@@ -361,6 +412,8 @@ const {
             }
         } catch (_) {}
 
+        savedCab.value = dataToSave.cab || "P05";
+
         const payload = {
             isEditMode: isEdit,
             poe_nomor:
@@ -390,8 +443,59 @@ const {
         };
         return await api.post(`${API_URL}/save`, payload);
     },
-    onSuccessRoute: "/mmt/finance/po-external",
+    onSuccess: () => {
+        const currentPath = route.path;
+        router
+            .push({
+                path: "/pembelian/po-external",
+                query: { cab: savedCab.value },
+            })
+            .catch(() => {})
+            .then(() => tabsStore.closeTab(currentPath));
+    },
 });
+
+// Apakah form sudah terisi bermakna? Dipakai utk konfirmasi sebelum pindah
+// form — sengaja tidak pakai isDirty useForm.
+const formTerisi = () => {
+    const f = formData.value;
+    return !!(
+        f.spkNomor?.trim() ||
+        f.supKode?.trim() ||
+        Number(f.jmlPo) > 0 ||
+        Number(f.tarif) > 0 ||
+        f.custom.some((c) => c.nama?.trim()) ||
+        f.alokasi.some((a) => a.alokasi && a.kota?.trim()) ||
+        f.dp.some((d) => d.tanggal)
+    );
+};
+
+// Dropdown Cabang: memilih cab Garmen (hanya mode buat baru) menukar seluruh
+// form ke form PO External Garmen lewat ?cab= — host yang memilih komponen.
+const onCabChange = async () => {
+    const target = String(formData.value.cab || "")
+        .trim()
+        .toUpperCase();
+    if (!target) return;
+    if (isEditMode.value || CAB_MMT.includes(target)) {
+        cabTerakhir.value = target;
+        return;
+    }
+    if (formTerisi()) {
+        const lanjut = await tanyaKonfirmasi({
+            judul: "Pindah Form PO External Garmen",
+            pesan: "Form ini sudah diisi dan isian yang belum disimpan akan hilang.\nYakin pindah ke form PO External Garmen?",
+            pertanyaan: "Pindah ke form PO External Garmen?",
+            labelYa: "Pindah",
+            labelTidak: "Batal",
+        });
+        if (!lanjut) {
+            formData.value.cab = cabTerakhir.value;
+            return;
+        }
+    }
+    router.replace({ query: { ...route.query, cab: target } });
+};
 
 // --- Keyboard Shortcuts (F-Keys) ---
 const handleKeydown = (e: KeyboardEvent) => {
@@ -445,7 +549,9 @@ const totalCustomSum = computed(() =>
 const totalBahanPotongan = computed(() => {
     if (!formData.value.bahanSendiri) return 0;
     return formData.value.custom
-        .filter((it) => it.nama && it.nama.trim() !== "" && Number(it.total) !== 0)
+        .filter(
+            (it) => it.nama && it.nama.trim() !== "" && Number(it.total) !== 0,
+        )
         .reduce((s, it) => s + (Number(it.total) || 0), 0);
 });
 
@@ -471,8 +577,7 @@ const hitungKalkulasiHeader = () => {
     const { totalNota, potonganDiterapkan, totalKotor } =
         hitungHeaderCalc.value;
     // Jika Bahan Sendiri aktif dan potongan valid, kurangi; kalau potongan >= total kotor -> total tetap kotor
-    formData.value.totalHeader =
-        potonganDiterapkan ? totalNota : totalKotor;
+    formData.value.totalHeader = potonganDiterapkan ? totalNota : totalKotor;
 };
 
 // --- Auto-kalkulasi totalHeader ---
@@ -580,11 +685,15 @@ const handleSpkSelect = async (payload: any) => {
     formData.value.joNama =
         prefix === "MT" ? "MMT / BANNER" : "KONVEKSI / KAOS";
 
-    // Cabang pembuat mengikuti cabang SPK
+    // Cabang pembuat mengikuti cabang SPK — hanya bila grup MMT; cab SPK
+    // grup Garmen diabaikan agar tidak keluar dari form MMT diam-diam.
     const cabSpk = String(spk.Cabang || spk.cabang || spk.spk_cab || "")
         .trim()
         .toUpperCase();
-    if (cabSpk) formData.value.cab = cabSpk;
+    if (cabSpk && CAB_MMT.includes(cabSpk)) {
+        formData.value.cab = cabSpk;
+        cabTerakhir.value = cabSpk;
+    }
 
     // Otomatis tarik alokasi kota dari SPK terpilih
     try {
@@ -759,10 +868,10 @@ const onDpNominalBlur = (e: Event, idx: number) => {
     <BaseForm
         :title="
             isEditMode
-                ? `Ubah PO External MMT — ${formData.nomor}`
-                : 'Tambah PO External MMT Baru'
+                ? `Ubah PO External — ${formData.nomor}`
+                : 'Buat PO External'
         "
-        menu-id="5505"
+        menu-id="144"
         :icon="IconShoppingCartDown"
         :is-loading="isLoading"
         :is-saving="isSaving"
@@ -847,6 +956,7 @@ const onDpNominalBlur = (e: Event, idx: number) => {
                         class="inp"
                         style="width: 100px"
                         :disabled="isFormReadOnly"
+                        @change="onCabChange"
                     >
                         <option v-for="c in cabangOptions" :key="c" :value="c">
                             {{ c }}
@@ -1545,6 +1655,12 @@ const onDpNominalBlur = (e: Event, idx: number) => {
         v-model="isAccountModalVisible"
         jenis="ALL"
         @selected="handleAccountSelect"
+    />
+
+    <KonfirmasiDialog
+        :tampil="tampilKonfirmasi"
+        :opsi="opsiKonfirmasi"
+        @jawab="jawabKonfirmasi"
     />
 </template>
 

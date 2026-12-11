@@ -606,24 +606,28 @@ const router = createRouter({
             },
         },
         {
-            path: "/pembelian/po-external-garmen",
+            // Host PO External (Pembelian) — PO External MMT dilebur ke sini,
+            // cabang P02/P05/MT1 menampilkan tabel/form MMT tertanam.
+            path: "/pembelian/po-external",
+            alias: "/pembelian/po-external-garmen",
             name: "PoExternalGarmenBrowse",
             component: () =>
                 import("@/views/pembelian/PoExternalGarmenView.vue"),
             meta: {
-                title: "PO External Garmen",
+                title: "PO External",
                 layout: "DefaultLayout",
                 requiresAuth: true,
                 menuId: "144",
             },
         },
         {
-            path: "/pembelian/po-external-garmen/create",
+            path: "/pembelian/po-external/create",
+            alias: "/pembelian/po-external-garmen/create",
             name: "PoExternalGarmenCreate",
-            component: () =>
-                import("@/views/pembelian/PoExternalGarmenFormView.vue"),
+            // Host memilih form Garmen/MMT dari ?cab= (P02/P05/MT1 = MMT).
+            component: () => import("@/views/pembelian/PoExternalFormHost.vue"),
             meta: {
-                title: "Buat PO External Garmen",
+                title: "Buat PO External",
                 layout: "DefaultLayout",
                 requiresAuth: true,
                 menuId: "144",
@@ -631,12 +635,12 @@ const router = createRouter({
             },
         },
         {
-            path: "/pembelian/po-external-garmen/edit/:nomor",
+            path: "/pembelian/po-external/edit/:nomor",
+            alias: "/pembelian/po-external-garmen/edit/:nomor",
             name: "PoExternalGarmenEdit",
-            component: () =>
-                import("@/views/pembelian/PoExternalGarmenFormView.vue"),
+            component: () => import("@/views/pembelian/PoExternalFormHost.vue"),
             meta: {
-                title: "Ubah PO External Garmen",
+                title: "Ubah PO External",
                 layout: "DefaultLayout",
                 requiresAuth: true,
                 menuId: "144",
@@ -644,12 +648,13 @@ const router = createRouter({
             },
         },
         {
-            path: "/pembelian/po-external-garmen/print/:nomor",
+            path: "/pembelian/po-external/print/:nomor",
+            alias: "/pembelian/po-external-garmen/print/:nomor",
             name: "PoExternalGarmenPrint",
             component: () =>
                 import("@/views/pembelian/PoExternalGarmenPrintView.vue"),
             meta: {
-                title: "Cetak PO External Garmen",
+                title: "Cetak PO External",
                 layout: "BlankLayout",
                 requiresAuth: true,
             },
@@ -4679,40 +4684,48 @@ const router = createRouter({
             },
         },
         {
+            // Dilebur ke PO External (Pembelian), cabang MMT (P02/P05/MT1).
             path: "/mmt/finance/po-external",
             name: "PoExternalMmtBrowse",
-            component: () =>
-                import("@/views/mmt/finance/PoExternalMmtView.vue"),
+            redirect: (to) => ({
+                path: "/pembelian/po-external",
+                query: { cab: String(to.query.cab || "P05") },
+            }),
             meta: {
                 title: "PO External MMT",
                 layout: "DefaultLayout",
                 requiresAuth: true,
-                menuId: "5505",
+                menuId: "144",
             },
         },
         {
+            // Dilebur ke form PO External (Pembelian), cabang MMT via ?cab=.
             path: "/mmt/finance/po-external/create",
             name: "PoExternalMmtCreate",
-            component: () =>
-                import("@/views/mmt/finance/PoExternalMmtFormView.vue"),
+            redirect: (to) => ({
+                path: "/pembelian/po-external/create",
+                query: { cab: String(to.query.cab || "P05") },
+            }),
             meta: {
-                title: "Tambah PO External MMT",
+                title: "Buat PO External",
                 layout: "DefaultLayout",
                 requiresAuth: true,
-                menuId: "5505",
+                menuId: "144",
                 browseRoute: "PoExternalMmtBrowse",
             },
         },
         {
             path: "/mmt/finance/po-external/edit/:nomor",
             name: "PoExternalMmtEdit",
-            component: () =>
-                import("@/views/mmt/finance/PoExternalMmtFormView.vue"),
+            redirect: (to) => ({
+                path: `/pembelian/po-external/edit/${encodeURIComponent(String(to.params.nomor))}`,
+                query: { cab: String(to.query.cab || "P05") },
+            }),
             meta: {
-                title: "Ubah PO External MMT",
+                title: "Ubah PO External",
                 layout: "DefaultLayout",
                 requiresAuth: true,
-                menuId: "5505",
+                menuId: "144",
                 browseRoute: "PoExternalMmtBrowse",
             },
         },
@@ -4725,7 +4738,7 @@ const router = createRouter({
                 title: "Cetak PO External MMT",
                 layout: "BlankLayout",
                 requiresAuth: true,
-                menuId: "5505",
+                menuId: "144",
                 browseRoute: "PoExternalMmtBrowse",
             },
         },
