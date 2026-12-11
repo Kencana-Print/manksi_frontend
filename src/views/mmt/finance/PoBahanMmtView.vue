@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
@@ -14,6 +14,20 @@ import api from "@/services/api";
 import { formatTanggal } from "@/utils/dateFormat";
 import { useAuthStore } from "@/stores/authStore";
 
+// Dipakai tertanam di PO Bahan (Pembelian) saat cabang P05 dipilih.
+const props = defineProps<{
+    cab: string;
+    tglAwal: string;
+    tglAkhir: string;
+    cabLocked?: boolean;
+    cabOpsi: string[];
+}>();
+const emit = defineEmits<{
+    (e: "update:cab", v: string): void;
+    (e: "update:tglAwal", v: string): void;
+    (e: "update:tglAkhir", v: string): void;
+}>();
+
 const router = useRouter();
 const toast = useToast();
 const authStore = useAuthStore();
@@ -27,8 +41,11 @@ const getToday = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const startDate = ref(getStartOfMonth());
-const endDate = ref(getToday());
+const startDate = ref(props.tglAwal || getStartOfMonth());
+const endDate = ref(props.tglAkhir || getToday());
+watch(startDate, (v) => emit("update:tglAwal", v));
+watch(endDate, (v) => emit("update:tglAkhir", v));
+watch([startDate, endDate], () => fetchData());
 
 const headers = [
     { title: "Nomor PO", key: "Nomor", width: "160px" },
@@ -54,7 +71,7 @@ const {
     fetchData,
     exportToExcel,
 } = useBrowse<any>({
-    menuId: "5504",
+    menuId: "52",
     fetchApi: async () => {
         const res = await api.get("/mmt/po-bahan-mmt", {
             params: {
@@ -141,7 +158,7 @@ const toggleActionLabel = computed(() => {
 });
 
 const handleNew = () => {
-    router.push("/mmt/finance/po-bahan/create");
+    router.push({ path: "/pembelian/po-bahan/create", query: { jenis: "MMT" } });
 };
 
 const handleEdit = (item: any) => {
@@ -158,7 +175,10 @@ const handleEdit = (item: any) => {
         );
         return;
     }
-    router.push(`/mmt/finance/po-bahan/edit/${encodeURIComponent(nomor)}`);
+    router.push({
+        path: `/pembelian/po-bahan/edit/${encodeURIComponent(nomor)}`,
+        query: { jenis: "MMT" },
+    });
 };
 
 const handleDelete = async (item: any) => {
@@ -266,6 +286,15 @@ const handlePrint = (item: any) => {
     router.push(`/mmt/finance/po-bahan/print/${encodeURIComponent(nomor)}`);
 };
 
+// Warna teks baris menurut status (sama dengan PO Bahan P01/P04)
+const rowPropsFn = (data: any) => {
+    const item = data.item?.raw || data.item;
+    const classes: string[] = ["font-weight-medium"];
+    if (item?.Status === "OPEN") classes.push("text-error");
+    else if (item?.Status === "ONPROSES") classes.push("text-primary");
+    return { class: classes.join(" ") };
+};
+
 const getStatusColor = (status: string) => {
     switch (status) {
         case "OPEN":
@@ -283,7 +312,7 @@ const getStatusColor = (status: string) => {
 <template>
     <BaseBrowse
         title="PO Bahan MMT"
-        menu-id="5504"
+        menu-id="52"
         item-value="Nomor"
         :icon="IconShoppingCart"
         :headers="headers"
@@ -294,6 +323,7 @@ const getStatusColor = (status: string) => {
         v-model:expanded="expanded"
         :loading-details="loadingDetails"
         @update:expanded="onUpdateExpanded"
+        :row-props-fn="rowPropsFn"
         :can-insert="canInsert"
         :can-edit="canEdit"
         :can-delete="canDelete"
@@ -305,21 +335,40 @@ const getStatusColor = (status: string) => {
         @export="exportToExcel('PO_Bahan_MMT')"
     >
         <template #filter-left>
-            <div class="filter-group">
-                <span class="filter-label">Periode</span>
-                <input
-                    type="date"
-                    v-model="startDate"
-                    class="date-inp"
-                    @change="fetchData"
-                />
-                <span class="filter-sep">s/d</span>
-                <input
-                    type="date"
-                    v-model="endDate"
-                    class="date-inp"
-                    @change="fetchData"
-                />
+            <div class="f-group">
+                <span class="f-label">Tanggal</span>
+                <input type="date" v-model="startDate" class="f-date" />
+                <span class="f-sep">s/d</span>
+                <input type="date" v-model="endDate" class="f-date" />
+            </div>
+            <div class="f-group">
+                <span class="f-label">Cabang</span>
+                <select
+                    class="f-date"
+                    :value="props.cab"
+                    :disabled="props.cabLocked"
+                    @change="
+                        emit(
+                            'update:cab',
+                            ($event.target as HTMLSelectElement).value,
+                        )
+                    "
+                >
+                    <option v-for="c in props.cabOpsi" :key="c" :value="c">
+                        {{ c }}
+                    </option>
+                </select>
+            </div>
+            <div class="legend-container">
+                <div class="legend-item">
+                    <span class="l-box bg-error"></span> OPEN
+                </div>
+                <div class="legend-item">
+                    <span class="l-box bg-primary"></span> ONProses
+                </div>
+                <div class="legend-item">
+                    <span class="l-box bg-grey-darken-1"></span> CLOSE
+                </div>
             </div>
         </template>
 
@@ -424,6 +473,9 @@ const getStatusColor = (status: string) => {
                                 <th style="width: 110px" class="text-right">
                                     Harga
                                 </th>
+                                <th style="width: 90px" class="text-center">
+                                    Satuan Harga
+                                </th>
                                 <th style="width: 70px" class="text-right">
                                     Disc (%)
                                 </th>
@@ -468,6 +520,9 @@ const getStatusColor = (status: string) => {
                                 <td class="text-right">
                                     {{ formatRupiah(d.harga) }}
                                 </td>
+                                <td class="text-center">
+                                    {{ d.satuanHarga || "-" }}
+                                </td>
                                 <td class="text-right">
                                     {{
                                         Number(d.diskon || 0) > 0
@@ -482,7 +537,7 @@ const getStatusColor = (status: string) => {
                             </tr>
                             <tr v-if="!detailCache[getItemNomor(item)]?.length">
                                 <td
-                                    colspan="10"
+                                    colspan="11"
                                     class="text-center text-grey pa-3"
                                 >
                                     Tidak ada data rincian item barang.
@@ -497,29 +552,54 @@ const getStatusColor = (status: string) => {
 </template>
 
 <style scoped>
-.filter-group {
+.f-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.f-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #555;
+    white-space: nowrap;
+}
+.f-date {
+    height: 28px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 0 6px;
+    font-size: 12px;
+    background: white;
+    outline: none;
+}
+.legend-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #f8f9fa;
+    border: 1px solid #e0e0e0;
+    padding: 2px 8px;
+    border-radius: 4px;
+}
+.legend-item {
     display: flex;
     align-items: center;
     gap: 4px;
-}
-.filter-label {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 600;
-    color: #555;
-    margin-right: 2px;
+    color: #424242;
+    white-space: nowrap;
 }
-.filter-sep {
+.l-box {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    display: inline-block;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+}
+.f-sep {
     font-size: 11px;
     color: #777;
-}
-.date-inp {
-    height: 26px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    padding: 0 4px;
-    font-size: 11px;
-    background: white;
-    color: #212121;
 }
 
 .expand-wrap {

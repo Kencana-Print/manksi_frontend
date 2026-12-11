@@ -10,6 +10,8 @@ import { IconShoppingBagPlus, IconSearch } from "@tabler/icons-vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
 import AccountSearchModal from "@/components/lookups/AccountSearchModal.vue";
+import KonfirmasiDialog from "@/components/dialogs/KonfirmasiDialog.vue";
+import { useKonfirmasi } from "@/composables/useKonfirmasi";
 
 interface DetailPoRow {
   Size: string;
@@ -68,6 +70,18 @@ const router = useRouter();
 const toast = useToast();
 
 const isEditMode = computed(() => !!route.params.nomor);
+
+// ── Cabang: grup Garmen vs MMT (host PoExternalFormHost memilih form dari ?cab=) ──
+const CAB_GARMEN = ["P01", "P04"];
+const CAB_MMT = ["P02", "P05", "MT1"];
+const cabQuery = String(route.query.cab || "")
+  .trim()
+  .toUpperCase();
+const { tampilKonfirmasi, opsiKonfirmasi, tanyaKonfirmasi, jawabKonfirmasi } =
+  useKonfirmasi();
+// Cabang terakhir yang sah di form ini — utk mengembalikan select saat
+// konfirmasi pindah form dibatalkan, dan membedakan pindah dalam grup.
+const cabTerakhir = ref("");
 
 const formatDateLocal = (value?: string | Date) => {
   if (!value) return "";
@@ -192,21 +206,81 @@ const loadInit = async () => {
   try {
     const res = await poExternalGarmenFormService.getInit();
     const d = res.data.data;
-    cabangOptions.value = d.cabangOptions || [];
+    let opsi: string[] = d.cabangOptions || [];
+    // Mode edit: Cabang dibatasi grup Garmen saja agar record tidak bisa
+    // berpindah model detail (Garmen ↔ MMT) di tengah edit.
+    if (isEditMode.value) opsi = opsi.filter((c) => CAB_GARMEN.includes(c));
+    cabangOptions.value = opsi;
     if (!isEditMode.value) {
-      if (d.defaultCabang) formData.value.Cab = d.defaultCabang;
+      // ?cab= dari browse didahulukan bila termasuk grup Garmen.
+      formData.value.Cab =
+        (CAB_GARMEN.includes(cabQuery) ? cabQuery : "") ||
+        d.defaultCabang ||
+        "";
       formData.value.DetailPo = (d.detailPo || []).map((r: DetailPoRow) => ({
         ...r,
       }));
+      cabTerakhir.value = formData.value.Cab;
     }
   } catch (e) {
     console.error("Gagal load data awal form.");
   }
 };
 
+// Apakah form sudah terisi bermakna? Dipakai utk konfirmasi sebelum pindah
+// form — sengaja tidak pakai isDirty useForm karena loadInit mengisi
+// DetailPo setelah mount sehingga selalu terdeteksi dirty.
+const formTerisi = () => {
+  const f = formData.value;
+  return !!(
+    f.NomorSPK?.trim() ||
+    f.SupKode?.trim() ||
+    f.DetailPo.some((r) => Number(r.Jumlah) !== 0) ||
+    f.DetailDp.some((r) => r.Tanggal)
+  );
+};
+
+// Dropdown Cabang: memilih cab MMT (hanya mode buat baru) menukar seluruh
+// form ke form PO External MMT lewat ?cab= — host yang memilih komponen.
+const onCabChange = async () => {
+  const target = String(formData.value.Cab || "")
+    .trim()
+    .toUpperCase();
+  if (!target) return;
+  if (isEditMode.value || CAB_GARMEN.includes(target) || !CAB_MMT.includes(target)) {
+    cabTerakhir.value = target;
+    return;
+  }
+  if (formTerisi()) {
+    const lanjut = await tanyaKonfirmasi({
+      judul: "Pindah Form PO External MMT",
+      pesan:
+        "Form ini sudah diisi dan isian yang belum disimpan akan hilang.\nYakin pindah ke form PO External MMT?",
+      pertanyaan: "Pindah ke form PO External MMT?",
+      labelYa: "Pindah",
+      labelTidak: "Batal",
+    });
+    if (!lanjut) {
+      formData.value.Cab = cabTerakhir.value;
+      return;
+    }
+  }
+  router.replace({ query: { ...route.query, cab: target } });
+};
+
 onMounted(async () => {
   await loadInit();
-  if (isEditMode.value) await fetchData();
+  if (isEditMode.value) {
+    await fetchData();
+    cabTerakhir.value = formData.value.Cab;
+    // Cab record legacy di luar opsi backend tetap harus tampil di dropdown.
+    const cabRecord = String(formData.value.Cab || "")
+      .trim()
+      .toUpperCase();
+    if (cabRecord && !cabangOptions.value.includes(cabRecord)) {
+      cabangOptions.value = [...cabangOptions.value, cabRecord];
+    }
+  }
 });
 
 // ── Totals ──
@@ -428,12 +502,12 @@ const validateSave = () => {
 
 <template>
   <BaseForm
-    :title="isEditMode ? 'Ubah PO External Garmen' : 'Buat PO External Garmen'"
+    :title="isEditMode ? 'Ubah PO External' : 'Buat PO External'"
     menu-id="144"
     :icon="IconShoppingBagPlus"
     :is-loading="isLoading"
     :is-saving="isSaving"
-    item-name="PO External Garmen"
+    item-name="PO External"
     v-model:show-save-dialog="showSaveDialog"
     v-model:show-cancel-dialog="showCancelDialog"
     v-model:show-close-dialog="showCloseDialog"
@@ -502,6 +576,7 @@ const validateSave = () => {
             class="inp"
             style="width: 90px"
             :disabled="isFormDisabled"
+            @change="onCabChange"
           >
             <option v-for="c in cabangOptions" :key="c" :value="c">
               {{ c }}
@@ -894,6 +969,11 @@ const validateSave = () => {
     @selected="setSpk"
   />
   <AccountSearchModal v-model="showAccountModal" @selected="setAccount" />
+  <KonfirmasiDialog
+    :tampil="tampilKonfirmasi"
+    :opsi="opsiKonfirmasi"
+    @jawab="jawabKonfirmasi"
+  />
 </template>
 
 <style scoped>

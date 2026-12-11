@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, watch, onActivated } from "vue";
 import { useAuthStore } from "@/stores/authStore";
-import { useRouter } from "vue-router";
+import { useRouter, useRoute } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
+import PoBahanMmtView from "@/views/mmt/finance/PoBahanMmtView.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { poBahanService } from "@/services/pembelian/poBahanService";
 import {
@@ -25,6 +26,7 @@ import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
 
 const authStore = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 const toast = useToast();
 
 // --- STATE FILTER ---
@@ -57,6 +59,27 @@ const filterState = ref({
   dtAkhir: today,
   search: "",
 });
+
+// --- FILTER CABANG ---
+// Cabang P05 = PO Bahan MMT (tabel dan form sendiri); selain itu tabel PO Bahan.
+// User HQ (ADMIN/ALL/HO*) bebas memilih; user lain terkunci di cabang loginnya.
+// Server menegakkan aturan yang sama.
+const CABANG_OPSI = ["P01", "P04", "P05"];
+const userCab = computed(() => (authStore.user?.cabang || "").trim().toUpperCase());
+const isHQ = computed(() => {
+  const c = userCab.value;
+  return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
+});
+const cabangBoleh = computed(() => (isHQ.value ? CABANG_OPSI : [userCab.value]));
+const cabLocked = computed(() => !isHQ.value);
+const getDefaultCab = () => {
+  if (!isHQ.value) return userCab.value;
+  const q = String(route.query.cab || "").toUpperCase();
+  if (CABANG_OPSI.includes(q)) return q;
+  return CABANG_OPSI.includes(userCab.value) ? userCab.value : "P01";
+};
+const cab = ref(getDefaultCab());
+const isMmt = computed(() => cab.value === "P05");
 
 // ⚠️ KodeSupplier/Supplier digated flag lihatSup, Harga/Disc (detail)
 // digated flag lihatBeli — replikasi `if zLihatSup<>0` / `if
@@ -186,16 +209,18 @@ const getNomorStyle = (ngedit: string) => {
 const muatUlang = () => {
   expandedRows.value = [];
   detailCache.value = {};
+  if (isMmt.value) return; // tabel MMT memuat datanya sendiri
   return fetchData();
 };
 onActivated(muatUlang);
-watch(() => filterState.value.dtAwal, fetchData);
-watch(() => filterState.value.dtAkhir, fetchData);
+watch(() => filterState.value.dtAwal, muatUlang);
+watch(() => filterState.value.dtAkhir, muatUlang);
+watch(cab, muatUlang);
 // Debounce search agar tidak terlalu sering hit API saat mengetik
 let searchTimeout: any;
 const onSearchInput = () => {
   clearTimeout(searchTimeout);
-  searchTimeout = setTimeout(() => fetchData(), 500);
+  searchTimeout = setTimeout(() => muatUlang(), 500);
 };
 
 const onAdd = () => {
@@ -592,7 +617,16 @@ const summaryFormatters = {
 </script>
 
 <template>
+  <PoBahanMmtView
+    v-if="isMmt"
+    v-model:cab="cab"
+    v-model:tgl-awal="filterState.dtAwal"
+    v-model:tgl-akhir="filterState.dtAkhir"
+    :cab-locked="cabLocked"
+    :cab-opsi="cabangBoleh"
+  />
   <BaseBrowse
+    v-else
     ref="browseRef"
     title="PO Bahan"
     menu-id="52"
@@ -625,6 +659,12 @@ const summaryFormatters = {
         <input type="date" v-model="filterState.dtAwal" class="f-date" />
         <span class="f-sep">s/d</span>
         <input type="date" v-model="filterState.dtAkhir" class="f-date" />
+      </div>
+      <div class="f-group">
+        <span class="f-label">Cabang</span>
+        <select v-model="cab" class="f-date" :disabled="cabLocked">
+          <option v-for="c in cabangBoleh" :key="c" :value="c">{{ c }}</option>
+        </select>
       </div>
       <div class="legend-container">
         <div class="legend-item"><span class="l-box bg-error"></span> OPEN</div>

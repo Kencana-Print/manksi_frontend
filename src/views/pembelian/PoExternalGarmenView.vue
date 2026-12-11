@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, onBeforeUnmount } from "vue";
-import { useRouter } from "vue-router";
+import { useRouter, useRoute } from "vue-router";
 import { useToast } from "vue-toastification";
 import { useAuthStore } from "@/stores/authStore";
 import BaseBrowse from "@/components/BaseBrowse.vue";
+import PoExternalMmtView from "@/views/mmt/finance/PoExternalMmtView.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { poExternalGarmenService } from "@/services/pembelian/poExternalGarmenService";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
@@ -22,6 +23,34 @@ const toast = useToast();
 const authStore = useAuthStore();
 
 const canLihatHarga = computed(() => authStore.user?.flags?.lihatHarga === 1);
+
+// --- FILTER CABANG ---
+// Cabang P02/P05/MT1 = PO External MMT (tabel & form sendiri, ditampilkan
+// tertanam); P01/P04 = PO External Garmen. User HQ (ADMIN/ALL/HO*) bebas
+// memilih; user lain terkunci di cabang loginnya. Server menegakkan aturan
+// yang sama (browse Garmen IN ('P01','P04'), browse MMT IN ('P02','P05','MT1')).
+const route = useRoute();
+const CABANG_OPSI = ["P01", "P04", "P02", "P05", "MT1"];
+const CAB_MMT = ["P02", "P05", "MT1"];
+const userCab = computed(() =>
+  (authStore.user?.cabang || "").trim().toUpperCase(),
+);
+const isHQ = computed(() => {
+  const c = userCab.value;
+  return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
+});
+const cabangBoleh = computed(() =>
+  isHQ.value ? CABANG_OPSI : [userCab.value],
+);
+const cabLocked = computed(() => !isHQ.value);
+const getDefaultCab = () => {
+  if (!isHQ.value) return userCab.value;
+  const q = String(route.query.cab || "").toUpperCase();
+  if (CABANG_OPSI.includes(q)) return q;
+  return CABANG_OPSI.includes(userCab.value) ? userCab.value : "P04";
+};
+const cab = ref(getDefaultCab());
+const isMmt = computed(() => CAB_MMT.includes(cab.value));
 
 // ── Filter tanggal — default awal bulan s.d. hari ini ──
 const today = new Date();
@@ -56,6 +85,7 @@ watch(
   (val) => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(val));
     if (!isInitialized.value) return;
+    if (isMmt.value) return; // tabel MMT memuat datanya sendiri
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     filterDebounceTimer = setTimeout(() => {
       fetchData();
@@ -91,7 +121,7 @@ const {
 
 onMounted(() => {
   isInitialized.value = true;
-  fetchData();
+  if (!isMmt.value) fetchData(); // tabel MMT memuat datanya sendiri
 });
 
 // ── Headers ──
@@ -126,6 +156,14 @@ const headers = computed(() => [
 const expandedRows = ref<any[]>([]);
 const detailCache = ref<Record<string, any[]>>({});
 const detailLoading = ref<Record<string, boolean>>({});
+
+const muatUlang = () => {
+  expandedRows.value = [];
+  detailCache.value = {};
+  if (isMmt.value) return; // tabel MMT memuat datanya sendiri
+  return fetchData();
+};
+watch(cab, muatUlang);
 const onUpdateExpanded = async (newExpanded: any[]) => {
   expandedRows.value = newExpanded;
   const newlyExpanded = newExpanded.filter(
@@ -163,16 +201,19 @@ const getNomorStyle = (ngedit: string) => {
 };
 
 // ── Handlers ──
-const onAdd = () => router.push("/pembelian/po-external-garmen/create");
+const onAdd = () =>
+  router.push({ path: "/pembelian/po-external/create", query: { cab: cab.value } });
 const onEdit = (item: any) => {
   const userCab = authStore.user?.cabang;
   if (userCab && userCab !== "HO-" && item.Cab !== userCab) {
     toast.warning("Data tsb bukan cabang anda.");
     return;
   }
-  router.push(
-    `/pembelian/po-external-garmen/edit/${encodeURIComponent(item.Nomor)}`,
-  );
+  // ?cab= menentukan form di host (Garmen/MMT) — dari cabang record-nya.
+  router.push({
+    path: `/pembelian/po-external/edit/${encodeURIComponent(item.Nomor)}`,
+    query: { cab: item.Cab || cab.value },
+  });
 };
 const onDelete = async (item: any) => {
   try {
@@ -186,7 +227,7 @@ const onDelete = async (item: any) => {
 const onPrint = () => {
   if (!selectedItem.value) return;
   window.open(
-    `/pembelian/po-external-garmen/print/${encodeURIComponent(selectedItem.value.Nomor)}`,
+    `/pembelian/po-external/print/${encodeURIComponent(selectedItem.value.Nomor)}`,
     "_blank",
   );
 };
@@ -232,11 +273,11 @@ const onExportHeader = async () => {
     });
     const periodeLabel = `Periode: ${formatTanggal(filterState.value.dtAwal)} s/d ${formatTanggal(filterState.value.dtAkhir)}`;
     await exportExcelSingle(
-      `PO_External_Garmen_${filterState.value.dtAwal}_${filterState.value.dtAkhir}.xlsx`,
-      "PO External Garmen",
+      `PO_External_${filterState.value.dtAwal}_${filterState.value.dtAkhir}.xlsx`,
+      "PO External",
       columns,
       rows,
-      `Laporan PO External Garmen  |  ${periodeLabel}`,
+      `Laporan PO External  |  ${periodeLabel}`,
     );
     toast.success("Berhasil export data.");
   } catch (e) {
@@ -355,11 +396,11 @@ const onExportDetail = async () => {
 
     const periodeLabel = `Periode: ${formatTanggal(filterState.value.dtAwal)} s/d ${formatTanggal(filterState.value.dtAkhir)}`;
     await exportExcelSingle(
-      `PO_External_Garmen_Detail_${filterState.value.dtAwal}_${filterState.value.dtAkhir}.xlsx`,
-      "PO External Garmen Detail",
+      `PO_External_Detail_${filterState.value.dtAwal}_${filterState.value.dtAkhir}.xlsx`,
+      "PO External Detail",
       columns,
       combinedRows,
-      `Detail PO External Garmen  |  ${periodeLabel}`,
+      `Detail PO External  |  ${periodeLabel}`,
     );
     toast.success("Berhasil export detail.");
   } catch (e) {
@@ -419,8 +460,17 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
 </script>
 
 <template>
+  <PoExternalMmtView
+    v-if="isMmt"
+    v-model:cab="cab"
+    v-model:tgl-awal="filterState.dtAwal"
+    v-model:tgl-akhir="filterState.dtAkhir"
+    :cab-locked="cabLocked"
+    :cab-opsi="cabangBoleh"
+  />
   <BaseBrowse
-    title="PO External Garmen"
+    v-else
+    title="PO External"
     menu-id="144"
     :icon="IconShoppingBagPlus"
     :headers="headers"
@@ -448,6 +498,12 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
         <input type="date" v-model="filterState.dtAwal" class="f-date" />
         <span class="f-sep">s/d</span>
         <input type="date" v-model="filterState.dtAkhir" class="f-date" />
+      </div>
+      <div class="f-group">
+        <span class="f-label">Cabang</span>
+        <select v-model="cab" class="f-date" :disabled="cabLocked">
+          <option v-for="c in cabangBoleh" :key="c" :value="c">{{ c }}</option>
+        </select>
       </div>
     </template>
 

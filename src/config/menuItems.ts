@@ -402,8 +402,9 @@ export const createMenuItems = (): NavItem[] => {
           menuId: 66,
         },
         {
-          title: "PO External Garmen",
-          to: "/pembelian/po-external-garmen",
+          // Dilebur dari PO External MMT (cabang P02/P05/MT1 tampil di tabel/form MMT).
+          title: "PO External",
+          to: "/pembelian/po-external",
           icon: IconShoppingBagPlus,
           menuId: 144,
         },
@@ -1158,19 +1159,22 @@ export const createMenuItems = (): NavItem[] => {
           icon: IconCash,
           subItems: [
             {
-              title: "PO Bahan MMT",
+              // Dilebur ke Pembelian > PO Bahan (cabang P05); menu ini ditandai OFF.
+              title: "PO Bahan MMT (OFF)",
               to: "/mmt/finance/po-bahan",
               icon: IconShoppingCart,
               menuId: 5504,
             },
             {
-              title: "PO External MMT",
+              // Dilebur ke Pembelian > PO External (cabang P02/P05/MT1); menu ini ditandai OFF.
+              title: "PO External MMT (OFF)",
               to: "/mmt/finance/po-external",
               icon: IconShoppingCartDown,
               menuId: 5505,
             },
             {
-              title: "PO Jasa MMT",
+              // Digantikan oleh PO Jasa (Lintas Divisi, cabang P05); ditandai OFF dulu.
+              title: "PO Jasa MMT (OFF)",
               to: "/mmt/finance/po-jasa",
               icon: IconTool,
               menuId: 5565,
@@ -2717,6 +2721,7 @@ export const createMenuItems = (): NavItem[] => {
     ),
     maklonBarang,
     sjHasilMaklon,
+    cabut(garmen.items, (i) => i.to === "/garmen/po-jasa", "PO Jasa (Garmen)"),
     cabut(garmen.items, (i) => i.menuId === 59, "Barang (Garmen)"),
     cabut(garmen.items, (i) => i.menuId === 920, "Bahan Baku (Garmen)"),
     cabut(garmen.items, (i) => i.menuId === 188, "Cetak Barcode Koli"),

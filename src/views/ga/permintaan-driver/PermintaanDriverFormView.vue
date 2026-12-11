@@ -29,7 +29,8 @@ const editNomor = computed(() => String(route.params.nomor || ""));
 const isEdit = computed(() => !!editNomor.value);
 
 // Mode Ubah: data lama boleh diedit HANYA jika status pengerjaan Belum
-// (pd_isclosed = 0) dan Keterangan Ubah Data masih kosong (belum pernah diubah).
+// (pd_isclosed = 0), Keterangan Ubah Data masih kosong (belum pernah diubah),
+// dan tanggal kerja (pd_tglkerja) bukan hari ini menurut tanggal server.
 // Ditentukan dari data server saat form dibuka; backend mengecek ulang saat simpan.
 const canUbah = ref(false);
 const isReadonly = computed(() => isEdit.value && !canUbah.value);
@@ -339,7 +340,7 @@ const onSpkBlur = async (row: PermintaanDriverDetailItem, idx: number) => {
 // ── Validasi Form Sesuai Delphi 7 ─────────────────────────────────────
 const onValidate = async () => {
   if (isReadonly.value) {
-    toast.info("Data ini tidak dapat diubah (bukan milik Anda, bukan status Belum, atau sudah pernah diubah).");
+    toast.info("Data ini tidak dapat diubah (bukan milik Anda, bukan status Belum, sudah pernah diubah, atau tanggal kerja hari ini).");
     return;
   }
 
@@ -461,6 +462,7 @@ onMounted(async () => {
       canUbah.value =
         Number(d.isClosed ?? 0) === 0 &&
         !(d.noteUbah || "").trim() &&
+        Number(d.tglKerjaHariIni) !== 1 &&
         !!currentUser &&
         (d.userPeminta || "").trim().toUpperCase() === currentUser;
 

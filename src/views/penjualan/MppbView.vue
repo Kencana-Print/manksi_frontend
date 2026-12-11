@@ -4,7 +4,7 @@ import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
-import { mppbService } from "@/services/penjualan/mppbService";
+import { mppbService } from "@/services/transaksi-khusus/mppb/mppbService";
 import {
   IconFileDescription,
   IconPrinter,

@@ -23,6 +23,20 @@ const toast = useToast();
 const authStore = useAuthStore();
 const user = computed(() => authStore.user);
 
+// Dipakai tertanam di PO External (Pembelian) saat cabang MMT (P02/P05/MT1) dipilih.
+const props = defineProps<{
+    cab?: string;
+    tglAwal?: string;
+    tglAkhir?: string;
+    cabLocked?: boolean;
+    cabOpsi?: string[];
+}>();
+const emit = defineEmits<{
+    (e: "update:cab", v: string): void;
+    (e: "update:tglAwal", v: string): void;
+    (e: "update:tglAkhir", v: string): void;
+}>();
+
 // --- PERIODE FILTER ---
 const getStartOfMonth = () => {
   const d = new Date();
@@ -33,8 +47,12 @@ const getToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const startDate = ref(getStartOfMonth());
-const endDate = ref(getToday());
+const startDate = ref(props.tglAwal || getStartOfMonth());
+const endDate = ref(props.tglAkhir || getToday());
+watch(startDate, (v) => emit("update:tglAwal", v));
+watch(endDate, (v) => emit("update:tglAkhir", v));
+watch([startDate, endDate], () => fetchData());
+watch(() => props.cab, () => fetchData());
 
 // --- OTORITAS LIHAT HARGA ---
 const canSeePrice = computed(() => {
@@ -158,12 +176,15 @@ const {
   fetchData,
   exportToExcel,
 } = useBrowse<any>({
-  menuId: "5505",
+  menuId: "144",
   fetchApi: async () => {
     const res = await api.get("/mmt/po-external-mmt", {
       params: {
         startDate: startDate.value,
         endDate: endDate.value,
+        // Cabang terpilih dari host PO External (P02/P05/MT1); kosong =
+        // ikut cabang user login (server menegakkan aturan yang sama).
+        cab: props.cab || undefined,
       },
     });
     const rawList = Array.isArray(res.data) ? res.data : (res.data?.data || []);
@@ -211,7 +232,11 @@ const formatDateTime = (v: string | null | undefined): string => {
 
 // --- ACTION HANDLERS ---
 const handleNew = () => {
-  router.push("/mmt/finance/po-external/create");
+  // Form host (Pembelian) memilih form MMT dari ?cab=.
+  router.push({
+    path: "/pembelian/po-external/create",
+    query: { cab: props.cab || "P05" },
+  });
 };
 
 const handleEdit = (item?: any) => {
@@ -246,7 +271,11 @@ const handleEdit = (item?: any) => {
     return;
   }
 
-  router.push(`/mmt/finance/po-external/edit/${encodeURIComponent(row.Nomor)}`);
+  // ?cab= menentukan form di host — dari cabang record-nya.
+  router.push({
+    path: `/pembelian/po-external/edit/${encodeURIComponent(row.Nomor)}`,
+    query: { cab: row.Cab || props.cab || "P05" },
+  });
 };
 
 const handleDelete = async (item?: any) => {
@@ -430,8 +459,8 @@ const closePengajuanDialog = () => {
 
 <template>
   <BaseBrowse
-    title="PO External MMT"
-    menu-id="5505"
+    title="PO External"
+    menu-id="144"
     item-value="Nomor"
     :icon="IconShoppingCartDown"
     :headers="headers"
@@ -449,7 +478,7 @@ const closePengajuanDialog = () => {
     @add="handleNew"
     @edit="handleEdit"
     @delete="handleDelete"
-    @export="exportToExcel('PO_External_MMT')"
+    @export="exportToExcel('PO_External')"
   >
     <!-- FILTER KIRI (PERIODE TANGGAL) -->
     <template #filter-left>
@@ -468,6 +497,24 @@ const closePengajuanDialog = () => {
           class="date-inp"
           @change="fetchData"
         />
+      </div>
+      <div class="filter-group" v-if="props.cabOpsi?.length">
+        <span class="filter-label">Cabang</span>
+        <select
+          class="date-inp"
+          :value="props.cab"
+          :disabled="props.cabLocked"
+          @change="
+            emit(
+              'update:cab',
+              ($event.target as HTMLSelectElement).value,
+            )
+          "
+        >
+          <option v-for="c in props.cabOpsi" :key="c" :value="c">
+            {{ c }}
+          </option>
+        </select>
       </div>
     </template>
 

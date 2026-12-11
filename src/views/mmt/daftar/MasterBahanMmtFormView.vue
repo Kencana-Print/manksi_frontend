@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useToast } from "vue-toastification";
 import api from "@/services/api";
+import { useAuthStore } from "@/stores/authStore";
 import PageLayout from "@/components/PageLayout.vue";
 import GudangLookupView from "@/modal/GudangLookupView.vue";
 import SupplierLookupModal from "@/modal/SupplierLookupModal.vue";
@@ -10,7 +11,9 @@ import SupplierLookupModal from "@/modal/SupplierLookupModal.vue";
 const router = useRouter();
 const route = useRoute();
 const toast = useToast();
-const API_MASTERBAHAN = "/master/bahan";
+const authStore = useAuthStore();
+// Router MMT di backend dipasang di /api/master/bahan/mmt (lookup, detail, save).
+const API_MASTERBAHAN = "/master/bahan/mmt";
 
 const isEditMode = ref(false);
 const isSaving = ref(false);
@@ -33,7 +36,29 @@ const formData = ref({
     isStok: true,
     isExpired: false,
     status: "S",
+    satuanHarga: "",
 });
+
+// Satuan harga yang tersimpan di master saat form dibuka. Terisi = hanya
+// FINANCE/ADMIN yang boleh mengubah (dicek juga di backend).
+const satuanHargaAsal = ref("");
+const SATUAN_HARGA_OPSI = ["M2", "ROLL", "PCS"];
+const BAGIAN_UBAH_SATUAN_HARGA = ["EDP", "FINANCE"];
+const bolehUbahSatuanHarga = computed(
+    () =>
+        !satuanHargaAsal.value ||
+        BAGIAN_UBAH_SATUAN_HARGA.includes(
+            String(authStore.user?.bagian || "").toUpperCase(),
+        ),
+);
+
+// Satuan harga yang sudah terisi sedang diganti: tampilkan peringatan di atas form.
+const satuanHargaBerubah = computed(
+    () =>
+        Boolean(satuanHargaAsal.value) &&
+        Boolean(formData.value.satuanHarga) &&
+        formData.value.satuanHarga !== satuanHargaAsal.value,
+);
 
 const formTitle = computed(() =>
     isEditMode.value
@@ -242,6 +267,7 @@ function buildPayloadFromRow(row, editMode = false) {
         isStok: formData.value.isStok ? 1 : 0,
         isExpired: formData.value.isExpired ? 1 : 0,
         Status: String(formData.value.status || "S"),
+        SatuanHarga: formData.value.satuanHarga || undefined,
         Jenis: String(formData.value.jenisKode || ""),
         Divisi: String(formData.value.divisiKode || ""),
         isEditMode: editMode,
@@ -285,7 +311,7 @@ async function loadMasterData() {
 async function loadFormData(kode) {
     if (!kode) return;
     const res = await api.get(
-        `${API_MASTERBAHAN}/mmt/${encodeURIComponent(kode)}`,
+        `${API_MASTERBAHAN}/${encodeURIComponent(kode)}`,
     );
     const data = res.data?.data;
     if (!data?.Kode) return;
@@ -309,7 +335,11 @@ async function loadFormData(kode) {
         isStok: Number(data.isStok ?? 0) === 1,
         isExpired: Number(data.isExpired ?? 0) === 1,
         status: String(data.Status ?? "S"),
+        satuanHarga: String(data.brg_satuan_harga ?? "")
+            .trim()
+            .toUpperCase(),
     };
+    satuanHargaAsal.value = formData.value.satuanHarga;
 
     if (formData.value.supplierKode && formData.value.supplierNama) {
         supplierOptions.value = [
@@ -335,6 +365,19 @@ async function handleKodeExit() {
 
 async function saveForm(andNew) {
     if (!isFormValid.value) return;
+    if (
+        satuanHargaAsal.value &&
+        formData.value.satuanHarga !== satuanHargaAsal.value &&
+        !window.confirm(
+            `Satuan harga bahan ini diubah dari ${satuanHargaAsal.value} ke ${formData.value.satuanHarga}.
+
+Perhitungan total PO dan invoice bahan ini akan mengikuti satuan harga baru, termasuk dokumen lama saat dibuka atau dicetak.
+
+Lanjutkan?`,
+        )
+    ) {
+        return;
+    }
     isSaving.value = true;
     try {
         if (isEditMode.value) {
@@ -443,6 +486,22 @@ onBeforeUnmount(() => {});
             </v-btn>
         </template>
 
+        <v-alert
+            v-if="satuanHargaBerubah"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            class="mb-2"
+            icon="mdi-alert"
+        >
+            <strong>
+                Satuan harga diubah dari {{ satuanHargaAsal }} ke
+                {{ formData.satuanHarga }}.
+            </strong>
+            Total PO dan invoice bahan ini akan mengikuti satuan harga baru,
+            termasuk dokumen lama saat dibuka atau dicetak.
+        </v-alert>
+
         <div class="main-form-wrapper">
             <!-- ==================== SIDEBAR KIRI ==================== -->
             <aside class="sidebar-header">
@@ -478,6 +537,36 @@ onBeforeUnmount(() => {});
                         hide-details
                         @update:modelValue="onLookupChange('tipeKode', $event)"
                     />
+                </div>
+
+                <!-- Satuan Harga -->
+                <div class="field-group">
+                    <label class="field-label">Satuan Harga</label>
+                    <v-select
+                        v-model="formData.satuanHarga"
+                        :items="SATUAN_HARGA_OPSI"
+                        density="compact"
+                        variant="outlined"
+                        hide-details
+                        clearable
+                        :disabled="!bolehUbahSatuanHarga"
+                        placeholder="Pilih M2 / ROLL / PCS"
+                    />
+                    <div
+                        v-if="!formData.satuanHarga"
+                        class="text-caption text-warning mt-1"
+                    >
+                        Belum diisi. Wajib dipilih agar total PO dihitung benar.
+                    </div>
+                    <div
+                        v-else-if="!bolehUbahSatuanHarga"
+                        class="text-caption text-grey mt-1"
+                    >
+                        Hanya bagian FINANCE atau EDP yang bisa mengubah satuan harga.
+                    </div>
+                    <div v-else-if="satuanHargaAsal" class="text-caption text-grey mt-1">
+                        Mengubah ini memengaruhi total PO dan invoice bahan ini, termasuk yang lama.
+                    </div>
                 </div>
 
                 <!-- Jenis Bahan -->

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { useAuthStore } from "@/stores/authStore";
 import { useBrowse } from "@/composables/useBrowse";
 import api from "@/services/api";
 import BaseBrowse from "@/components/BaseBrowse.vue";
+import PoJasaMmtView from "@/views/mmt/finance/PoJasaMmtView.vue";
 import { exportExcelSingle } from "@/utils/excelExport";
 import {
   IconClipboardList,
@@ -53,6 +54,7 @@ interface DetailRow {
 // ── Store & Router ─────────────────────────────────────────────────────
 const authStore = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 const toast = useToast();
 const userCab = computed(() => authStore.user?.cabang || "");
 
@@ -65,11 +67,26 @@ const todayWIB = () => {
 };
 const today = todayWIB();
 
+// Cabang P05 = PO Jasa MMT (tabel dan form sendiri); selain itu garmen.
+// Batas cabang: user HQ (ADMIN/ALL/HO*) bebas memilih; user lain hanya cabang
+// loginnya sendiri (terkunci). Server menegakkan aturan yang sama.
+const CABANG_OPSI = ["P01", "P04", "P05"];
+const isHQ = computed(() => {
+  const c = userCab.value.trim().toUpperCase();
+  return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
+});
+const cabangBoleh = computed(() =>
+  isHQ.value ? CABANG_OPSI : [userCab.value.trim().toUpperCase()],
+);
+const cabLocked = computed(() => !isHQ.value);
 const getDefaultCab = () => {
-  const c = authStore.user?.cabang || "";
-  if (!c || c.startsWith("HO") || c === "ALL") return "ALL";
-  return c;
+  if (!isHQ.value) return userCab.value.trim().toUpperCase();
+  const q = String(route.query.cab || "").toUpperCase();
+  if (CABANG_OPSI.includes(q)) return q;
+  const c = userCab.value.toUpperCase();
+  return CABANG_OPSI.includes(c) ? c : "P01";
 };
+const isMmt = computed(() => filterState.value.cab === "P05");
 
 const filterState = ref({
   tglAwal: today,
@@ -426,12 +443,14 @@ const detailHeaders = [
 const onFilterStateRestored = (saved: Record<string, any>) => {
   if (saved.tglAwal) filterState.value.tglAwal = saved.tglAwal;
   if (saved.tglAkhir) filterState.value.tglAkhir = saved.tglAkhir;
-  if (saved.cab !== undefined) filterState.value.cab = saved.cab;
+  // Nilai lama (mis. "ALL") diabaikan; query ?cab= dari redirect menang.
+  if (!cabLocked.value && cabangBoleh.value.includes(saved.cab) && !route.query.cab)
+    filterState.value.cab = saved.cab;
 };
 
 // ── Lifecycle ──────────────────────────────────────────────────────────
 onMounted(async () => {
-  await fetchData();
+  if (!isMmt.value) await fetchData();
 });
 
 let filterTimer: ReturnType<typeof setTimeout> | null = null;
@@ -443,6 +462,7 @@ watch(
   ],
   () => {
     if (filterTimer) clearTimeout(filterTimer);
+    if (isMmt.value) return;
     filterTimer = setTimeout(() => fetchData(), 400);
   },
 );
@@ -455,7 +475,15 @@ const num = (v: any, d = 0) =>
 </script>
 
 <template>
+  <PoJasaMmtView
+    v-if="isMmt"
+    v-model:cab="filterState.cab"
+    :cab-locked="cabLocked"
+    v-model:tgl-awal="filterState.tglAwal"
+    v-model:tgl-akhir="filterState.tglAkhir"
+  />
   <BaseBrowse
+    v-if="!isMmt"
     title="PO Jasa"
     menu-id="102"
     :icon="IconClipboardList"
@@ -497,10 +525,8 @@ const num = (v: any, d = 0) =>
       </div>
       <div class="f-grp">
         <label class="f-lbl">Cabang</label>
-        <select v-model="filterState.cab" class="f-sel">
-          <option value="ALL">ALL</option>
-          <option value="P01">P01</option>
-          <option value="P04">P04</option>
+        <select v-model="filterState.cab" class="f-sel" :disabled="cabLocked">
+          <option v-for="c in cabangBoleh" :key="c" :value="c">{{ c }}</option>
         </select>
       </div>
     </template>

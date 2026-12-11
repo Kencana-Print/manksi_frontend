@@ -50,6 +50,7 @@ const loadingModel = computed({
         />
         <v-icon v-else size="small" class="title-icon">{{ icon }}</v-icon>
         <h1 class="page-title">{{ title }}</h1>
+        <slot name="title-append" />
       </div>
 
       <!--

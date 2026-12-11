@@ -1,7 +1,7 @@
 <template>
     <BaseForm
         :title="formTitle"
-        menu-id="5504"
+        menu-id="52"
         :icon="IconShoppingCart"
         :is-loading="isLoading"
         :is-saving="isSaving"
@@ -16,6 +16,14 @@
         @confirm-cancel="executeCancel"
         @confirm-close="executeClose"
     >
+        <template #title-append>
+            <PoJenisSelect
+                model-value="MMT"
+                :disabled="isEditMode"
+                @update:model-value="onPilihJenis"
+            />
+        </template>
+
         <!-- Tombol Aksi Tambahan & Status di Toolbar -->
         <template #header-actions-prepend>
             <span
@@ -70,8 +78,6 @@
             <div class="left-column-inner">
                 <!-- Section 1: Data Header Dokumen -->
                 <div class="desktop-form-section header-section">
-                    <div class="section-label">Data Header Dokumen</div>
-
                     <!-- Nomor PO -->
                     <div class="fr">
                         <label class="lbl">Nomor PO</label>
@@ -94,101 +100,6 @@
                         />
                     </div>
 
-                    <!-- Jenis PO -->
-                    <div class="fr">
-                        <label class="lbl">Jenis PO</label>
-                        <div
-                            class="d-flex align-center ga-3 flex-1 font-size-11"
-                        >
-                            <label
-                                class="ck"
-                                :class="{ 'ck-disabled': !isJenisPoEnabled(0) }"
-                            >
-                                <input
-                                    type="radio"
-                                    name="jenisPo"
-                                    :value="0"
-                                    :checked="formData.jenisPo === 0"
-                                    :disabled="!isJenisPoEnabled(0)"
-                                    @change="handleJenisPoChange(0)"
-                                />
-                                <span>Bahan</span>
-                            </label>
-                            <label
-                                class="ck"
-                                :class="{ 'ck-disabled': !isJenisPoEnabled(1) }"
-                            >
-                                <input
-                                    type="radio"
-                                    name="jenisPo"
-                                    :value="1"
-                                    :checked="formData.jenisPo === 1"
-                                    :disabled="!isJenisPoEnabled(1)"
-                                    @change="handleJenisPoChange(1)"
-                                />
-                                <span>Bahan Baku</span>
-                            </label>
-                            <label
-                                class="ck"
-                                :class="{ 'ck-disabled': !isJenisPoEnabled(2) }"
-                            >
-                                <input
-                                    type="radio"
-                                    name="jenisPo"
-                                    :value="2"
-                                    :checked="formData.jenisPo === 2"
-                                    :disabled="!isJenisPoEnabled(2)"
-                                    @change="handleJenisPoChange(2)"
-                                />
-                                <span>Celup</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Khusus PO Celup: PO Greige & MPPB -->
-                    <template v-if="formData.jenisPo === 2">
-                        <div class="fr">
-                            <label class="lbl">PO Greige</label>
-                            <div class="igrp flex-1">
-                                <input
-                                    v-model="formData.poGreige"
-                                    class="inp cursor-pointer"
-                                    placeholder="Pilih PO Greige..."
-                                    readonly
-                                    @click="openPoGreigeSearch"
-                                />
-                                <button
-                                    type="button"
-                                    class="blkp"
-                                    title="Cari PO Greige"
-                                    @click="openPoGreigeSearch"
-                                >
-                                    <IconSearch :size="13" />
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="fr">
-                            <label class="lbl">No. MPPB</label>
-                            <div class="igrp flex-1">
-                                <input
-                                    v-model="formData.mppbNomor"
-                                    class="inp cursor-pointer"
-                                    placeholder="Pilih MPPB..."
-                                    readonly
-                                    @click="openMppbSearch"
-                                />
-                                <button
-                                    type="button"
-                                    class="blkp"
-                                    title="Cari MPPB"
-                                    @click="openMppbSearch"
-                                >
-                                    <IconSearch :size="13" />
-                                </button>
-                            </div>
-                        </div>
-                    </template>
 
                     <!-- Nomor Permintaan -->
                     <div class="fr">
@@ -215,8 +126,6 @@
 
                 <!-- Section 2: Supplier & Pengiriman -->
                 <div class="desktop-form-section">
-                    <div class="section-label">Supplier & Pengiriman</div>
-
                     <!-- Supplier (Kode & Nama) -->
                     <div class="fr">
                         <label class="lbl">Supplier</label>
@@ -304,12 +213,6 @@
 
                 <!-- Section 3: Dateline Commitment (PO Bahan) -->
                 <div v-if="formData.jenisPo === 0" class="desktop-form-section">
-                    <div
-                        class="section-label d-flex align-center ga-1 text-primary"
-                    >
-                        <IconCalendar :size="13" />
-                        <span>Dateline / Delivery Commitment</span>
-                    </div>
                     <div class="fr">
                         <label class="lbl">Tgl Janji</label>
                         <input
@@ -329,28 +232,37 @@
         <template #right-column>
             <!-- Section 1: Detail Item PO -->
             <div class="desktop-form-section detail-section">
-                <div class="d-flex align-center justify-space-between mb-2">
-                    <div class="section-label mb-0">Detail Item PO</div>
+                <div class="tbl-header">
+                    <span class="tbl-title">Detail Item PO</span>
                     <div class="d-flex align-center ga-3">
-                        <span class="text-caption text-grey">
+                        <span class="tbl-sum">
                             Total QTY Item:
                             <strong>{{
                                 calculatedItemTotal.toFixed(2)
                             }}</strong>
                         </span>
-                        <v-btn
-                            size="x-small"
-                            color="primary"
-                            variant="elevated"
+                        <button
+                            type="button"
+                            class="btn-add"
                             @click="addDetail"
                         >
-                            <template #prepend>
-                                <IconPlus :size="13" />
-                            </template>
-                            Tambah Item
-                        </v-btn>
+                            + Tambah Item
+                        </button>
                     </div>
                 </div>
+
+                <v-alert
+                    v-if="barisTanpaSatuanHarga > 0"
+                    type="warning"
+                    variant="tonal"
+                    density="compact"
+                    class="mb-2"
+                >
+                    {{ barisTanpaSatuanHarga }} bahan belum punya satuan harga
+                    di master. Pilih M2 / ROLL / PCS di kolom Satuan Harga;
+                    pilihan Anda akan disimpan ke master bahan dan dipakai untuk
+                    semua perhitungan berikutnya.
+                </v-alert>
 
                 <div
                     class="tbl-wrap grow"
@@ -367,6 +279,9 @@
                                 <th style="width: 60px" class="tr">P (m)</th>
                                 <th style="width: 60px" class="tr">L (m)</th>
                                 <th style="width: 75px" class="tr">M²</th>
+                                <th style="width: 92px" class="tc">
+                                    Satuan Harga
+                                </th>
                                 <th style="width: 75px" class="tr">Qty</th>
                                 <th style="width: 115px" class="tr">Harga</th>
                                 <th style="width: 65px" class="tr">Diskon%</th>
@@ -459,6 +374,41 @@
                                               ).toFixed(2)
                                             : "-"
                                     }}
+                                </td>
+
+                                <!-- Satuan Harga: terkunci bila sudah ada di master -->
+                                <td class="p0">
+                                    <select
+                                        v-model="it.satuanHarga"
+                                        class="ci tc"
+                                        :class="{
+                                            'cell-warn':
+                                                it.kode && !it.satuanHarga,
+                                        }"
+                                        :disabled="
+                                            !it.kode ||
+                                            !!normSatuanHarga(
+                                                it.masterSatuanHarga,
+                                            )
+                                        "
+                                        :title="
+                                            normSatuanHarga(
+                                                it.masterSatuanHarga,
+                                            )
+                                                ? 'Mengikuti master bahan. Perubahan hanya oleh FINANCE lewat Master Bahan.'
+                                                : 'Belum diisi di master. Pilihan ini akan disimpan ke master bahan.'
+                                        "
+                                        @change="onItemChange(it)"
+                                    >
+                                        <option value="">Pilih...</option>
+                                        <option
+                                            v-for="o in SATUAN_HARGA_OPSI"
+                                            :key="o"
+                                            :value="o"
+                                        >
+                                            {{ o }}
+                                        </option>
+                                    </select>
                                 </td>
 
                                 <!-- Qty Roll (Editable highlighted) -->
@@ -567,7 +517,9 @@
                 v-if="formData.jenisPo === 2"
                 class="desktop-form-section mt-2"
             >
-                <div class="section-label">Roll Detail (PO Celup)</div>
+                <div class="tbl-header teal">
+                    <span class="tbl-title">Roll Detail (PO Celup)</span>
+                </div>
                 <div class="tbl-wrap" style="max-height: 180px">
                     <table class="gt">
                         <thead>
@@ -617,7 +569,7 @@
                 <div class="d-flex ga-4 flex-wrap flex-md-nowrap">
                     <!-- Catatan / Note -->
                     <div class="flex-1" style="min-width: 250px">
-                        <div class="section-label">Catatan / Note</div>
+                        <div class="lbl nl">Catatan / Note</div>
                         <textarea
                             v-model="formData.note"
                             class="inp ta"
@@ -629,7 +581,7 @@
 
                     <!-- Ringkasan Biaya -->
                     <div style="width: 320px; flex-shrink: 0">
-                        <div class="section-label">Ringkasan Biaya</div>
+                        <div class="lbl nl">Ringkasan Biaya</div>
                         <div class="fr justify-space-between mb-1">
                             <span class="lbl-calc">Subtotal:</span>
                             <span class="val-calc fw">{{
@@ -723,6 +675,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, reactive, watch } from "vue";
+import PoJenisSelect from "@/components/PoJenisSelect.vue";
 import { useRouter, useRoute } from "vue-router";
 import api from "@/services/api";
 import { AxiosError } from "axios";
@@ -731,8 +684,6 @@ import {
     IconShoppingCart,
     IconSearch,
     IconPrinter,
-    IconCalendar,
-    IconPlus,
     IconCheck,
     IconTrash,
 } from "@tabler/icons-vue";
@@ -779,7 +730,8 @@ interface DetailItem {
     total: number;
     spk: string;
     mb_nomor?: string;
-    satuanHarga: string;
+    satuanHarga: string; // M2 | ROLL | PCS, kosong = belum diisi
+    masterSatuanHarga?: string; // nilai di master; terisi = terkunci
     gramasi?: string;
     seting?: string;
 }
@@ -900,7 +852,8 @@ const createEmptyDetail = (): DetailItem => ({
     total: 0,
     spk: "",
     mb_nomor: "",
-    satuanHarga: "roll",
+    satuanHarga: "",
+    masterSatuanHarga: "",
 });
 
 const createEmptyCommitment = (): CommitmentItem => ({
@@ -938,9 +891,7 @@ const formData = reactive<FormDataState>({
 });
 
 const formTitle = computed(() =>
-    isEditMode.value
-        ? `Ubah PO Bahan MMT: ${formData.nomor}`
-        : "Input Baru PO Bahan MMT",
+    isEditMode.value ? `Ubah PO Baha: ${formData.nomor}` : "Buat PO Bahan",
 );
 
 const handleAccManager = async () => {
@@ -971,10 +922,24 @@ const handleAccManager = async () => {
     }
 };
 
-const isPerM2 = (item: DetailItem): boolean => {
-    const sHrg = (item.satuanHarga || "").toLowerCase().trim();
-    return sHrg === "m2" || sHrg === "m²";
+const SATUAN_HARGA_OPSI = ["M2", "ROLL", "PCS"] as const;
+
+const normSatuanHarga = (v: unknown): string => {
+    const s = String(v ?? "")
+        .trim()
+        .toUpperCase();
+    return (SATUAN_HARGA_OPSI as readonly string[]).includes(s) ? s : "";
 };
+
+const isPerM2 = (item: DetailItem): boolean =>
+    normSatuanHarga(item.satuanHarga) === "M2";
+
+// Baris berisi bahan tetapi satuan harganya belum dipilih.
+const barisTanpaSatuanHarga = computed(
+    () =>
+        formData.detail.filter((d) => d.kode && !normSatuanHarga(d.satuanHarga))
+            .length,
+);
 
 const calculateTotal = (item: DetailItem): number => {
     const qty = Number(item.jumlah) || 0;
@@ -1037,6 +1002,9 @@ const isFormValid = computed(() => {
 
     if (!validDetail) return false;
 
+    // Satuan harga wajib dipilih di setiap baris bahan
+    if (barisTanpaSatuanHarga.value > 0) return false;
+
     // PO Bahan wajib dateline
     if (formData.jenisPo === 0) {
         if (!formData.commitments[0]?.tanggal) return false;
@@ -1051,15 +1019,7 @@ const isFormValid = computed(() => {
     return true;
 });
 
-// Menentukan apakah radio button jenis PO harus di-disable
-const isJenisPoEnabled = (jenis: 0 | 1 | 2) => {
-    if (!isNewEntry.value) {
-        // Hanya jenis PO yang sudah dipilih yang boleh aktif di mode edit
-        return formData.jenisPo === jenis;
-    }
-    // Jika New Entry, semua aktif
-    return true;
-};
+
 
 const getPinStatusColor = (status: string) => {
     switch (status) {
@@ -1184,17 +1144,12 @@ const handlePpnToggle = () => {
     hitung();
 };
 
-const handleJenisPoChange = (jenis: 0 | 1 | 2) => {
-    // ufrmPO.rbBahanClick (Logic utama untuk visibility)
-    if (!isNewEntry.value && formData.jenisPo !== jenis) return; // Stop jika edit dan mencoba ganti jenis
 
-    formData.jenisPo = jenis;
 
-    // Clear detail/komitmen yang tidak relevan saat berganti jenis
-    formData.detail = [createEmptyDetail()];
-    formData.commitments = [createEmptyCommitment()];
-    formData.rolls = [];
-    formData.poGreige = "";
+// Jenis PO selain MMT berpindah ke form PO Bahan (garmen).
+const onPilihJenis = (v: number | "MMT") => {
+    if (v === "MMT") return;
+    router.replace({ query: { ...route.query, jenis: String(v) } });
 };
 
 const closeForm = () => {
@@ -1233,7 +1188,8 @@ const handlePoGreigeExit = async () => {
         formData.detail = data.Detail.map((d: any) => ({
             ...createEmptyDetail(),
             ...d,
-            total: calculateTotal(d),
+            satuanHarga: normSatuanHarga(d.satuanHarga || d.brg_satuan_harga),
+            masterSatuanHarga: normSatuanHarga(d.brg_satuan_harga),
             roll: 0,
         }));
 
@@ -1346,7 +1302,8 @@ const fetchAndApplyPermintaan = async (nomorPermintaan: string) => {
                 nama: d.Nama_Bahan || d.Nama || d.brg_nama || "",
                 namaext: d.Nama_Bahan || d.Nama || d.brg_nama || "",
                 satuan: d.Satuan || d.brg_satuan || "",
-                satuanHarga: (d.brg_satuan_harga || "roll").toLowerCase(),
+                satuanHarga: normSatuanHarga(d.brg_satuan_harga),
+                masterSatuanHarga: normSatuanHarga(d.brg_satuan_harga),
                 panjang: p,
                 lebar: l,
                 m2: p * l,
@@ -1482,7 +1439,7 @@ const handleSave = async (isSaveAndNew: boolean) => {
                     nama: d.nama,
                     namaext: d.namaext || d.nama,
                     satuan: d.satuan,
-                    satuanHarga: d.satuanHarga || "roll",
+                    satuanHarga: normSatuanHarga(d.satuanHarga),
                     panjang: p,
                     lebar: l,
                     m2: m2Val,
@@ -1639,7 +1596,10 @@ const handleMkbSelect = async (mkb: LookupItem) => {
             formData.detail = response.data.Detail.map((d: any) => ({
                 ...createEmptyDetail(),
                 ...d,
-                total: calculateTotal(d),
+                satuanHarga: normSatuanHarga(
+                    d.satuanHarga || d.brg_satuan_harga,
+                ),
+                masterSatuanHarga: normSatuanHarga(d.brg_satuan_harga),
             }));
             formData.detail.push(createEmptyDetail());
             hitung();
@@ -1694,7 +1654,8 @@ const handleBahanSelect = async (bahan: MasterBahan) => {
 
     // FIX PERHITUNGAN: Ambil mode harga dari database (M2 atau ROLL)
     // Ini yang menentukan apakah nanti dikali Luas (P*L) atau cuma kali Qty
-    targetItem.satuanHarga = (bahan.brg_satuan_harga as string) || "roll";
+    targetItem.satuanHarga = normSatuanHarga(bahan.brg_satuan_harga);
+    targetItem.masterSatuanHarga = normSatuanHarga(bahan.brg_satuan_harga);
 
     // Dimensi untuk perhitungan M2
     targetItem.panjang = Number(bahan.Panjang) || 0;
@@ -1787,7 +1748,7 @@ const loaddataall = async (nomor: string) => {
         formData.supAlamat = data.SupAlamat;
         formData.supKota = data.SupKota;
 
-        formData.jenisPo = data.JenisPo;
+        formData.jenisPo = 0; // MMT: selalu Bahan
         formData.poGreige = data.PoGreige || "";
 
         // FIX NOMOR PERMINTAAN: Ambil dari key baru hasil mapping backend
@@ -1818,14 +1779,15 @@ const loaddataall = async (nomor: string) => {
             const m2Calculated = p * l;
             const m2Value = Number(d.m2 || d.M2) || m2Calculated;
 
-            const sHrg = (d.satuanHarga || d.brg_satuan_harga || d.sat_hrg || "")
-                .toLowerCase()
-                .trim();
+            const sHrg = normSatuanHarga(
+                d.satuanHarga || d.brg_satuan_harga || d.sat_hrg,
+            );
 
             const item: DetailItem = {
                 ...createEmptyDetail(),
                 ...d,
-                satuanHarga: sHrg || "roll",
+                satuanHarga: sHrg,
+                masterSatuanHarga: normSatuanHarga(d.masterSatuanHarga),
                 panjang: p,
                 lebar: l,
                 m2: m2Value,
@@ -1959,12 +1921,12 @@ watch(formData.detail, hitung, { deep: true });
     background: #999;
 }
 
-/* ── Section Cards (Manksi Desktop Standard) ── */
+/* ── Section Cards — mengikuti form PO Bahan ── */
 .desktop-form-section {
     background: white;
     border: 1px solid #e0e0e0;
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: 12px;
     margin-bottom: 8px;
     font-family: "Segoe UI", system-ui, sans-serif;
     font-size: 11px;
@@ -1973,19 +1935,9 @@ watch(formData.detail, hitung, { deep: true });
 .header-section {
     padding-right: 32px; /* Ruang aman untuk tombol collapse panel kiri */
 }
-.section-label {
-    font-size: 11px;
-    font-weight: 700;
-    color: #1565c0;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-    border-bottom: 1px solid #f0f0f0;
-    padding-bottom: 4px;
-    margin-bottom: 8px;
-}
 .sec-divider {
     height: 1px;
-    background: #f0f0f0;
+    background: #e0e0e0;
     margin: 6px 0 7px;
 }
 
@@ -1993,23 +1945,27 @@ watch(formData.detail, hitung, { deep: true });
 .fr {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-bottom: 6px;
+    gap: 4px;
+    margin-bottom: 4px;
     min-height: 24px;
 }
 .fr:last-child {
     margin-bottom: 0;
 }
 .lbl {
-    width: 95px;
+    width: 80px;
     flex-shrink: 0;
     font-size: 11px;
     font-weight: 600;
     color: #444;
 }
+.nl {
+    width: auto;
+    margin-bottom: 4px;
+}
 .lbl-calc {
     font-size: 11px;
-    color: #555;
+    color: #444;
 }
 .val-calc {
     font-size: 11px;
@@ -2019,8 +1975,8 @@ watch(formData.detail, hitung, { deep: true });
 /* ── Standard Inputs ── */
 .inp {
     height: 24px;
-    border: 1px solid #ccc;
-    border-radius: 3px;
+    border: 1px solid #a0a0a0;
+    border-radius: 2px;
     padding: 0 6px;
     font-size: 11px;
     background: white;
@@ -2030,17 +1986,16 @@ watch(formData.detail, hitung, { deep: true });
 }
 .inp:focus {
     border-color: #1565c0;
-    box-shadow: 0 0 0 1px #1565c033;
 }
 .inp:disabled {
-    background: #f5f5f5;
-    color: #999;
+    background: #f0f0f0 !important;
+    color: #9e9e9e;
     cursor: not-allowed;
 }
 .idate {
     height: 24px;
-    border: 1px solid #ccc;
-    border-radius: 3px;
+    border: 1px solid #a0a0a0;
+    border-radius: 2px;
     padding: 0 4px;
     font-size: 11px;
     background: white;
@@ -2052,22 +2007,22 @@ watch(formData.detail, hitung, { deep: true });
     border-color: #1565c0;
 }
 .idate:disabled {
-    background: #f5f5f5;
-    color: #999;
+    background: #f0f0f0;
+    color: #9e9e9e;
 }
 .flex-1 {
     flex: 1 1 0;
     min-width: 0;
 }
 .ro {
-    background: #f8f9fa !important;
-    color: #495057 !important;
+    background: #dde8f0 !important;
+    color: #444 !important;
 }
 .tr {
     text-align: right;
 }
 .fw {
-    font-weight: 600;
+    font-weight: 700;
 }
 .cursor-pointer {
     cursor: pointer;
@@ -2076,9 +2031,10 @@ watch(formData.detail, hitung, { deep: true });
 /* ── Input Group (Lookup) ── */
 .igrp {
     display: flex;
-    border: 1px solid #ccc;
-    border-radius: 3px;
+    border: 1px solid #a0a0a0;
+    border-radius: 2px;
     height: 24px;
+    background: white;
     overflow: hidden;
     min-width: 0;
     box-sizing: border-box;
@@ -2089,24 +2045,23 @@ watch(formData.detail, hitung, { deep: true });
     flex: 1;
 }
 .blkp {
-    background: #f0f0f0;
+    width: 24px;
+    flex-shrink: 0;
+    background: #e0e0e0;
     border: none;
-    border-left: 1px solid #ccc;
+    border-left: 1px solid #a0a0a0;
     height: 100%;
-    padding: 0 6px;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #555;
-    transition: background 0.15s;
 }
 .blkp:hover {
-    background: #e0e0e0;
-    color: #1565c0;
+    background: #d0d0d0;
+    color: #000;
 }
 .blkp:disabled {
-    background: #f5f5f5;
+    background: #f0f0f0;
     color: #bbb;
     cursor: not-allowed;
 }
@@ -2119,6 +2074,10 @@ watch(formData.detail, hitung, { deep: true });
     font-size: 11px;
     cursor: pointer;
     user-select: none;
+}
+.ck input {
+    margin: 0;
+    accent-color: #1565c0;
 }
 .ck-disabled {
     opacity: 0.5;
@@ -2153,23 +2112,23 @@ watch(formData.detail, hitung, { deep: true });
     border: 1px solid #ce93d8;
 }
 
-/* ── Grand Total Highlight ── */
+/* ── Total Biaya (gaya totals-box form PO Bahan) ── */
 .pricing-total-card {
-    background: #1565c0;
-    color: white;
-    border-radius: 5px;
-    padding: 6px 12px;
+    background: #fff3e0;
+    color: #424242;
+    border: 1px solid #bdbdbd;
+    border-radius: 4px;
+    padding: 4px 8px;
     text-align: right;
 }
 .pt-sub {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
-    color: #bbdefb;
-    letter-spacing: 0.5px;
+    color: #424242;
 }
 .pt-val {
-    font-size: 18px;
-    font-weight: 800;
+    font-size: 14px;
+    font-weight: 700;
     line-height: 1.2;
 }
 
@@ -2179,38 +2138,77 @@ watch(formData.detail, hitung, { deep: true });
     flex-shrink: 0;
 }
 
-/* ── MMT Desktop Compact Table Grid (gt) ── */
-.tbl-wrap {
-    overflow: auto;
-    border: 1px solid #ccc;
-    background: white;
-    border-radius: 4px;
+/* ── Header tabel (bar biru, seperti form PO Bahan) ── */
+.tbl-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #1565c0;
+    color: white;
+    padding: 6px 12px;
+    border-radius: 4px 4px 0 0;
+    flex-shrink: 0;
+}
+.tbl-header.teal {
+    background: #00695c;
+}
+.tbl-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+.tbl-sum {
+    font-size: 11px;
+}
+.btn-add {
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    padding: 3px 10px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 3px;
+}
+.btn-add:hover {
+    background: rgba(255, 255, 255, 0.3);
 }
 
+/* ── Tabel (gaya form PO Bahan; lebar kolom tetap milik MMT) ── */
+.tbl-wrap {
+    overflow: auto;
+    border: 1px solid #bdbdbd;
+    border-top: none;
+    background: white;
+    border-radius: 0 0 4px 4px;
+}
 .gt {
     width: 100%;
     min-width: 1100px;
     border-collapse: collapse;
     font-size: 11px;
 }
-
 .gt th {
-    background: #f5f5f5;
-    border-bottom: 2px solid #ddd;
-    border-right: 1px solid #e0e0e0;
-    padding: 6px 6px;
+    background: #eeeeee;
+    border: 1px solid #bdbdbd;
+    padding: 5px;
     text-align: left;
     font-weight: 700;
     position: sticky;
     top: 0;
     z-index: 2;
     white-space: nowrap;
-    color: #333;
+    color: #424242;
 }
-
+.gt tbody tr:nth-of-type(even) td {
+    background: #fafafa;
+}
+.gt tbody tr:hover td {
+    background: #e3f2fd !important;
+}
 .gt td {
-    border-bottom: 1px solid #eee;
-    border-right: 1px solid #f0f0f0;
+    border: 1px solid #e0e0e0;
     padding: 2px 4px;
     height: 26px;
     vertical-align: middle;
@@ -2227,8 +2225,13 @@ watch(formData.detail, hitung, { deep: true });
     box-sizing: border-box;
 }
 
+.cell-warn {
+    background: rgba(255, 193, 7, 0.25);
+}
 .ci:focus {
-    background: #e3f2fd;
+    background: #e3f2fd !important;
+    outline: 1px solid #1976d2;
+    outline-offset: -1px;
 }
 
 .cell-igrp {
@@ -2264,7 +2267,7 @@ watch(formData.detail, hitung, { deep: true });
 .btn-del {
     background: transparent;
     border: none;
-    color: #e53935;
+    color: #d32f2f;
     cursor: pointer;
     padding: 2px;
     display: flex;
@@ -2297,8 +2300,8 @@ watch(formData.detail, hitung, { deep: true });
     padding: 0 !important;
 }
 .ro {
-    background: #f8f9fa !important;
-    color: #495057 !important;
+    background: #dde8f0 !important;
+    color: #444 !important;
 }
 .cursor-pointer {
     cursor: pointer;
