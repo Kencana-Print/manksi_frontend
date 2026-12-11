@@ -19,6 +19,7 @@ export interface RekapRow {
   jenis?: "VOU" | "PCK";
   ket?: string;
   namaStore?: string;
+  uraian?: string;
 }
 </script>
 
