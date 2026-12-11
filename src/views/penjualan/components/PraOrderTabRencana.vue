@@ -5,6 +5,9 @@ import { praOrderService } from "@/services/penjualan/praOrderService";
 import { useToast } from "vue-toastification";
 import CustomerSearchModal from "@/components/lookups/CustomerSearchModal.vue";
 import SalesSearchModal from "@/components/lookups/SalesSearchModal.vue";
+import JenisOrderSearchModal from "@/components/lookups/JenisOrderSearchModal.vue";
+import KapasitasAlert from "@/components/ppic/KapasitasAlert.vue";
+import { useKapasitasTanggal } from "@/composables/useKapasitasTanggal";
 import {
   IconLock,
   IconSearch,
@@ -22,6 +25,7 @@ const emit = defineEmits<{ (e: "file-selected", file: File | null): void }>();
 
 const showCustModal = ref(false);
 const showSalesModal = ref(false);
+const showJoModal = ref(false);
 const isOpeningModal = ref(false);
 const fileRef = ref<HTMLInputElement | null>(null);
 
@@ -154,9 +158,15 @@ const statusBahanLabel = (s: string) => (s ? s : "MENUNGGU KONFIRMASI");
 // buat divisi yang bahan alternatifnya nggak relevan.
 watch(
   () => props.formData.Divisi,
-  (newVal) => {
+  (newVal, oldVal) => {
     if (String(newVal) !== "4" && props.formData.Bahan?.length) {
       props.formData.Bahan = [];
+    }
+    // Daftar jenis order bergantung divisi: kosongkan saat divisi diganti di
+    // form baru (Nomor masih kosong). Saat load data edit jangan dikosongkan.
+    if (oldVal && !props.formData.Nomor) {
+      props.formData.JoKode = "";
+      props.formData.JenisOrder = "";
     }
     if (String(newVal) !== "1") {
       props.formData.BrgKode = null;
@@ -260,6 +270,20 @@ const handleSalesSelected = (item: any) => {
   props.formData.SalesKode = item.sal_kode || item.Kode || item.kode;
   props.formData.SalesNama = item.sal_nama || item.Nama || item.nama;
 };
+
+const setJo = (v: any) => {
+  props.formData.JoKode = v.Kode || v.jo_kode || "";
+  props.formData.JenisOrder = v.Nama || v.jo_nama || "";
+};
+
+const { alert: kapasitasAlert } = useKapasitasTanggal(() => ({
+  aktif: props.formData.Status !== "CLOSE",
+  divisi: String(props.formData.Divisi ?? ""),
+  tanggal: props.formData.TglKirim || "",
+  qty: Number(props.formData.QtyRencana) || 0,
+  joKode: props.formData.JoKode || "",
+  proNomor: props.formData.Nomor || "",
+}));
 
 // ── Bahan alternatif (chip list) ──
 // Ganti computed title supaya bisa dicari lewat kode ATAU nama
@@ -501,6 +525,36 @@ const openPreview = (url: string) => {
           </div>
 
           <div class="tp-row">
+            <label class="tp-lbl"
+              >Jenis Order
+              <b v-if="isDivisiGarmen" style="color: #e53935">*</b></label
+            >
+            <div class="tp-inp-grp" style="width: 100px">
+              <input
+                :value="formData.JoKode"
+                class="tp-inp-field"
+                style="background: #ddeeff; font-weight: 600"
+                placeholder="Pilih..."
+                readonly
+                @click="showJoModal = true"
+              />
+              <button
+                type="button"
+                class="tp-lkp-btn"
+                @click="showJoModal = true"
+              >
+                <IconSearch :size="13" />
+              </button>
+            </div>
+            <input
+              :value="formData.JenisOrder"
+              class="tp-inp-field flex-1"
+              readonly
+              style="background: #f5f5f5"
+            />
+          </div>
+
+          <div class="tp-row">
             <label class="tp-lbl">Nama Pekerjaan</label>
             <v-text-field
               v-model="formData.NamaPekerjaan"
@@ -717,6 +771,7 @@ const openPreview = (url: string) => {
               class="tp-date"
               style="width: 150px"
             />
+            <KapasitasAlert :alert="kapasitasAlert" />
           </div>
 
           <div class="tp-row tp-row-area" style="align-items: flex-start">
@@ -910,6 +965,11 @@ const openPreview = (url: string) => {
 
   <CustomerSearchModal v-model="showCustModal" @selected="handleCustSelected" />
   <SalesSearchModal v-model="showSalesModal" @selected="handleSalesSelected" />
+  <JenisOrderSearchModal
+    v-model="showJoModal"
+    :divisi="formData.Divisi"
+    @selected="setJo"
+  />
 
   <v-dialog v-model="showPreviewDialog" max-width="800px">
     <v-card class="rounded-lg">

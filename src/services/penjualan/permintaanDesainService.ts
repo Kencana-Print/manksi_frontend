@@ -12,6 +12,7 @@ export interface DetailPayload {
 export interface AntreanItem {
   Pd2Id: number;
   PdNomor: string;
+  Referensi?: string | null;
   Desain: string;
   Jml: number;
   Dikerjakan: number;
@@ -24,12 +25,14 @@ export interface AntreanItem {
   Dateline: string | null;
   StatusPd: string;
   NamaMarketing: string;
+  DesainerNama?: string | null;
 }
 
 export interface KerjaAktif {
   KerjaId: number;
   PdNomor: string;
   Pd2Id: number;
+  Referensi?: string | null;
   Desain: string;
   JmlDetail: number;
   Jml: number;

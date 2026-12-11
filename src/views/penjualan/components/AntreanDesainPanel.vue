@@ -19,14 +19,14 @@ const emit = defineEmits<{
   (e: "count", n: number): void;
   (e: "changed"): void;
 }>();
+const props = defineProps<{ lihatSaja?: boolean }>();
+const showLain = ref(props.lihatSaja);
 
 const toast = useToast();
 
 const data = ref<AntreanData>({ antrean: [], kerjaSaya: [], kerjaLain: [] });
 const isLoading = ref(false);
 const selectedKerja = ref<number[]>([]);
-const showLain = ref(false);
-
 const errMsg = (e: unknown, fallback: string): string => {
   const msg = (e as { response?: { data?: { message?: string } } })?.response
     ?.data?.message;
@@ -42,7 +42,8 @@ const fetchAntrean = async () => {
     data.value = res.data.data;
     const ada = new Set(data.value.kerjaSaya.map((k) => k.KerjaId));
     selectedKerja.value = selectedKerja.value.filter((id) => ada.has(id));
-    emit("count", data.value.antrean.length + data.value.kerjaSaya.length);
+    const aktif = props.lihatSaja ? data.value.kerjaLain : data.value.kerjaSaya;
+    emit("count", data.value.antrean.length + aktif.length);
   } catch (e) {
     toast.error(errMsg(e, "Gagal memuat antrean."));
   } finally {
@@ -282,12 +283,15 @@ const confirmClose = async () => {
               <th>Penugasan</th>
               <th>Dateline</th>
               <th>Prioritas</th>
-              <th style="width: 90px"></th>
+              <th v-if="!lihatSaja" style="width: 90px"></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="r in data.antrean" :key="r.Pd2Id">
-              <td class="mono">{{ r.PdNomor }}</td>
+              <td class="mono">
+                {{ r.PdNomor }}
+                <div v-if="r.Referensi" class="sub">ref: {{ r.Referensi }}</div>
+              </td>
               <td>{{ r.NamaMarketing }}</td>
               <td>
                 {{ r.NamaProject }}
@@ -297,7 +301,8 @@ const confirmClose = async () => {
               <td class="tr">{{ r.Jml }}</td>
               <td class="tr">{{ r.Dikerjakan }}</td>
               <td class="tr fw">{{ r.Sisa }}</td>
-              <td>{{ r.DesainerKode ? "Untuk saya" : "Umum" }}</td>
+              <td v-if="lihatSaja">{{ r.DesainerNama || "Umum" }}</td>
+              <td v-else>{{ r.DesainerKode ? "Untuk saya" : "Umum" }}</td>
               <td :class="dlClass(r.Dateline)">
                 {{ r.Dateline ? formatTanggal(r.Dateline) : "-" }}
               </td>
@@ -311,7 +316,7 @@ const confirmClose = async () => {
                   >{{ prio(r.Prioritas).label }}</span
                 >
               </td>
-              <td class="tc">
+              <td v-if="!lihatSaja" class="tc">
                 <v-btn
                   size="x-small"
                   color="teal"
@@ -322,7 +327,7 @@ const confirmClose = async () => {
               </td>
             </tr>
             <tr v-if="!data.antrean.length">
-              <td colspan="11" class="empty">
+              <td :colspan="lihatSaja ? 10 : 11" class="empty">
                 Tidak ada pekerjaan yang menunggu.
               </td>
             </tr>
@@ -332,7 +337,7 @@ const confirmClose = async () => {
     </section>
 
     <!-- 2. Sedang saya kerjakan -->
-    <section class="ant-sec">
+    <section v-if="!lihatSaja" class="ant-sec">
       <div class="ant-sec-head">
         <h3 class="ant-h">
           Sedang Saya Kerjakan
@@ -371,7 +376,10 @@ const confirmClose = async () => {
                   :value="k.KerjaId"
                 />
               </td>
-              <td class="mono">{{ k.PdNomor }}</td>
+              <td class="mono">
+                {{ k.PdNomor }}
+                <div v-if="k.Referensi" class="sub">ref: {{ k.Referensi }}</div>
+              </td>
               <td>{{ k.NamaMarketing }}</td>
               <td>{{ k.NamaProject }}</td>
               <td>
@@ -414,7 +422,7 @@ const confirmClose = async () => {
       <button type="button" class="ant-toggle" @click="showLain = !showLain">
         <IconChevronDown v-if="showLain" :size="15" />
         <IconChevronRight v-else :size="15" />
-        Dikerjakan Desainer Lain
+        {{ lihatSaja ? "Sedang Dikerjakan" : "Dikerjakan Desainer Lain" }}
         <span class="ant-cnt">{{ data.kerjaLain.length }}</span>
       </button>
       <div v-if="showLain" class="ant-tbl-wrap">
@@ -428,19 +436,22 @@ const confirmClose = async () => {
               <th>Desain</th>
               <th class="tr">Jml</th>
               <th>Mulai</th>
-              <th style="width: 100px"></th>
+              <th v-if="!lihatSaja" style="width: 100px"></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="k in data.kerjaLain" :key="k.KerjaId">
               <td>{{ k.Desainer }}</td>
-              <td class="mono">{{ k.PdNomor }}</td>
+              <td class="mono">
+                {{ k.PdNomor }}
+                <div v-if="k.Referensi" class="sub">ref: {{ k.Referensi }}</div>
+              </td>
               <td>{{ k.NamaMarketing }}</td>
               <td>{{ k.NamaProject }}</td>
               <td>{{ k.Desain }}</td>
               <td class="tr">{{ k.Jml }}</td>
               <td>{{ k.TglMulai }}</td>
-              <td class="tc">
+              <td v-if="!lihatSaja" class="tc">
                 <v-btn
                   size="x-small"
                   variant="tonal"
@@ -451,7 +462,7 @@ const confirmClose = async () => {
               </td>
             </tr>
             <tr v-if="!data.kerjaLain.length">
-              <td colspan="8" class="empty">Tidak ada.</td>
+              <td :colspan="lihatSaja ? 7 : 8" class="empty">Tidak ada.</td>
             </tr>
           </tbody>
         </table>

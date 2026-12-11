@@ -167,7 +167,7 @@ const toEditText = (v: number | null | undefined) =>
 
 const formatHarga = (val: any) => {
   if (val === null || val === undefined || val === "") return "";
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 4 }).format(
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 }).format(
     Number(val) || 0,
   );
 };
@@ -310,7 +310,16 @@ const {
         bpb: item.bpb,
         jumlah: item.jumlah,
         harga: item.harga,
-        total: bulat((Number(item.jumlah) || 0) * (Number(item.harga) || 0), 2),
+        satuanExt: item.satuanExt || "",
+        qtyExt: Number(item.qtyExt) || null,
+        hargaExt: Number(item.hargaExt) || null,
+        total:
+          Number(item.qtyExt) > 0
+            ? bulat(
+                (Number(item.qtyExt) || 0) * (Number(item.hargaExt) || 0),
+                2,
+              )
+            : bulat((Number(item.jumlah) || 0) * (Number(item.harga) || 0), 2),
       })),
     };
   },
@@ -408,6 +417,9 @@ const tambahBarang = (list: BarangPilihan[]) => {
       jumlah: 0,
       harga: null,
       total: 0,
+      satuanExt: "",
+      qtyExt: null,
+      hargaExt: null,
     }));
   if (!baru.length) {
     toast.info("Semua barang yang dipilih sudah ada di PO.");
@@ -447,7 +459,9 @@ const tambahPermintaan = async (nomorInput: string) => {
     const ada = new Set(
       formData.value.items.map((i: any) => `${i.mbNomor}|${i.Kode}`),
     );
-    const baru = rows.filter((r) => !ada.has(`${r.mbNomor}|${r.Kode}`));
+    const baru = rows
+      .filter((r) => !ada.has(`${r.mbNomor}|${r.Kode}`))
+      .map((r) => ({ ...r, satuanExt: "", qtyExt: null, hargaExt: null }));
     if (!baru.length) {
       toast.info("Semua item permintaan ini sudah ada di PO.");
       return;
@@ -530,8 +544,24 @@ const onSupEnter = async () => {
   }
 };
 
+const pakaiExt = (row: any) =>
+  String(row.satuanExt || "").trim() !== "" ||
+  Number(row.qtyExt) > 0 ||
+  Number(row.hargaExt) > 0;
+
 const recalcTotal = (idx: number) => {
   const row = formData.value.items[idx];
+  if (pakaiExt(row)) {
+    row.total = bulat(
+      (Number(row.qtyExt) || 0) * (Number(row.hargaExt) || 0),
+      2,
+    );
+    const qty = Number(row.jumlah) || 0;
+    row.harga = qty > 0 ? bulat(row.total / qty, 6) : null;
+    row.hargaEdit = null;
+    row.totalEdit = null;
+    return;
+  }
   row.total = bulat((Number(row.jumlah) || 0) * (Number(row.harga) || 0), 2);
 };
 
@@ -582,6 +612,21 @@ const validateSave = () => {
       return toast.warning(
         `Barang pada baris ke-${i + 1} tidak punya No. Permintaan. Panggil ulang permintaannya.`,
       );
+    }
+    if (pakaiExt(row)) {
+      const hx = row.hargaExt;
+      if (
+        !String(row.satuanExt || "").trim() ||
+        !(Number(row.qtyExt) > 0) ||
+        hx === null ||
+        hx === undefined ||
+        hx === "" ||
+        Number(hx) < 0
+      ) {
+        return toast.warning(
+          `Baris ke-${i + 1}: Satuan, Qty, dan Harga external harus diisi semua (harga 0 jika barang gratis).`,
+        );
+      }
     }
     const h = row.harga;
     if (h === null || h === undefined || h === "" || Number(h) < 0) {
@@ -852,6 +897,26 @@ const onPrintCancel = () => {
                 >
                   Qty PO
                 </th>
+                <template v-if="canSeeBeli">
+                  <th
+                    style="width: 90px; background: #e1bee7"
+                    class="text-dark"
+                  >
+                    Satuan Ext
+                  </th>
+                  <th
+                    style="width: 90px; background: #e1bee7"
+                    class="text-right text-dark"
+                  >
+                    Qty Ext
+                  </th>
+                  <th
+                    style="width: 110px; background: #e1bee7"
+                    class="text-right text-dark"
+                  >
+                    Harga Ext
+                  </th>
+                </template>
                 <th
                   v-if="canSeeBeli"
                   style="width: 110px; background: #ffeb3b"
@@ -923,18 +988,73 @@ const onPrintCancel = () => {
                     v-select-on-focus
                   />
                 </td>
+                <template v-if="canSeeBeli">
+                  <td class="p0">
+                    <input
+                      v-model="item.satuanExt"
+                      class="ci"
+                      :class="{
+                        ro: item.bpb > 0 || formData.header.isTutupBuku,
+                      }"
+                      :readonly="item.bpb > 0 || formData.header.isTutupBuku"
+                      maxlength="30"
+                      placeholder="yard"
+                      @input="recalcTotal(Number(idx))"
+                    />
+                  </td>
+                  <td class="p0">
+                    <input
+                      v-model.number="item.qtyExt"
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="ci text-right"
+                      :class="{
+                        ro: item.bpb > 0 || formData.header.isTutupBuku,
+                      }"
+                      :readonly="item.bpb > 0 || formData.header.isTutupBuku"
+                      @input="recalcTotal(Number(idx))"
+                      v-select-on-focus
+                    />
+                  </td>
+                  <td class="p0">
+                    <input
+                      v-model.number="item.hargaExt"
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="ci text-right"
+                      :class="{
+                        ro: item.bpb > 0 || formData.header.isTutupBuku,
+                      }"
+                      :readonly="item.bpb > 0 || formData.header.isTutupBuku"
+                      @input="recalcTotal(Number(idx))"
+                      v-select-on-focus
+                    />
+                  </td>
+                </template>
                 <td v-if="canSeeBeli" class="p0">
                   <input
                     :value="item.hargaEdit ?? formatHarga(item.harga)"
                     type="text"
                     inputmode="decimal"
                     class="ci text-right harga-inp"
-                    :class="{ ro: item.bpb > 0 || formData.header.isTutupBuku }"
-                    :readonly="item.bpb > 0 || formData.header.isTutupBuku"
+                    :class="{
+                      ro:
+                        item.bpb > 0 ||
+                        formData.header.isTutupBuku ||
+                        pakaiExt(item),
+                    }"
+                    :readonly="
+                      item.bpb > 0 ||
+                      formData.header.isTutupBuku ||
+                      pakaiExt(item)
+                    "
                     @focus="onHargaFocus($event, Number(idx))"
                     @blur="onHargaBlur($event, Number(idx))"
                     @input="onHargaInput($event, Number(idx))"
                     @keydown.enter.prevent="onHargaEnter"
+                    title="Harga per satuan master, dihitung dari total external"
                   />
                 </td>
                 <td v-if="canSeeBeli" class="p0">
@@ -945,8 +1065,17 @@ const onPrintCancel = () => {
                     type="text"
                     inputmode="decimal"
                     class="ci text-right font-weight-bold text-error"
-                    :class="{ ro: item.bpb > 0 || formData.header.isTutupBuku }"
-                    :readonly="item.bpb > 0 || formData.header.isTutupBuku"
+                    :class="{
+                      ro:
+                        item.bpb > 0 ||
+                        formData.header.isTutupBuku ||
+                        pakaiExt(item),
+                    }"
+                    :readonly="
+                      item.bpb > 0 ||
+                      formData.header.isTutupBuku ||
+                      pakaiExt(item)
+                    "
                     title="Isi total sesungguhnya, harga dihitung otomatis (maks. 4 desimal)"
                     @focus="onTotalFocus($event, Number(idx))"
                     @blur="onTotalBlur($event, Number(idx))"
@@ -984,7 +1113,7 @@ const onPrintCancel = () => {
                 </td>
               </tr>
               <tr v-if="!formData.items.length">
-                <td colspan="16" class="empty-row">
+                <td colspan="19" class="empty-row">
                   {{
                     isDireksi
                       ? "Klik Cari Barang untuk memilih barang permintaan direksi"
@@ -1133,7 +1262,7 @@ const onPrintCancel = () => {
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 12px;
-  min-width: 1300px;
+  min-width: 1650px;
 }
 .gt thead th {
   background: #f5f5f5;

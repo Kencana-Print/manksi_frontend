@@ -125,6 +125,35 @@ const ukuranPL = computed(() => {
 const statusBahan = computed(
   () => String(getVal("pro_bahan_status") || "") || "Belum dikonfirmasi",
 );
+type KapasitasCetak = { status: string; persenSesudah: number };
+
+const kapasitasCetak = computed(() => {
+  const k = rawData.value?.Kapasitas as KapasitasCetak | null | undefined;
+  if (!k) return null;
+  if (k.status !== "MELEBIHI" && k.status !== "HAMPIR_PENUH") return null;
+
+  const persen = new Intl.NumberFormat("id-ID", {
+    maximumFractionDigits: 1,
+  }).format(Number(k.persenSesudah) || 0);
+  const tglCetak = new Date().toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
+  if (k.status === "MELEBIHI") {
+    return {
+      cls: "kap-print-err",
+      judul: "PERINGATAN: KAPASITAS TERLAMPAUI",
+      teks: `Tanggal kirim masuk periode komitmen yang terisi ${persen}% (melebihi kapasitas). Per ${tglCetak}.`,
+    };
+  }
+  return {
+    cls: "kap-print-warn",
+    judul: "PERHATIAN: KAPASITAS HAMPIR PENUH",
+    teks: `Tanggal kirim masuk periode komitmen yang terisi ${persen}% dari kapasitas. Per ${tglCetak}.`,
+  };
+});
 </script>
 
 <template>
@@ -137,6 +166,10 @@ const statusBahan = computed(
   <div v-else-if="rawData" class="print-container">
     <div class="no-print print-actions">
       <button @click="handlePrint">🖨️ Cetak Pra Order</button>
+    </div>
+    <div v-if="kapasitasCetak" class="kap-print" :class="kapasitasCetak.cls">
+      <div class="kap-print-title">{{ kapasitasCetak.judul }}</div>
+      <div>{{ kapasitasCetak.teks }}</div>
     </div>
     <table class="outer-table">
       <tbody>
@@ -167,6 +200,11 @@ const statusBahan = computed(
                 <td class="lbl">Divisi</td>
                 <td class="sep">:</td>
                 <td class="val">{{ getVal("DivisiNama") }}</td>
+              </tr>
+              <tr v-if="getVal('JenisOrderNama')">
+                <td class="lbl">Jenis Order</td>
+                <td class="sep">:</td>
+                <td class="val">{{ getVal("JenisOrderNama") }}</td>
               </tr>
               <tr>
                 <td class="lbl">Customer</td>
@@ -578,6 +616,28 @@ const statusBahan = computed(
 .sk-title {
   font-weight: bold;
   margin-bottom: 2px;
+}
+.kap-print {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 3px solid;
+  text-align: center;
+  font-size: 13px;
+  font-weight: bold;
+}
+.kap-print-title {
+  font-size: 20px;
+  letter-spacing: 1px;
+}
+.kap-print-err {
+  border-color: #c62828;
+  background: #ffebee;
+  color: #c62828;
+}
+.kap-print-warn {
+  border-color: #f57f17;
+  background: #fff8e1;
+  color: #e65100;
 }
 </style>
 

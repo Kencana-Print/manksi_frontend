@@ -122,6 +122,7 @@ const summaryTotal = computed(() => {
       acc.Pending += Number(r.Pending) || 0;
       acc.Cancel += Number(r.Cancel) || 0;
       acc.CancelAlt += Number(r.CancelAlt) || 0;
+      acc.CekSaja += Number(r.CekSaja) || 0;
       return acc;
     },
     {
@@ -132,6 +133,7 @@ const summaryTotal = computed(() => {
       Pending: 0,
       Cancel: 0,
       CancelAlt: 0,
+      CekSaja: 0,
     },
   );
 });
@@ -151,6 +153,7 @@ const headers = [
   { title: "Pending", key: "Pending", width: "70px", align: "end" },
   { title: "Cancel", key: "Cancel", width: "70px", align: "end" },
   { title: "Cancel Alt", key: "CancelAlt", width: "80px", align: "end" },
+  { title: "Cek Saja", key: "CekSaja", width: "80px", align: "end" },
   { title: "Status", key: "Status", width: "100px" },
   { title: "No. LHK", key: "LhkNomor", minWidth: "170px" },
   { title: "SO/MAP", key: "SoMap", width: "150px" },
@@ -163,6 +166,7 @@ interface LaporanRow {
   Pending: number | string;
   Cancel: number | string;
   CancelAlt: number | string;
+  CekSaja: number | string;
 }
 
 // Urutan = prioritas saat jumlah seri (yang butuh perhatian menang)
@@ -172,6 +176,7 @@ const BUCKETS = [
   { key: "Pending", cls: "row-pending" },
   { key: "Cancel", cls: "row-cancel" },
   { key: "CancelAlt", cls: "row-cancelalt" },
+  { key: "CekSaja", cls: "row-ceksaja" },
   { key: "Acc", cls: "row-acc" },
 ] as const;
 
@@ -216,6 +221,7 @@ const onExport = async () => {
       { header: "Pending", key: "Pending", width: 8, align: "right" },
       { header: "Cancel", key: "Cancel", width: 8, align: "right" },
       { header: "Cancel Alt", key: "CancelAlt", width: 10, align: "right" },
+      { header: "Cek Saja", key: "CekSaja", width: 12, align: "right" },
       { header: "No. LHK", key: "LhkNomor", width: 26 },
       { header: "SO/MAP", key: "SoMap", width: 20 },
       { header: "Keterangan", key: "Keterangan", width: 30 },
@@ -241,6 +247,7 @@ const onExport = async () => {
         { header: "Pending", key: "Pending", width: 10, align: "right" },
         { header: "Cancel", key: "Cancel", width: 10, align: "right" },
         { header: "Cancel Alt", key: "CancelAlt", width: 12, align: "right" },
+        { header: "Cek Saja", key: "CekSaja", width: 12, align: "right" },
       ],
       rows: [
         ...summaryItems.value,
@@ -311,6 +318,7 @@ const onExport = async () => {
           <option value="PENDING">Pending</option>
           <option value="CANCEL">Cancel</option>
           <option value="CANCEL_ALT">Cancel Alt</option>
+          <option value="CEK_SAJA">Cek Saja</option>
         </select>
       </div>
     </template>
@@ -394,9 +402,12 @@ const onExport = async () => {
               <td class="tr">{{ r.Pending }}</td>
               <td class="tr">{{ r.Cancel }}</td>
               <td class="tr">{{ r.CancelAlt }}</td>
+              <th class="tr">Cek Saja</th>
+              <td class="tr">{{ r.CekSaja }}</td>
+              <td class="tr fw">{{ summaryTotal.CekSaja }}</td>
             </tr>
             <tr v-if="!summaryItems.length && !isLoadingSummary">
-              <td colspan="9" class="tc" style="color: #999">
+              <td colspan="10" class="tc" style="color: #999">
                 Tidak ada data.
               </td>
             </tr>
@@ -501,6 +512,9 @@ const onExport = async () => {
 }
 :deep(tr.row-cancelalt td) {
   color: #6d4c41 !important;
+}
+:deep(tr.row-ceksaja td) {
+  color: #1565c0 !important;
 }
 .num-acc {
   color: #2e7d32;

@@ -10,6 +10,8 @@ import {
 import { useToast } from "vue-toastification";
 import { useAuthStore } from "@/stores/authStore";
 import api from "@/services/api";
+import KapasitasAlert from "@/components/ppic/KapasitasAlert.vue";
+import { useKapasitasTanggal } from "@/composables/useKapasitasTanggal";
 
 const props = defineProps<{
   formData: any;
@@ -137,6 +139,20 @@ const isEmpty = (val: any) => !val || String(val).trim() === "";
 const isDivisiGarmen = computed(
   () => String(props.formData.spk_divisi).charAt(0) === "4",
 );
+
+// Peringatan kapasitas Komitmen Kirim — informasi saja, tidak memblokir simpan.
+// Hanya Garmen (divisi 4); SO legacy dan SO yang Workshop-nya belum dipilih dilewati.
+const { alert: kapasitasAlert } = useKapasitasTanggal(() => ({
+  aktif: !props.formData.isLegacy && !!props.formData.spk_cab,
+  divisi: String(props.formData.spk_divisi ?? "").charAt(0),
+  tanggal: props.formData.spk_dateline || "",
+  qty: Number(props.formData.spk_jumlah) || 0,
+  joKode: props.formData.spk_jo_kode || "",
+  proNomor: "",
+  soNomor: props.formData.spk_nomor || "",
+  mapNomor: props.formData.spk_memo || "",
+  cab: props.formData.spk_cab || "",
+}));
 
 const reqPerush = computed(() => isEmpty(props.formData.spk_perush_kode));
 const reqCust = computed(() => isEmpty(props.formData.spk_cus_kode));
@@ -2061,6 +2077,10 @@ watch(
             class="idate"
             style="flex: 1"
           />
+        </div>
+
+        <div v-if="kapasitasAlert" class="fr">
+          <KapasitasAlert :alert="kapasitasAlert" />
         </div>
 
         <div class="fr">

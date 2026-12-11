@@ -95,7 +95,9 @@ const {
 // ── Headers ───────────────────────────────────────────────────────────
 const headers = [
   { title: "NOMOR", key: "Nomor", width: "140px" },
+  { title: "PRA ORDER", key: "PraOrder", width: "130px" },
   { title: "DIVISI", key: "Divisi", width: "120px" },
+  { title: "JENIS ORDER", key: "JenisOrder", width: "150px" },
   { title: "TANGGAL", key: "Tanggal", width: "100px", align: "center" },
   { title: "CUSTOMER", key: "Customer", width: "180px" },
   { title: "SALES", key: "Sales", width: "130px" },
@@ -103,7 +105,6 @@ const headers = [
   { title: "Rencana Order", key: "RencanaOrder", width: "130px", align: "end" },
   { title: "Harga Lama", key: "HargaLama", width: "120px", align: "end" },
   { title: "Harga Budget", key: "HargaBudget", width: "120px", align: "end" },
-  { title: "Pra Order", key: "PraOrder", width: "130px" },
   {
     title: "Order Terakhir",
     key: "OrderTerakhir",
@@ -175,7 +176,9 @@ const handleDelete = async (item: any) => {
 const onExport = () => {
   const columns: ExcelColumn[] = [
     { header: "NOMOR", key: "Nomor" },
+    { header: "PRA ORDER", key: "PraOrder" },
     { header: "DIVISI", key: "Divisi" },
+    { header: "JENIS ORDER", key: "JenisOrder" },
     {
       header: "TANGGAL",
       key: "Tanggal",
@@ -198,7 +201,6 @@ const onExport = () => {
       align: "right",
       numFmt: "#,##0",
     },
-    { header: "Pra Order", key: "PraOrder" },
     { header: "Order Terakhir", key: "OrderTerakhir", align: "center" },
     { header: "Kain", key: "Kain" },
     { header: "Panjang", key: "Panjang", align: "right" },

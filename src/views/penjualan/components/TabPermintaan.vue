@@ -7,6 +7,9 @@ import MintaHargaSearchModal from "@/components/lookups/MintaHargaSearchModal.vu
 import PraOrderSearchModal from "@/components/lookups/PraOrderSearchModal.vue";
 import CustomerSearchModal from "@/components/lookups/CustomerSearchModal.vue";
 import SalesSearchModal from "@/components/lookups/SalesSearchModal.vue";
+import JenisOrderSearchModal from "@/components/lookups/JenisOrderSearchModal.vue";
+import KapasitasAlert from "@/components/ppic/KapasitasAlert.vue";
+import { useKapasitasTanggal } from "@/composables/useKapasitasTanggal";
 import {
   IconLock,
   IconSearch,
@@ -25,6 +28,7 @@ const emit = defineEmits(["image-selected"]);
 
 const showCustModal = ref(false);
 const showSalesModal = ref(false);
+const showJoModal = ref(false);
 const showProOrderModal = ref(false);
 const isLoadingProOrder = ref(false);
 const proOrderWarning = ref("");
@@ -96,6 +100,8 @@ watch(
   () => props.formData.Divisi,
   (newDiv) => {
     if (!props.isEdit) {
+      props.formData.JoKode = "";
+      props.formData.JenisOrder = "";
       if (newDiv === "3") {
         props.formData.CustKode = "DC";
         props.formData.CustNama = "KAOSAN DC";
@@ -156,6 +162,9 @@ const fillFromProOrder = async (kode: string) => {
     props.formData.Ukuran = d.ukuran;
     props.formData.Panjang = Number(d.panjang) || 0;
     props.formData.Lebar = Number(d.lebar) || 0;
+    props.formData.JoKode = d.joKode || "";
+    props.formData.JenisOrder = d.joNama || "";
+    props.formData.TglKirim = d.tglKirim || "";
     // ⬅ BARU: Keterangan & gambar referensi dari Pra Order
     if (d.keterangan) props.formData.Keterangan = d.keterangan;
     if (d.imageUrl) props.formData.PathImage = d.imageUrl;
@@ -269,6 +278,20 @@ const handleSalesSelected = (item: any) => {
   props.formData.SalesNama = item.sal_nama || item.Nama || item.nama;
 };
 
+const setJo = (v: any) => {
+  props.formData.JoKode = v.Kode || v.jo_kode || "";
+  props.formData.JenisOrder = v.Nama || v.jo_nama || "";
+};
+
+const { alert: kapasitasAlert } = useKapasitasTanggal(() => ({
+  aktif: !["CANCEL", "DONE"].includes(String(props.formData.Status)),
+  divisi: String(props.formData.Divisi ?? ""),
+  tanggal: props.formData.TglKirim || "",
+  qty: Number(props.formData.RencanaOrder) || 0,
+  joKode: props.formData.JoKode || "",
+  proNomor: props.formData.ProNomor || "",
+}));
+
 const showMhModal = ref(false);
 const isLoadingMhRef = ref(false);
 const refMhNomor = ref("");
@@ -318,6 +341,10 @@ const handleMhSelected = async (item: any) => {
     f.Finishing = d.mh_finishing || "";
     f.Sublim = d.mh_sublim || "";
     f.CabKaos = d.mh_cabkaos || "";
+    if (divisiOk) {
+      f.JoKode = d.mh_jo_kode || "";
+      f.JenisOrder = d.JenisOrderNama || "";
+    }
 
     // Opsional: jejak referensi tersimpan lewat Keterangan. Hapus bila tidak mau.
     if (!f.Keterangan) f.Keterangan = `Ref. ${d.mh_nomor}`;
@@ -584,6 +611,34 @@ const onFileChange = (e: Event) => {
             />
           </div>
 
+          <!-- Jenis Order  -->
+          <div class="tp-row">
+            <label class="tp-lbl">Jenis Order</label>
+            <div class="tp-inp-grp" style="width: 100px">
+              <input
+                :value="formData.JoKode"
+                class="tp-inp-field"
+                style="background: #ddeeff; font-weight: 600"
+                placeholder="Pilih..."
+                readonly
+                @click="showJoModal = true"
+              />
+              <button
+                type="button"
+                class="tp-lkp-btn"
+                @click="showJoModal = true"
+              >
+                <IconSearch :size="13" />
+              </button>
+            </div>
+            <input
+              :value="formData.JenisOrder"
+              class="tp-inp-field flex-1"
+              readonly
+              style="background: #f5f5f5"
+            />
+          </div>
+
           <!-- Nama Pekerjaan -->
           <div class="tp-row">
             <label class="tp-lbl">Nama Pekerjaan</label>
@@ -609,6 +664,18 @@ const onFileChange = (e: Event) => {
               style="max-width: 100px"
               v-select-on-focus
             />
+          </div>
+
+          <!-- Tgl Rencana Kirim -->
+          <div class="tp-row">
+            <label class="tp-lbl">Tgl Rencana Kirim</label>
+            <input
+              type="date"
+              v-model="formData.TglKirim"
+              class="tp-date"
+              style="width: 150px"
+            />
+            <KapasitasAlert :alert="kapasitasAlert" />
           </div>
 
           <!-- Harga Lama + Budget -->
@@ -837,6 +904,11 @@ const onFileChange = (e: Event) => {
   />
   <CustomerSearchModal v-model="showCustModal" @selected="handleCustSelected" />
   <SalesSearchModal v-model="showSalesModal" @selected="handleSalesSelected" />
+  <JenisOrderSearchModal
+    v-model="showJoModal"
+    :divisi="formData.Divisi"
+    @selected="setJo"
+  />
   <MintaHargaSearchModal
     v-model="showMhModal"
     :cust-kode="formData.CustKode || undefined"

@@ -36,6 +36,8 @@ const isDesainTeam = computed(() =>
 const canCreatePD = computed(
   () => canInsert.value && bagianUser.value !== "DESAIN",
 );
+const isMarketing = computed(() => bagianUser.value === "MARKETING");
+const canViewAntrean = computed(() => isDesainTeam.value || isMarketing.value);
 
 const activeTab = ref<"antrean" | "semua">(
   bagianUser.value === "DESAIN" ? "antrean" : "semua",
@@ -133,6 +135,7 @@ const STATUS_KLIEN_LABEL: Record<
   PENDING: { label: "Pending", bg: "#eeeeee", fg: "#757575" },
   CANCEL: { label: "Cancel", bg: "#eeeeee", fg: "#9e9e9e" },
   CANCEL_ALT: { label: "Cancel Alt", bg: "#eeeeee", fg: "#9e9e9e" },
+  CEK_SAJA: { label: "Cek Saja", bg: "#e3f2fd", fg: "#1565c0" },
 };
 const KLIEN_MANUAL = ["PENDING", "CANCEL", "CANCEL_ALT"];
 const PRIORITAS_LABEL: Record<
@@ -435,7 +438,7 @@ interface AccLhk {
   nomor: string;
   jml: number;
   path: string;
-  somap: { nomor: string; jml: number }[];
+  somap: { nomor: string; jml: number; cab: string }[];
 }
 const accLhk = ref<AccLhk[]>([]);
 const isLoadingAccLhk = ref(false);
@@ -473,13 +476,21 @@ const onSoMapSelected = (item: any) => {
   const l = accLhk.value[accTargetIdx.value];
   if (!l || l.somap.some((s) => s.nomor === item.Nomor)) return;
   const sisa = sisaOf(l);
-  l.somap.push({ nomor: item.Nomor, jml: sisa > 0 ? sisa : 1 });
+  l.somap.push({
+    nomor: item.Nomor,
+    jml: sisa > 0 ? sisa : 1,
+    cab: String(item.Cab || "")
+      .trim()
+      .toUpperCase(),
+  });
 };
 const removeSoMap = (idx: number, nomor: string) => {
   accLhk.value[idx].somap = accLhk.value[idx].somap.filter(
     (s) => s.nomor !== nomor,
   );
 };
+const wajibPath = (l: AccLhk) =>
+  !l.somap.length || l.somap.some((s) => s.cab !== "MT1");
 
 const isSavingStatus = ref(false);
 const isResumingStatus = ref(false);
@@ -491,6 +502,9 @@ const statusOptions = computed(() =>
     { title: "Pending", value: "PENDING" },
     { title: "Cancel", value: "CANCEL" },
     { title: "Cancel Alt", value: "CANCEL_ALT" },
+    ...(selectedItem.value?.JenisPekerjaan === "CEK"
+      ? [{ title: "Cek Saja (PD langsung Close)", value: "CEK_SAJA" }]
+      : []),
   ].filter((o) => o.value !== selectedItem.value?.StatusKlien),
 );
 
@@ -514,7 +528,9 @@ const saveStatusManual = async () => {
       toast.error("PD ini belum punya LHK.");
       return;
     }
-    const kurang = accLhk.value.find((l) => !l.somap.length || !l.path.trim());
+    const kurang = accLhk.value.find(
+      (l) => !l.somap.length || (wajibPath(l) && !l.path.trim()),
+    );
     if (kurang) {
       toast.error(
         `LHK ${kurang.nomor}: nomor SO/MAP dan path desain wajib diisi.`,
@@ -638,16 +654,15 @@ const openEdit = () => {
 
 <template>
   <div class="pd-wrap">
-    <div v-if="isDesainTeam" class="pd-tabs">
+    <div v-if="canViewAntrean" class="pd-tabs">
       <button
         type="button"
         class="pd-tab"
         :class="{ active: activeTab === 'antrean' }"
         @click="activeTab = 'antrean'"
       >
-        Antrean Saya<span v-if="antreanCount" class="pd-badge">{{
-          antreanCount
-        }}</span>
+        {{ isMarketing ? "Antrean Desain" : "Antrean Saya"
+        }}<span v-if="antreanCount" class="pd-badge">{{ antreanCount }}</span>
       </button>
       <button
         type="button"
@@ -660,13 +675,14 @@ const openEdit = () => {
     </div>
 
     <div
-      v-if="isDesainTeam"
+      v-if="canViewAntrean"
       v-show="activeTab === 'antrean'"
       class="pd-tab-body"
     >
       <AntreanDesainPanel
         @count="antreanCount = $event"
         @changed="onAntreanChanged"
+        :lihat-saja="isMarketing"
       />
     </div>
 
@@ -706,6 +722,7 @@ const openEdit = () => {
             <option value="PROGRESS">Progress</option>
             <option value="DONE">Done</option>
             <option value="CLOSE">Close</option>
+            <option value="CEK_SAJA">Cek Saja</option>
           </select>
           <select v-model="statusKlienFilter" class="finp">
             <option value="">Semua Status Klien</option>
@@ -884,9 +901,9 @@ const openEdit = () => {
                 }}:</b
               >
               {{ item.StatusKeterangan }}
-              <template v-if="item.Referensi">
-                &middot; PD terkait {{ item.Referensi }}
-              </template>
+            </div>
+            <div v-if="item.Referensi" class="pd-status-ket">
+              <b>PD terkait:</b> {{ item.Referensi }}
             </div>
             <v-progress-linear
               v-if="detailLoading[item.Nomor]"
@@ -1017,7 +1034,11 @@ const openEdit = () => {
               </div>
               <v-text-field
                 v-model="l.path"
-                label="Path desain (wajib)"
+                :label="
+                  wajibPath(l)
+                    ? 'Path desain (wajib)'
+                    : 'Path desain (opsional, mitra MT1)'
+                "
                 variant="outlined"
                 density="compact"
                 hide-details

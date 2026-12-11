@@ -107,8 +107,9 @@ const {
       keterangan: data.keterangan,
       prioritas: data.prioritas,
       desainer: data.desainer || undefined,
-      referensi:
-        data.jenisPekerjaan === "DESAIN ULANG" ? data.referensi : undefined,
+      referensi: ["EDIT", "DESAIN ULANG"].includes(data.jenisPekerjaan)
+        ? data.referensi
+        : undefined,
       items: items.map(({ desain, jml, desainer }) => ({
         desain,
         jml,
@@ -340,7 +341,7 @@ const onValidateSave = () => {
         />
 
         <div
-          v-if="formData.jenisPekerjaan === 'DESAIN ULANG'"
+          v-if="['EDIT', 'DESAIN ULANG'].includes(formData.jenisPekerjaan)"
           class="lookup-field mb-3"
         >
           <label class="lookup-label">No. PD Asal (referensi)</label>

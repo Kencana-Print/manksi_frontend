@@ -115,6 +115,7 @@ const headers = [
   { title: "CUSTOMER", key: "Customer", width: "180px" },
   { title: "SALES", key: "Sales", width: "130px" },
   { title: "NAMA PEKERJAAN", key: "NamaPekerjaan", width: "220px" },
+  { title: "JENIS ORDER", key: "JenisOrder", width: "160px" },
   { title: "BAHAN", key: "Bahan", width: "180px" },
   { title: "Rencana Order", key: "QtyRencana", width: "120px", align: "end" },
   { title: "Jml Motif", key: "JmlDesain", width: "100px", align: "end" },
@@ -207,6 +208,7 @@ const onExport = () => {
     { header: "CUSTOMER", key: "Customer" },
     { header: "SALES", key: "Sales" },
     { header: "NAMA PEKERJAAN", key: "NamaPekerjaan", width: 26 },
+    { header: "JENIS ORDER", key: "JenisOrder", width: 22 },
     { header: "BAHAN", key: "Bahan", width: 24 },
     {
       header: "Rencana Order",

@@ -126,6 +126,24 @@ export interface KaosanRiwayat {
   Bagian: string | null;
   Waktu: string;
 }
+export type KapasitasStatus =
+  | "TIDAK_BERLAKU"
+  | "PERIODE_TIDAK_ADA"
+  | "KAPASITAS_BELUM_ADA"
+  | "AMAN"
+  | "HAMPIR_PENUH"
+  | "MELEBIHI";
+export interface KapasitasTanggalResult {
+  status: KapasitasStatus;
+  periode?: { nomor: string; tgl1: string; tgl2: string };
+  kapasitasMenit?: number;
+  bebanMenit?: number;
+  bebanSendiriMenit?: number;
+  sisaMenit?: number;
+  persenSebelum?: number;
+  persenSesudah?: number;
+  smvKosong?: boolean;
+}
 
 export const penjadwalanPpicService = {
   getBrowse(params: { startDate: string; endDate: string; cabang?: string }) {
@@ -229,6 +247,21 @@ export const penjadwalanPpicService = {
     return api.get(`/ppic/penjadwalan-form/pra-order-info/${proNomor}`, {
       params: { divisi },
     });
+  },
+  cekKapasitasTanggal(params: {
+    divisi: string;
+    tanggal: string;
+    qty: number;
+    joKode: string;
+    proNomor: string;
+    soNomor?: string;
+    mapNomor?: string;
+    cab?: string;
+  }) {
+    return api.get<{ data: KapasitasTanggalResult }>(
+      "/ppic/penjadwalan-form/kapasitas-tanggal",
+      { params },
+    );
   },
   getMhInfo(mhNomor: string, divisi = "", excludeNomor = "") {
     return api.get(`/ppic/penjadwalan-form/mh-info/${mhNomor}`, {

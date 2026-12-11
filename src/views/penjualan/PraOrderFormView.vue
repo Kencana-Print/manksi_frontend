@@ -19,6 +19,8 @@ const router = useRouter();
 const pendingFile = ref<File | null>(null);
 const showPrintDialog = ref(false);
 const savedNomor = ref("");
+// kode jenis order tersimpan saat load; kosong = Pra Order lama yang belum diisi
+const joKodeLama = ref("");
 
 const formatDateLocal = (value?: string | Date) => {
   if (!value) return "";
@@ -52,6 +54,8 @@ const initialData = {
   BrgKode: null as string | null,
   BahanStatus: "",
   BahanSpandukNama: "",
+  JoKode: "",
+  JenisOrder: "",
   StatusBahan: "BELUM DICEK",
   StatusPpic: "PENDING",
   CatatanPpic: "",
@@ -99,6 +103,7 @@ const {
   fetchApi: async (): Promise<PraOrderForm> => {
     const res = await praOrderService.getById(params.nomor!);
     const d: any = res.data.data;
+    joKodeLama.value = d.pro_jo_kode || "";
     return {
       Nomor: d.pro_nomor,
       Tanggal: formatDateLocal(d.pro_tanggal),
@@ -122,6 +127,8 @@ const {
       BrgKode: d.pro_brg_kode ? String(d.pro_brg_kode) : null,
       BahanStatus: d.pro_bahan_status || "",
       BahanSpandukNama: d.BahanSpandukNama || "",
+      JoKode: d.pro_jo_kode || "",
+      JenisOrder: d.JenisOrderNama || "",
       StatusBahan: d.pro_status_bahan,
       StatusPpic: d.pro_status_ppic,
       CatatanPpic: d.pro_catatan_ppic,
@@ -172,6 +179,7 @@ const {
         lebar: dataToSave.Lebar,
         jmlDesain: dataToSave.JmlDesain,
         brgKode: dataToSave.BrgKode,
+        joKode: dataToSave.JoKode,
         bahan: dataToSave.Bahan.map((b) => ({ kode: b.Kode })),
         ukuran: dataToSave.Ukuran.map((u) => ({ kode: u.Kode, qty: u.Qty })),
         StatusEdit: dataToSave.StatusEdit,
@@ -261,6 +269,15 @@ const handleFileSelected = (file: File | null) => {
 const onValidateSave = () => {
   if (!(Number(formData.value.QtyRencana) > 0)) {
     toast.warning("Rencana Order wajib diisi.");
+    currentTab.value = 0;
+    return;
+  }
+  if (
+    String(formData.value.Divisi) === "4" &&
+    !formData.value.JoKode &&
+    !(isEditMode.value && !joKodeLama.value)
+  ) {
+    toast.warning("Jenis Order belum dipilih.");
     currentTab.value = 0;
     return;
   }
