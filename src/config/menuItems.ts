@@ -288,6 +288,12 @@ export const createMenuItems = (): NavItem[] => {
           menuId: 1329,
         },
         {
+          title: "Kapasitas Mingguan",
+          to: "/daftar/kapasitas-mingguan",
+          icon: IconCalendarStats,
+          menuId: 1331,
+        },
+        {
           title: "Supplier",
           to: "/daftar/supplier",
           icon: IconTruck,
@@ -2636,6 +2642,7 @@ export const createMenuItems = (): NavItem[] => {
     "/daftar/komponen-spk",
     "/daftar/standart-output",
     "/daftar/smv",
+    "/daftar/kapasitas-mingguan",
   ]);
   const daftarPenjualan = cabutDaftar([
     "/daftar/barang",

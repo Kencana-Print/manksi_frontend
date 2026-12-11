@@ -1612,7 +1612,7 @@ const bukaPreviewSpk = (nomor: string) => {
                 </span>
               </template>
               <span v-else class="pjw-kap-warn-inline">
-                Kapasitas: operator belum diisi
+                Kapasitas: master belum diisi
               </span>
               <span
                 v-if="kapasitasHitung.tanpaSmvBaris"
@@ -1627,9 +1627,11 @@ const bukaPreviewSpk = (nomor: string) => {
           <div class="pjw-kap-pop">
             <div class="pjw-kap-title">Kapasitas Produksi</div>
             <div class="pjw-kap-sub">
-              {{ kapasitas.jam }} jam × {{ kapasitas.hari }} hari ×
-              {{ kapasitas.operator ?? "?" }} operator (Line A, B, C, G, K &
-              Preparation)
+              <template v-if="kapasitas.operator">
+                {{ kapasitas.jam }} jam × {{ kapasitas.hari }} hari ×
+                {{ kapasitas.operator }} operator
+              </template>
+              <template v-else>Master kapasitas belum diisi</template>
             </div>
 
             <template v-if="kapasitasHitung.siap">
@@ -1670,8 +1672,8 @@ const bukaPreviewSpk = (nomor: string) => {
               </div>
             </template>
             <div v-else class="pjw-kap-warn">
-              Jumlah operator untuk periode ini belum diisi (data operator
-              berlaku sampai 31 Des 2026), jadi kapasitas belum bisa dihitung.
+              Master Kapasitas Mingguan untuk periode ini belum diisi, jadi
+              kapasitas belum bisa dihitung.
             </div>
 
             <div v-if="kapasitasHitung.tanpaSmvBaris" class="pjw-kap-warn">

@@ -93,7 +93,7 @@ export function useKapasitasTanggal(getParams: () => KapasitasParams) {
       case "KAPASITAS_BELUM_ADA":
         return {
           cls: "kap-info",
-          text: `Kapasitas periode ${per} belum tersedia (data operator belum diisi).`,
+          text: `Kapasitas periode ${per} belum tersedia (master kapasitas belum diisi).`,
           catatan: "",
         };
       case "MELEBIHI":
