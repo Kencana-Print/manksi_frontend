@@ -5756,6 +5756,18 @@ const router = createRouter({
                 menuId: "5530",
             },
         },
+        {
+            path: "/mmt/penerimaan-po-external/print/:nomor",
+            name: "PenerimaanPoExtMmtPrint",
+            component: () =>
+                import("@/views/mmt/transaksi/PenerimaanPoExtMmtPrintView.vue"),
+            meta: {
+                title: "Cetak Penerimaan PO External MMT",
+                layout: "BlankLayout",
+                requiresAuth: true,
+                menuId: "5530",
+            },
+        },
 
         // ── Penjualan ───────────────────────────────────────────────────────
         {
