@@ -46,6 +46,7 @@ interface JadwalKirimRow {
   Lebar?: number | null;
   Keterangan?: string | null;
   Bahan?: string | null;
+  Jumlah_Meter?: number | null;
 }
 
 interface DetailRow {
@@ -281,6 +282,13 @@ const headersAktif = computed(() => {
         { title: "Bahan", key: "Bahan", width: "170px" },
         { title: "Keterangan", key: "Keterangan", width: "220px" },
       );
+    } else if (h.key === "Jumlah") {
+      hasil.push(h, {
+        title: "Jumlah Meter",
+        key: "Jumlah_Meter",
+        width: "110px",
+        align: "end",
+      });
     } else {
       hasil.push(h);
     }
@@ -418,6 +426,18 @@ const masterColumnsAktif = computed<ExcelColumn[]>(() => {
         c,
         { header: "Bahan", key: "Bahan", width: 24, align: "left" },
         { header: "Keterangan", key: "Keterangan", width: 40, align: "left" },
+      ];
+    }
+    if (c.key === "Jumlah") {
+      return [
+        c,
+        {
+          header: "Jumlah Meter",
+          key: "Jumlah_Meter",
+          width: 14,
+          align: "right",
+          numFmt: "#,##0.00",
+        },
       ];
     }
     return [c];
@@ -903,6 +923,9 @@ watch(
 
     <template #item.Panjang="{ item }">{{ fmtUkur(item.Panjang) }}</template>
     <template #item.Lebar="{ item }">{{ fmtUkur(item.Lebar) }}</template>
+    <template #item.Jumlah_Meter="{ item }">{{
+      fmtUkur(item.Jumlah_Meter)
+    }}</template>
     <template #item.Keterangan="{ item }">
       <div class="wrap2" :title="item.Keterangan ?? ''">
         {{ item.Keterangan }}
