@@ -11,6 +11,7 @@ export interface VoucherRow {
   rekapNomor: string;
   sudahRealisasi: boolean;
   cekRekening: string;
+  uraian?: string;
 }
 </script>
 

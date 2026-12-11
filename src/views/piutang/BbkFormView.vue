@@ -418,7 +418,7 @@ const pilihRekapRows = (rows: RekapRow[]) => {
     if (r.cekRekening) perluCek++;
     formData.value.Detail.push({
       no: formData.value.Detail.length + 1,
-      uraian: `Pembayaran voucher ${r.trs}`,
+      uraian: r.uraian || `Pembayaran voucher ${r.trs}`,
       satuan: "",
       qty: 1,
       harga: r.nominal,

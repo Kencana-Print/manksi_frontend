@@ -310,7 +310,7 @@ const pilihRekapRows = (rows: RekapRow[]) => {
       no: formData.value.Detail.length + 1,
       uraian: adalahPck
         ? r.ket || `Petty Cash ${r.trs}`
-        : `Pembayaran voucher ${r.trs}`,
+        : r.uraian || `Pembayaran voucher ${r.trs}`,
       satuan: "",
       qty: 1,
       harga: r.nominal,
