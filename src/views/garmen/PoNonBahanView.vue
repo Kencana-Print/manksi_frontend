@@ -298,6 +298,9 @@ const onExportDetail = () => {
       Satuan: "",
       Jumlah: "",
       "Qty BPB": Number(master.QtyBpb) || 0,
+      "Satuan Ext": "",
+      "Qty Ext": "",
+      "Harga Ext": "",
       Harga: "",
       "PPN %": "",
       Total: "",
@@ -320,6 +323,9 @@ const onExportDetail = () => {
         Satuan: det.Satuan,
         Jumlah: Number(det.Jumlah) || 0,
         "Qty BPB": Number(det.QtyBpb) || 0,
+        "Satuan Ext": canLihatBeli.value ? det.SatuanExt || "" : "",
+        "Qty Ext": canLihatBeli.value ? Number(det.QtyExt) || 0 : "",
+        "Harga Ext": canLihatBeli.value ? Number(det.HargaExt) || 0 : "",
         Harga: Number(det.Harga) || 0,
         "PPN %": Number(det.Ppn) || 0,
         Total: Number(det.Total) || 0,
@@ -623,6 +629,21 @@ const rowPropsFn = (data: any) => {
                     </th>
                     <th style="width: 80px" class="text-right">Jumlah</th>
                     <th style="width: 80px" class="text-right">Qty BPB</th>
+                    <th v-if="canLihatBeli" style="width: 80px">Sat. Ext</th>
+                    <th
+                      v-if="canLihatBeli"
+                      style="width: 90px"
+                      class="text-right"
+                    >
+                      Qty Ext
+                    </th>
+                    <th
+                      v-if="canLihatBeli"
+                      style="width: 100px"
+                      class="text-right"
+                    >
+                      Harga Ext
+                    </th>
                     <th
                       v-if="canLihatBeli"
                       style="width: 110px"
@@ -665,6 +686,17 @@ const rowPropsFn = (data: any) => {
                     <td class="text-right font-weight-bold text-success">
                       {{ formatQty(dtl.QtyBpb) }}
                     </td>
+                    <td v-if="canLihatBeli">
+                      {{ Number(dtl.QtyExt) > 0 ? dtl.SatuanExt : "-" }}
+                    </td>
+                    <td v-if="canLihatBeli" class="text-right">
+                      {{ Number(dtl.QtyExt) > 0 ? formatQty(dtl.QtyExt) : "-" }}
+                    </td>
+                    <td v-if="canLihatBeli" class="text-right">
+                      {{
+                        Number(dtl.QtyExt) > 0 ? formatHarga(dtl.HargaExt) : "-"
+                      }}
+                    </td>
                     <td v-if="canLihatBeli" class="text-right">
                       {{ formatHarga(dtl.Harga) }}
                     </td>
@@ -680,7 +712,7 @@ const rowPropsFn = (data: any) => {
                   </tr>
                   <tr v-if="getDetailItems(item.Nomor).length === 0">
                     <td
-                      colspan="11"
+                      colspan="14"
                       class="text-center text-grey py-3 font-italic"
                     >
                       Tidak ada detail barang.

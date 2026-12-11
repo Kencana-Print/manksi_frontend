@@ -71,15 +71,20 @@ const fetchData = async () => {
     };
 
     reportData.value = detail.map((item: any) => {
-      const qty = Number(item.pod_jumlah ?? item.jumlah ?? 0);
-      const harga = Number(item.pod_harga ?? item.harga ?? 0);
       const ppnPct = master.value.ppn;
+      const qtyExt = Number(item.qtyExt) || 0;
+      const pakaiExt = qtyExt > 0;
+      const qtyMaster = Number(item.pod_jumlah ?? item.jumlah ?? 0);
+      const hargaMaster = Number(item.pod_harga ?? item.harga ?? 0);
+
+      const qty = pakaiExt ? qtyExt : qtyMaster;
+      const harga = pakaiExt ? Number(item.hargaExt) || 0 : hargaMaster;
       const subtotal = Math.round(qty * harga * 100) / 100;
       return {
         kode: item.pod_brg_kode || item.Kode,
         nama: item.namaExt || item.Nama,
         spesifikasi: String(item.ket || "").trim(),
-        satuan: item.Satuan,
+        satuan: pakaiExt ? item.satuanExt : item.Satuan,
         qty,
         harga,
         ppnPct,
