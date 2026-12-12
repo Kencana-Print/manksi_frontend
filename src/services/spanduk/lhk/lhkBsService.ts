@@ -30,6 +30,9 @@ export interface LhkBsDetailRow {
   BS_Bahan: number | null;
   BS_Jahit: number | null;
   BS_Lipat: number | null;
+  BS_Kantor: number | null;
+  BS_Tusir: number | null;
+  BS_Cuci: number | null;
 }
 
 export const getBrowse = async (

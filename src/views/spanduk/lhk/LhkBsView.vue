@@ -32,6 +32,9 @@ interface ExportDetailRow {
   BS_Bahan: number;
   BS_Jahit: number;
   BS_Lipat: number;
+  BS_Kantor: number;
+  BS_Tusir: number;
+  BS_Cuci: number;
 }
 
 const toast = useToast();
@@ -180,6 +183,27 @@ const kolomDetail: ExcelColumn[] = [
     align: "right",
     numFmt: INT,
   },
+  {
+    header: "BS Kantor (pcs)",
+    key: "BS_Kantor",
+    width: 16,
+    align: "right",
+    numFmt: INT,
+  },
+  {
+    header: "BS Tusir (pcs)",
+    key: "BS_Tusir",
+    width: 16,
+    align: "right",
+    numFmt: INT,
+  },
+  {
+    header: "BS Cuci (pcs)",
+    key: "BS_Cuci",
+    width: 16,
+    align: "right",
+    numFmt: INT,
+  },
 ];
 
 // Data master yang sedang tampil (ikut search + filter kolom BaseBrowse)
@@ -269,6 +293,9 @@ const exportDetail = async () => {
         BS_Bahan: Number(r.BS_Bahan) || 0,
         BS_Jahit: Number(r.BS_Jahit) || 0,
         BS_Lipat: Number(r.BS_Lipat) || 0,
+        BS_Kantor: Number(r.BS_Kantor) || 0,
+        BS_Tusir: Number(r.BS_Tusir) || 0,
+        BS_Cuci: Number(r.BS_Cuci) || 0,
       });
     }
   }
@@ -354,6 +381,9 @@ const numFmt = (v: number | null) =>
               <th width="100" class="tr">BS Bahan (pcs)</th>
               <th width="100" class="tr">BS Jahit (pcs)</th>
               <th width="100" class="tr">BS Lipat (pcs)</th>
+              <th width="100" class="tr">BS Kantor (pcs)</th>
+              <th width="100" class="tr">BS Tusir (pcs)</th>
+              <th width="100" class="tr">BS Cuci (pcs)</th>
             </tr>
           </thead>
           <tbody>
@@ -368,9 +398,12 @@ const numFmt = (v: number | null) =>
               <td class="tr">{{ numFmt(r.BS_Bahan) }}</td>
               <td class="tr">{{ numFmt(r.BS_Jahit) }}</td>
               <td class="tr">{{ numFmt(r.BS_Lipat) }}</td>
+              <td class="tr">{{ numFmt(r.BS_Kantor) }}</td>
+              <td class="tr">{{ numFmt(r.BS_Tusir) }}</td>
+              <td class="tr">{{ numFmt(r.BS_Cuci) }}</td>
             </tr>
             <tr v-if="!detailMap[item.Nomor]?.length">
-              <td colspan="10" class="text-center text-grey py-3 font-italic">
+              <td colspan="13" class="text-center text-grey py-3 font-italic">
                 Detail LHK BS tidak ditemukan.
               </td>
             </tr>

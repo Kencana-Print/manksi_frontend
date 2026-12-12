@@ -1198,6 +1198,17 @@ const router = createRouter({
         title: "Toleransi Spanduk",
       },
     },
+    {
+      path: "/spanduk/daftar/master-bs",
+      name: "SpandukMasterBs",
+      component: () => import("@/views/spanduk/daftar/MasterBsView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "4",
+        title: "Master BS",
+      },
+    },
 
     {
       path: "/spanduk/lhk/lhk-design",

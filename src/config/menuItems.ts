@@ -555,6 +555,12 @@ export const createMenuItems = (): NavItem[] => {
               icon: IconRuler2,
               // Tanpa menuId, mengikuti hak akses parent (4)
             },
+            {
+              title: "Master BS",
+              to: "/spanduk/daftar/master-bs",
+              icon: IconTag,
+              // Tanpa menuId, mengikuti hak akses parent (4)
+            },
           ],
         },
         {
