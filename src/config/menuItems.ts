@@ -2106,6 +2106,7 @@ export const createMenuItems = (): NavItem[] => {
                   icon: IconPackage,
                 },
                 { divider: true },
+
                 {
                   title: "Rekap Monitoring by SPK",
                   to: "/laporan/produksi-spanduk/rekap-monitoring-by-spk",
@@ -2138,6 +2139,11 @@ export const createMenuItems = (): NavItem[] => {
                   icon: IconReportAnalytics,
                 },
               ],
+            },
+            {
+              title: "Laporan BS & Tusir",
+              to: "/laporan/produksi-spanduk/bs-tusir",
+              icon: IconListDetails,
             },
             {
               title: "Rekap Pemakaian Kain",

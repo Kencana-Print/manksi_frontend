@@ -8082,6 +8082,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/laporan/produksi-spanduk/bs-tusir",
+      name: "LaporanSpandukBsTusir",
+      component: () => import("@/views/laporan/spanduk/BsTusirView.vue"),
+      meta: {
+        title: "Laporan BS & Tusir",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "963",
+      },
+    },
+    {
       path: "/laporan/produksi-spanduk/monitoring-hasil-proof",
       name: "LaporanSpandukMonitoringHasilProof",
       component: () =>
