@@ -5231,7 +5231,7 @@ const router = createRouter({
     {
       path: "/mmt/map",
       name: "MapMmtBrowse",
-      component: () => import("@/views/mmt/transaksi/MapMmtView.vue"),
+      redirect: "/penjualan/map", // dilebur
       meta: {
         title: "Memo Approval Produk (MAP) MMT",
         layout: "DefaultLayout",
@@ -5255,7 +5255,7 @@ const router = createRouter({
     {
       path: "/mmt/bast-map",
       name: "BastMapMmtBrowse",
-      component: () => import("@/views/mmt/transaksi/BastMapMmtView.vue"),
+      redirect: "/garmen/cetak-bast", // dilebur
       meta: {
         title: "BAST-MAP MMT",
         layout: "DefaultLayout",
@@ -5305,8 +5305,7 @@ const router = createRouter({
     {
       path: "/mmt/relationship-map",
       name: "RelationshipMapMmtBrowse",
-      component: () =>
-        import("@/views/mmt/transaksi/RelationshipMapMmtView.vue"),
+      redirect: "/tools/relationship-map", // dilebur
       meta: {
         title: "Relationship Map MMT",
         layout: "DefaultLayout",

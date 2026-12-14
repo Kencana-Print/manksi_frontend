@@ -56,7 +56,11 @@ const authStore = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 const toast = useToast();
-const userCab = computed(() => authStore.user?.cabang || "");
+// "MMT" disamakan dengan P05
+const userCab = computed(() => {
+  const c = (authStore.user?.cabang || "").trim().toUpperCase();
+  return c === "MMT" ? "P05" : c;
+});
 
 // ── Filter State ───────────────────────────────────────────────────────
 const todayWIB = () => {
@@ -72,6 +76,8 @@ const today = todayWIB();
 // loginnya sendiri (terkunci). Server menegakkan aturan yang sama.
 const CABANG_OPSI = ["P01", "P04", "P05"];
 const isHQ = computed(() => {
+  if (String(authStore.user?.bagian || "").toUpperCase() === "FINANCE")
+    return true; // finance membuat PO untuk semua cabang
   const c = userCab.value.trim().toUpperCase();
   return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
 });

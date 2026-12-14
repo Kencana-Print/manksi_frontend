@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
@@ -121,11 +121,6 @@ const getStatusAccColor = (status: string | null | undefined): string => {
     return "default";
 };
 
-const selectedItem = computed(() => {
-    if (!selected.value || selected.value.length !== 1) return null;
-    return selected.value[0]?.raw || selected.value[0];
-});
-
 const handleNew = () => {
     router.push("/mmt/bahan-baku-produksi/permintaan-pembelian/create");
 };
@@ -240,10 +235,10 @@ const handleExportDetailExcel = async () => {
                         idx === 0 ? hdr.Status_PO || "-" : "",
                         idx === 0 ? hdr.Status_Acc || "-" : "",
                         d.Kode || "-",
-                        d.Nama || d.Nama_Barang || "-",
+                        d.Nama_Bahan || "-",
                         Number(d.Jumlah || d.Qty || 0),
                         d.Satuan || "-",
-                        d.Keterangan || hdr.Keterangan || "-",
+                        d.KeteranganItem || hdr.Keterangan || "-",
                     ]);
                     row.eachCell((cell, colNumber) => {
                         cell.font = { size: 10 };
@@ -365,17 +360,6 @@ const handleExportDetailExcel = async () => {
                     class="date-inp"
                     @change="fetchData"
                 />
-                <v-btn
-                    size="small"
-                    color="secondary"
-                    variant="tonal"
-                    class="ml-2 text-none"
-                    :disabled="!selectedItem"
-                    @click="handlePrint()"
-                >
-                    <v-icon :icon="IconPrinter" size="16" class="mr-1" />
-                    Cetak
-                </v-btn>
             </div>
         </template>
 
@@ -390,6 +374,17 @@ const handleExportDetailExcel = async () => {
                 <v-icon :icon="IconPrinter" size="16" class="mr-1" />
                 Cetak Form
             </v-btn>
+            <v-btn
+                v-if="canExport"
+                size="small"
+                color="success"
+                variant="tonal"
+                :disabled="!items || items.length === 0"
+                @click="handleExportDetailExcel"
+            >
+                <v-icon :icon="IconFileSpreadsheet" size="16" class="mr-1" />
+                Export Detail
+            </v-btn>
         </template>
 
         <template #item.Tanggal="{ item }">
@@ -402,7 +397,7 @@ const handleExportDetailExcel = async () => {
                 :color="
                     (item.raw || item).Status_PO === 'CLOSED'
                         ? 'grey-darken-1'
-                        : 'info'
+                        : 'success'
                 "
                 class="font-weight-bold"
             >
@@ -416,7 +411,7 @@ const handleExportDetailExcel = async () => {
                 :color="
                     (item.raw || item).Status_Diterima === 'CLOSED'
                         ? 'grey-darken-1'
-                        : 'info'
+                        : 'success'
                 "
                 class="font-weight-bold"
             >
@@ -466,7 +461,7 @@ const handleExportDetailExcel = async () => {
                         <tr v-for="(d, idx) in getItemDetails(item)" :key="idx">
                             <td class="text-center">{{ idx + 1 }}</td>
                             <td>{{ d.Kode || "-" }}</td>
-                            <td>{{ d.Nama || d.Nama_Bahan || "-" }}</td>
+                            <td>{{ d.Nama_Bahan || "-" }}</td>
                             <td class="text-center">{{ d.Satuan || "-" }}</td>
                             <td
                                 class="text-center font-weight-bold text-primary"
@@ -477,10 +472,10 @@ const handleExportDetailExcel = async () => {
                                 {{ d.Nomor_SPK || "-" }}
                             </td>
 
-                            <td>{{ d.Keterangan || "-" }}</td>
+                            <td>{{ d.KeteranganItem || "-" }}</td>
                         </tr>
                         <tr v-if="getItemDetails(item).length === 0">
-                            <td colspan="8" class="text-center text-grey pa-2">
+                            <td colspan="7" class="text-center text-grey pa-2">
                                 Tidak ada rincian data detail.
                             </td>
                         </tr>

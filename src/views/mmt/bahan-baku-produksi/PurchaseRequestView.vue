@@ -53,6 +53,20 @@ const headers = [
   { title: "Keterangan", key: "Keterangan", minWidth: "200px" },
 ];
 
+// Backend mengirim CLOSED bila Manager sudah memproses tetapi tidak ada item
+// yang di-ACC (Total_Diminta hanya menjumlah item ACC).
+const tandaiDitolak = (r: any) =>
+  r.Status_Acc === "Acc Manager" &&
+  r.Status_PO === "CLOSED" &&
+  Number(r.Total_Diminta || 0) === 0
+    ? {
+        ...r,
+        Status_Acc: "DITOLAK",
+        Status_PO: "DITOLAK",
+        Status_Diterima: "DITOLAK",
+      }
+    : r;
+
 const {
   items,
   isLoading,
@@ -67,7 +81,8 @@ const {
     const res = await api.get("/mmt/bahan-baku-produksi/permintaan-bahan", {
       params: { startDate: startDate.value, endDate: endDate.value },
     });
-    return Array.isArray(res.data) ? res.data : (res.data?.data || []);
+    const rows = Array.isArray(res.data) ? res.data : res.data?.data || [];
+    return rows.map(tandaiDitolak);
   },
 });
 
@@ -157,7 +172,10 @@ const handleDelete = async (item: any) => {
   if (!nomor) return;
 
   const raw = target?.raw || target;
-  if (raw?.Status_PO === "CLOSED" || raw?.Status_Diterima === "CLOSED") {
+  if (
+    ["CLOSED", "DITOLAK"].includes(raw?.Status_PO) ||
+    raw?.Status_Diterima === "CLOSED"
+  ) {
     toast.warning("Permintaan sudah diproses PO/Penerimaan dan tidak dapat dihapus.");
     return;
   }
@@ -213,6 +231,7 @@ const getStatusColor = (status: string) => {
     case "VOID":
     case "CANCEL":
     case "TOLAK":
+    case "DITOLAK":
       return "error";
     default:
       return "info";
@@ -248,15 +267,9 @@ const openTracking = (item?: any) => {
   showTrackingDialog.value = true;
 };
 
-const isStepAccDone = computed(() => {
-  const acc = trackingItem.value?.Status_Acc;
-  if (!acc) return false;
-  return (
-    acc.toUpperCase().includes("ACC") ||
-    acc.toUpperCase() === "Y" ||
-    acc.toUpperCase().includes("SETUJU")
-  );
-});
+const isStepAccDone = computed(
+  () => trackingItem.value?.Status_Acc?.toUpperCase() === "ACC MANAGER",
+);
 
 const isStepPoDone = computed(() => {
   return trackingItem.value?.Status_PO === "CLOSED";
@@ -281,6 +294,61 @@ const isStepTerimaProcess = computed(() => {
     trackingItem.value?.Status_Diterima === "ONPROSES" ||
     Number(trackingItem.value?.Total_Diterima || 0) > 0
   );
+});
+
+const angka = (v: unknown) => Number(v || 0).toLocaleString("id-ID");
+
+const trackingSteps = computed(() => {
+  const t = trackingItem.value;
+  if (!t) return [];
+  const ditolak = t.Status_Acc === "DITOLAK";
+  const spv = String(t.Status_Acc || "").toUpperCase() === "ACC SPV";
+  const warna = (done: boolean, proses: boolean) =>
+    done ? "success" : proses ? "warning" : "grey";
+  return [
+    {
+      judul: "Permintaan Dibuat",
+      icon: IconFileText,
+      color: "primary",
+      status: "Selesai",
+      info: `Tanggal: ${formatTanggal(t.Tanggal) || "-"}`,
+      catatan: "",
+    },
+    {
+      judul: "Persetujuan (ACC SPV/Manager)",
+      icon: ditolak ? IconX : isStepAccDone.value ? IconCheck : IconClock,
+      color: ditolak ? "error" : isStepAccDone.value ? "success" : "warning",
+      status: t.Status_Acc || "PENDING",
+      info: ditolak
+        ? "Semua item ditolak"
+        : isStepAccDone.value
+          ? "Sudah disetujui"
+          : spv
+            ? "Menunggu ACC Manager"
+            : "Menunggu approval",
+      catatan: "",
+    },
+    {
+      judul: "Pesanan Pembelian (PO Bahan)",
+      icon: IconShoppingCart,
+      color: warna(isStepPoDone.value, isStepPoProcess.value),
+      status: ditolak ? "Tidak diproses" : t.Status_PO || "OPEN",
+      info: `Di PO: ${angka(t.Total_DiPO)} dari ${angka(t.Total_Diminta)} diminta`,
+      catatan: t.Estimasi_Kedatangan
+        ? `Estimasi kedatangan: ${formatTanggal(t.Estimasi_Kedatangan)}`
+        : "",
+    },
+    {
+      judul: "Penerimaan Bahan di Gudang",
+      icon: IconPackage,
+      color: warna(isStepTerimaDone.value, isStepTerimaProcess.value),
+      status: ditolak ? "Tidak diproses" : t.Status_Diterima || "OPEN",
+      info: `Diterima: ${angka(t.Total_Diterima)} dari ${angka(t.Total_Diminta)} diminta`,
+      catatan: t.Tanggal_Datang
+        ? `Tanggal datang: ${formatTanggal(t.Tanggal_Datang)}`
+        : "",
+    },
+  ];
 });
 
 // ==========================================
@@ -654,119 +722,56 @@ const handleExportDetailExcel = async () => {
     </template>
   </BaseBrowse>
 
-  <!-- Dialog Lacak Proses Permintaan Bahan (Timeline) -->
-  <v-dialog v-model="showTrackingDialog" max-width="650">
+  <!-- Dialog Lacak Proses Permintaan Bahan -->
+  <v-dialog v-model="showTrackingDialog" max-width="560" scrollable>
     <v-card class="rounded-lg">
-      <v-card-title class="dialog-header py-3 px-4 border-b d-flex align-center">
-        <v-avatar color="purple" variant="tonal" size="36" class="mr-3">
+      <div class="track-head">
+        <v-avatar color="purple" variant="tonal" size="36">
           <IconRoute :size="20" />
         </v-avatar>
-        <div>
-          <div class="text-subtitle-1 font-weight-bold">
-            Lacak Proses Permintaan (PR)
-          </div>
-          <div class="text-caption text-medium-emphasis">
-            Nomor: <strong>{{ trackingItem?.Nomor }}</strong> &bull; Gudang: <strong>{{ trackingItem?.Nama || trackingItem?.Gudang }}</strong>
+        <div class="track-head-text">
+          <div class="track-title">Lacak Proses Permintaan (PR)</div>
+          <div class="track-sub">
+            <strong>{{ trackingItem?.Nomor }}</strong> &bull;
+            {{ trackingItem?.Nama || trackingItem?.Gudang }}
           </div>
         </div>
-        <v-spacer />
-        <v-btn icon size="small" variant="text" @click="showTrackingDialog = false">
+        <v-btn
+          icon
+          size="small"
+          variant="text"
+          aria-label="Tutup"
+          @click="showTrackingDialog = false"
+        >
           <IconX :size="18" />
         </v-btn>
-      </v-card-title>
+      </div>
 
-      <v-card-text class="pa-5">
-        <v-timeline side="end" density="compact" class="tracking-timeline">
-          <!-- Step 1: Input -->
-          <v-timeline-item dot-color="primary" size="small">
-            <template #icon>
-              <IconFileText :size="14" />
-            </template>
-            <div class="d-flex justify-space-between align-center">
-              <strong class="text-subtitle-2">1. Permintaan Dibuat (Input)</strong>
-              <v-chip size="x-small" color="primary" class="font-weight-bold">Selesai</v-chip>
-            </div>
-            <div class="text-caption text-grey-darken-1">
-              Tanggal: {{ trackingItem?.Tanggal || '-' }}
-            </div>
-          </v-timeline-item>
+      <v-divider />
 
-          <!-- Step 2: ACC -->
-          <v-timeline-item
-            :dot-color="isStepAccDone ? 'success' : 'warning'"
-            size="small"
-          >
-            <template #icon>
-              <IconCheck v-if="isStepAccDone" :size="14" />
-              <IconClock v-else :size="14" />
-            </template>
-            <div class="d-flex justify-space-between align-center">
-              <strong class="text-subtitle-2">2. Persetujuan (ACC SPV/Manager)</strong>
-              <v-chip
-                size="x-small"
-                :color="isStepAccDone ? 'success' : 'warning'"
-                class="font-weight-bold"
-              >
-                {{ trackingItem?.Status_Acc || 'Pending' }}
-              </v-chip>
+      <v-card-text class="pa-4">
+        <ol class="track-list">
+          <li v-for="(st, i) in trackingSteps" :key="st.judul" class="track-step">
+            <v-avatar :color="st.color" size="30" class="track-dot">
+              <component :is="st.icon" :size="16" />
+            </v-avatar>
+            <div class="track-body">
+              <div class="track-row">
+                <span class="track-name">{{ i + 1 }}. {{ st.judul }}</span>
+                <v-chip
+                  :color="st.color"
+                  size="x-small"
+                  variant="tonal"
+                  class="font-weight-bold"
+                >
+                  {{ st.status }}
+                </v-chip>
+              </div>
+              <div class="track-info">{{ st.info }}</div>
+              <div v-if="st.catatan" class="track-note">{{ st.catatan }}</div>
             </div>
-            <div class="text-caption text-grey-darken-1">
-              Status: {{ isStepAccDone ? 'Sudah Disetujui' : 'Menunggu Approval' }}
-            </div>
-          </v-timeline-item>
-
-          <!-- Step 3: PO -->
-          <v-timeline-item
-            :dot-color="isStepPoDone ? 'success' : (isStepPoProcess ? 'warning' : 'grey-lighten-1')"
-            size="small"
-          >
-            <template #icon>
-              <IconShoppingCart :size="14" />
-            </template>
-            <div class="d-flex justify-space-between align-center">
-              <strong class="text-subtitle-2">3. Pesanan Pembelian (PO Bahan)</strong>
-              <v-chip
-                size="x-small"
-                :color="isStepPoDone ? 'success' : (isStepPoProcess ? 'warning' : 'default')"
-                class="font-weight-bold"
-              >
-                {{ trackingItem?.Status_PO || 'OPEN' }}
-              </v-chip>
-            </div>
-            <div class="text-caption text-grey-darken-1">
-              Total di PO: <strong>{{ trackingItem?.Total_DiPO || 0 }}</strong> dari {{ trackingItem?.Total_Diminta || 0 }} diminta
-            </div>
-            <div v-if="trackingItem?.Estimasi_Kedatangan" class="text-caption text-info mt-1 font-weight-medium">
-              Estimasi Kedatangan: {{ trackingItem?.Estimasi_Kedatangan }}
-            </div>
-          </v-timeline-item>
-
-          <!-- Step 4: Penerimaan -->
-          <v-timeline-item
-            :dot-color="isStepTerimaDone ? 'success' : (isStepTerimaProcess ? 'warning' : 'grey-lighten-1')"
-            size="small"
-          >
-            <template #icon>
-              <IconPackage :size="14" />
-            </template>
-            <div class="d-flex justify-space-between align-center">
-              <strong class="text-subtitle-2">4. Penerimaan Bahan di Gudang</strong>
-              <v-chip
-                size="x-small"
-                :color="isStepTerimaDone ? 'success' : (isStepTerimaProcess ? 'warning' : 'default')"
-                class="font-weight-bold"
-              >
-                {{ trackingItem?.Status_Diterima || 'OPEN' }}
-              </v-chip>
-            </div>
-            <div class="text-caption text-grey-darken-1">
-              Total Diterima: <strong>{{ trackingItem?.Total_Diterima || 0 }}</strong> dari {{ trackingItem?.Total_Diminta || 0 }}
-            </div>
-            <div v-if="trackingItem?.Tanggal_Datang" class="text-caption text-success mt-1 font-weight-medium">
-              Tanggal Datang Real: {{ trackingItem?.Tanggal_Datang }}
-            </div>
-          </v-timeline-item>
-        </v-timeline>
+          </li>
+        </ol>
       </v-card-text>
     </v-card>
   </v-dialog>
@@ -825,10 +830,76 @@ const handleExportDetailExcel = async () => {
   background-color: #fff5f5 !important;
 }
 
-.dialog-header {
-  background: #ffffff;
+.track-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
 }
-.tracking-timeline :deep(.v-timeline-item__body) {
-  padding-bottom: 16px;
+.track-head-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.track-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+.track-sub {
+  font-size: 12px;
+  color: #616161;
+}
+.track-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.track-step {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 20px;
+}
+.track-step:last-child {
+  padding-bottom: 0;
+}
+/* garis penghubung antar langkah */
+.track-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 30px;
+  bottom: 0;
+  width: 2px;
+  background: #e0e0e0;
+}
+.track-dot {
+  flex-shrink: 0;
+}
+.track-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.track-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  min-height: 30px;
+}
+.track-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+.track-info {
+  font-size: 12px;
+  color: #616161;
+}
+.track-note {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1565c0;
 }
 </style>
