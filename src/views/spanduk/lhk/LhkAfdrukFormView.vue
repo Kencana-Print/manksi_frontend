@@ -379,13 +379,6 @@ const satuanSlot = (s: SlotBahan): string => infoBahan(s.kode)?.Satuan ?? "";
 const stokSlot = (s: SlotBahan): number | null =>
   infoBahan(s.kode)?.Stok ?? null;
 
-// Hanya penanda: qty melebihi stok tidak memblokir simpan.
-// Stok belum tercatat bukan "kurang", jadi tidak ditandai merah.
-const kurangStok = (s: SlotBahan): boolean => {
-  const stok = stokSlot(s);
-  return stok !== null && num(formData.value.bahan[s.key]) > stok;
-};
-
 const fmtStok = (s: SlotBahan): string => {
   const stok = stokSlot(s);
   return stok === null
@@ -548,14 +541,6 @@ const validateSave = () => {
     toast.warning(`${salahBahan.label} tidak boleh negatif.`);
     return;
   }
-  const kurang = slotTampil.value.filter(
-    (s) => s.kode !== null && kurangStok(s),
-  );
-  if (kurang.length > 0) {
-    toast.warning(
-      `Qty melebihi stok: ${kurang.map((s) => s.label).join(", ")}. Tetap bisa disimpan.`,
-    );
-  }
 
   const terisi = formData.value.items
     .map((r, i) => ({ r, no: i + 1 }))
@@ -683,11 +668,7 @@ const tutupSetelahSimpan = () => {
         <div v-for="s in slotTampil" :key="s.key" class="bhn-row">
           <span class="bhn-nama" :title="namaSlot(s)">
             {{ namaSlot(s) }}
-            <small
-              v-if="s.kode !== null"
-              class="bhn-stok"
-              :class="{ 'bhn-kurang': kurangStok(s) }"
-            >
+            <small v-if="s.kode !== null" class="bhn-stok">
               Stok {{ fmtStok(s) }}
             </small>
           </span>
@@ -1078,10 +1059,6 @@ const tutupSetelahSimpan = () => {
   font-weight: 400;
   font-size: 9.5px;
   color: #757575;
-}
-.bhn-kurang {
-  color: #d32f2f;
-  font-weight: 700;
 }
 .bhn-catatan {
   font-size: 10px;

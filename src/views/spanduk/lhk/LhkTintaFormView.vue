@@ -192,11 +192,6 @@ const tampilTotal = (b: BahanRow): string => {
   return t === null ? "" : tampilAngka(t);
 };
 
-const stokKurang = (b: BahanRow): boolean => {
-  const t = totalBaris(b);
-  return b.stok !== null && t !== null && t > round4(b.stok);
-};
-
 const labelSatuan = (s: string) => (s && s !== "0" ? s : "-");
 
 // Total tersimpan (satuan master) dipecah ke KG/Ons/Gram untuk ditampilkan.
@@ -395,10 +390,6 @@ const bahanTampil = computed(() => {
 
 const jumlahTerisi = computed(
   () => formData.value.bahan.filter(barisTerisi).length,
-);
-
-const jumlahStokKurang = computed(
-  () => formData.value.bahan.filter(stokKurang).length,
 );
 
 const jumlahResepTerisi = computed(
@@ -878,9 +869,6 @@ const tutupSetelahSimpan = () => {
               Hanya yang terisi
             </label>
             <span class="cnt">{{ jumlahTerisi }} terisi</span>
-            <span v-if="jumlahStokKurang > 0" class="cnt-warn">
-              {{ jumlahStokKurang }} stok kurang
-            </span>
           </div>
           <div class="tbl-wrap plg-wrap">
             <table class="gt" style="min-width: 720px">
@@ -906,10 +894,7 @@ const tutupSetelahSimpan = () => {
                     >
                   </td>
                   <td class="gt-lbl">{{ labelSatuan(b.satuan) }}</td>
-                  <td
-                    class="gt-lbl tr"
-                    :class="{ 'stok-kurang': stokKurang(b) }"
-                  >
+                  <td class="gt-lbl tr">
                     {{ b.stok === null ? "-" : tampilAngka(b.stok) }}
                   </td>
                   <td v-for="k in URUTAN" :key="k" class="p0">
@@ -925,10 +910,7 @@ const tutupSetelahSimpan = () => {
                       v-select-on-focus
                     />
                   </td>
-                  <td
-                    class="gt-lbl tr"
-                    :class="{ 'stok-kurang': stokKurang(b) }"
-                  >
+                  <td class="gt-lbl tr">
                     {{ tampilTotal(b) }}
                   </td>
                 </tr>
