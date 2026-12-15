@@ -384,9 +384,16 @@ const direksiTerkunci = computed(
     formData.value.items.length > 0,
 );
 
-const bolehPanggil = computed(
-  () => !formData.value.header.hasBpb && !formData.value.header.isTutupBuku,
+// PO terkunci (BPB/CLOSE) yang sudah di-ACC lewat pengajuan ubah: isi baris dibuka sekali
+const bukaKunciPin = computed(() => formData.value.header.pin_status === "ACC");
+const barisKunci = (item: any) => Number(item.bpb) > 0 && !bukaKunciPin.value;
+const kunciIsi = computed(
+  () =>
+    (!!formData.value.header.hasBpb && !bukaKunciPin.value) ||
+    !!formData.value.header.isTutupBuku,
 );
+
+const bolehPanggil = computed(() => !kunciIsi.value);
 const bolehPanggilMinta = computed(
   () => bolehPanggil.value && !isDireksi.value,
 );
@@ -600,10 +607,10 @@ const validateSave = () => {
     toast.warning("Tujuan Penurunan Bahan harus dipilih.");
     return;
   }
-  if (hdr.po_status && hdr.po_status.trim() !== "") {
+  if (hdr.po_status && hdr.po_status.trim() !== "" && !bukaKunciPin.value) {
     return toast.warning(`Sudah ${hdr.po_status}, tidak dapat diubah.`);
   }
-  if (hdr.hasBpb) {
+  if (hdr.hasBpb && !bukaKunciPin.value) {
     return toast.error(
       "PO tsb sudah ada penerimaan BPB.\nTidak bisa disimpan.",
     );
@@ -903,7 +910,11 @@ const onPrintCancel = () => {
           <span
             v-if="formData.header.hasBpb"
             class="text-amber-lighten-4 text-caption font-italic"
-            >* Sebagian baris terkunci BPB</span
+            >{{
+              bukaKunciPin
+                ? "* Dibuka lewat pengajuan ubah (berlaku sekali simpan)"
+                : "* Sebagian baris terkunci BPB"
+            }}</span
           >
         </div>
         <div class="tbl-wrap flex-grow-1">
@@ -980,12 +991,8 @@ const onPrintCancel = () => {
                   <input
                     v-model="item.namaExt"
                     class="ci"
-                    :class="{
-                      ro: formData.header.hasBpb || formData.header.isTutupBuku,
-                    }"
-                    :readonly="
-                      formData.header.hasBpb || formData.header.isTutupBuku
-                    "
+                    :class="{ ro: kunciIsi }"
+                    :readonly="kunciIsi"
                     maxlength="100"
                     placeholder="Nama di PO..."
                   />
@@ -1130,11 +1137,7 @@ const onPrintCancel = () => {
                     type="button"
                     class="btn-del"
                     title="Hapus baris (bisa dipanggil lagi dari permintaannya)"
-                    :disabled="
-                      item.bpb > 0 ||
-                      formData.header.isTutupBuku ||
-                      formData.header.hasBpb
-                    "
+                    :disabled="barisKunci(item) || formData.header.isTutupBuku"
                     @click="removeRow(Number(idx))"
                   >
                     ✕
