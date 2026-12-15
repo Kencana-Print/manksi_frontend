@@ -8,6 +8,7 @@ import SalesSearchModal from "@/components/lookups/SalesSearchModal.vue";
 import JenisOrderSearchModal from "@/components/lookups/JenisOrderSearchModal.vue";
 import KapasitasAlert from "@/components/ppic/KapasitasAlert.vue";
 import { useKapasitasTanggal } from "@/composables/useKapasitasTanggal";
+import { penjadwalanPpicService } from "@/services/ppic/penjadwalanPpicService";
 import {
   IconLock,
   IconSearch,
@@ -98,6 +99,22 @@ const loadDivisi = async () => {
   }
 };
 
+const workshopOptions = ref<{ value: string; title: string }[]>([]);
+
+const loadWorkshop = async () => {
+  try {
+    const res = await penjadwalanPpicService.getCabang();
+    workshopOptions.value = (res.data.data ?? []).map(
+      (c: { Kode: string; Nama: string }) => ({
+        value: c.Kode,
+        title: `${c.Kode} - ${c.Nama}`,
+      }),
+    );
+  } catch {
+    console.error("Gagal load workshop");
+  }
+};
+
 // ⬅ BARU: Bahan Alternatif cuma relevan untuk Divisi Garmen (kode "4")
 const isDivisiGarmen = computed(() => String(props.formData.Divisi) === "4");
 
@@ -159,6 +176,7 @@ const statusBahanLabel = (s: string) => (s ? s : "MENUNGGU KONFIRMASI");
 watch(
   () => props.formData.Divisi,
   (newVal, oldVal) => {
+    if (String(newVal) !== "4") props.formData.Workshop = "";
     if (String(newVal) !== "4" && props.formData.Bahan?.length) {
       props.formData.Bahan = [];
     }
@@ -199,6 +217,7 @@ const loadInitGrids = async () => {
 
 onMounted(() => {
   loadDivisi();
+  loadWorkshop();
   loadInitGrids();
 });
 
@@ -277,12 +296,13 @@ const setJo = (v: any) => {
 };
 
 const { alert: kapasitasAlert } = useKapasitasTanggal(() => ({
-  aktif: props.formData.Status !== "CLOSE",
+  aktif: props.formData.Status !== "CLOSE" && !!props.formData.Workshop,
   divisi: String(props.formData.Divisi ?? ""),
   tanggal: props.formData.TglKirim || "",
   qty: Number(props.formData.QtyRencana) || 0,
   joKode: props.formData.JoKode || "",
   proNomor: props.formData.Nomor || "",
+  cab: props.formData.Workshop || "",
 }));
 
 // ── Bahan alternatif (chip list) ──
@@ -551,6 +571,22 @@ const openPreview = (url: string) => {
               class="tp-inp-field flex-1"
               readonly
               style="background: #f5f5f5"
+            />
+          </div>
+
+          <div v-if="isDivisiGarmen" class="tp-row">
+            <label class="tp-lbl"
+              >Workshop <b style="color: #e53935">*</b></label
+            >
+            <v-select
+              v-model="formData.Workshop"
+              :items="workshopOptions"
+              variant="outlined"
+              density="compact"
+              hide-details
+              class="f-inp"
+              style="max-width: 170px"
+              placeholder="Pilih..."
             />
           </div>
 

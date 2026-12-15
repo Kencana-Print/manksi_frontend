@@ -21,6 +21,8 @@ const showPrintDialog = ref(false);
 const savedNomor = ref("");
 // kode jenis order tersimpan saat load; kosong = Pra Order lama yang belum diisi
 const joKodeLama = ref("");
+// workshop tersimpan saat load; kosong = Pra Order Garmen lama yang belum diisi
+const workshopLama = ref("");
 
 const formatDateLocal = (value?: string | Date) => {
   if (!value) return "";
@@ -56,6 +58,7 @@ const initialData = {
   BahanSpandukNama: "",
   JoKode: "",
   JenisOrder: "",
+  Workshop: "",
   StatusBahan: "BELUM DICEK",
   StatusPpic: "PENDING",
   CatatanPpic: "",
@@ -104,6 +107,7 @@ const {
     const res = await praOrderService.getById(params.nomor!);
     const d: any = res.data.data;
     joKodeLama.value = d.pro_jo_kode || "";
+    workshopLama.value = d.pro_workshop || "";
     return {
       Nomor: d.pro_nomor,
       Tanggal: formatDateLocal(d.pro_tanggal),
@@ -129,6 +133,7 @@ const {
       BahanSpandukNama: d.BahanSpandukNama || "",
       JoKode: d.pro_jo_kode || "",
       JenisOrder: d.JenisOrderNama || "",
+      Workshop: d.pro_workshop || "",
       StatusBahan: d.pro_status_bahan,
       StatusPpic: d.pro_status_ppic,
       CatatanPpic: d.pro_catatan_ppic,
@@ -180,6 +185,7 @@ const {
         jmlDesain: dataToSave.JmlDesain,
         brgKode: dataToSave.BrgKode,
         joKode: dataToSave.JoKode,
+        workshop: dataToSave.Workshop,
         bahan: dataToSave.Bahan.map((b) => ({ kode: b.Kode })),
         ukuran: dataToSave.Ukuran.map((u) => ({ kode: u.Kode, qty: u.Qty })),
         StatusEdit: dataToSave.StatusEdit,
@@ -278,6 +284,15 @@ const onValidateSave = () => {
     !(isEditMode.value && !joKodeLama.value)
   ) {
     toast.warning("Jenis Order belum dipilih.");
+    currentTab.value = 0;
+    return;
+  }
+  if (
+    String(formData.value.Divisi) === "4" &&
+    !formData.value.Workshop &&
+    !(isEditMode.value && !workshopLama.value)
+  ) {
+    toast.warning("Workshop belum dipilih.");
     currentTab.value = 0;
     return;
   }
