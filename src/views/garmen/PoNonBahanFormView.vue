@@ -47,6 +47,8 @@ const defaultData = {
     sup_alamat: "",
     sup_kota: "",
     po_ppn: 0,
+    po_disc_tipe: "N",
+    po_disc_nilai: 0,
     po_ket: "",
     po_status: "",
     pin_status: "",
@@ -113,10 +115,23 @@ const subtotal = computed(() =>
     0,
   ),
 );
+const diskonNilai = computed(() => {
+  const h = formData.value.header;
+  const n = Number(h.po_disc_nilai) || 0;
+  return h.po_disc_tipe === "P" ? Math.round(subtotal.value * n) / 100 : n;
+});
+const dasarPpn = computed(() => subtotal.value - diskonNilai.value);
 const ppnNilai = computed(
-  () => (subtotal.value * (Number(formData.value.header.po_ppn) || 0)) / 100,
+  () => (dasarPpn.value * (Number(formData.value.header.po_ppn) || 0)) / 100,
 );
-const grandTotal = computed(() => subtotal.value + ppnNilai.value);
+const grandTotal = computed(() => dasarPpn.value + ppnNilai.value);
+
+// Ganti tipe diskon: nilai dikosongkan supaya angka Rp tidak terbawa jadi persen
+const setDiscTipe = (t: "N" | "P") => {
+  if (!bolehPanggil.value || formData.value.header.po_disc_tipe === t) return;
+  formData.value.header.po_disc_tipe = t;
+  formData.value.header.po_disc_nilai = 0;
+};
 
 const formatCurrency = (val: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -294,6 +309,8 @@ const {
       header: {
         ...d.header,
         po_ppn: Number(d.header.po_ppn) || 0,
+        po_disc_tipe: d.header.po_disc_tipe === "P" ? "P" : "N",
+        po_disc_nilai: Number(d.header.po_disc_nilai) || 0,
         po_direksi: Number(d.header.po_direksi) || 0,
       },
       items: d.detail.map((item: any) => ({
@@ -333,6 +350,8 @@ const {
       po_tujuan_turun: data.header.po_tujuan_turun,
       po_direksi: Number(data.header.po_direksi) || 0,
       po_ppn: Number(data.header.po_ppn) || 0,
+      po_disc_tipe: data.header.po_disc_tipe === "P" ? "P" : "N",
+      po_disc_nilai: Number(data.header.po_disc_nilai) || 0,
       po_ket: data.header.po_ket,
       po_sup_kode: data.header.po_sup_kode,
       detail: data.items,
@@ -592,6 +611,16 @@ const validateSave = () => {
   const ppn = Number(hdr.po_ppn) || 0;
   if (ppn < 0 || ppn > 100) {
     return toast.warning("PPN harus antara 0 sampai 100.");
+  }
+  const discNilai = Number(hdr.po_disc_nilai) || 0;
+  if (discNilai < 0) {
+    return toast.warning("Diskon tidak boleh negatif.");
+  }
+  if (hdr.po_disc_tipe === "P" && discNilai > 100) {
+    return toast.warning("Diskon persen harus antara 0 sampai 100.");
+  }
+  if (hdr.po_disc_tipe !== "P" && discNilai > subtotal.value) {
+    return toast.warning("Diskon melebihi subtotal PO.");
   }
 
   const validDetails = formData.value.items.filter(
@@ -1129,6 +1158,47 @@ const onPrintCancel = () => {
           <div>
             <span>Subtotal</span><b>{{ formatCurrency(subtotal) }}</b>
           </div>
+          <div class="sum-disc">
+            <div class="sum-disc-ctrl">
+              <span>Diskon</span>
+              <div class="seg">
+                <button
+                  type="button"
+                  class="seg-btn"
+                  :class="{ on: formData.header.po_disc_tipe !== 'P' }"
+                  :disabled="!bolehPanggil"
+                  @click="setDiscTipe('N')"
+                >
+                  Rp
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  :class="{ on: formData.header.po_disc_tipe === 'P' }"
+                  :disabled="!bolehPanggil"
+                  @click="setDiscTipe('P')"
+                >
+                  %
+                </button>
+              </div>
+              <input
+                v-model.number="formData.header.po_disc_nilai"
+                type="number"
+                min="0"
+                :max="formData.header.po_disc_tipe === 'P' ? 100 : undefined"
+                step="any"
+                class="inp sum-disc-inp"
+                :class="{ ro: !bolehPanggil }"
+                :readonly="!bolehPanggil"
+                v-select-on-focus
+              />
+            </div>
+            <b class="sum-disc-val">{{
+              diskonNilai > 0
+                ? "-" + formatCurrency(diskonNilai)
+                : formatCurrency(0)
+            }}</b>
+          </div>
           <div>
             <span>PPN {{ Number(formData.header.po_ppn) || 0 }}%</span
             ><b>{{ formatCurrency(ppnNilai) }}</b>
@@ -1380,7 +1450,7 @@ const onPrintCancel = () => {
 }
 .sum-box {
   align-self: flex-end;
-  min-width: 280px;
+  min-width: 340px;
   background: #e8f5e9;
   border: 1px solid #a5d6a7;
   border-radius: 4px;
@@ -1397,6 +1467,54 @@ const onPrintCancel = () => {
   margin-top: 3px;
   padding-top: 3px;
   color: #b71c1c;
+}
+.sum-disc {
+  align-items: center;
+  margin: 2px 0;
+}
+.sum-disc-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sum-disc-inp {
+  flex: none;
+  width: 110px;
+  height: 24px;
+  text-align: right;
+  padding: 2px 8px;
+}
+.sum-disc-val {
+  color: #e65100;
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid #bdbdbd;
+  border-radius: 4px;
+  overflow: hidden;
+  background: white;
+}
+.seg-btn {
+  min-width: 30px;
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  background: white;
+  color: #616161;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.seg-btn + .seg-btn {
+  border-left: 1px solid #bdbdbd;
+}
+.seg-btn.on {
+  background: #1565c0;
+  color: white;
+}
+.seg-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 .chk {
   display: flex;
