@@ -40,6 +40,7 @@ interface DetailRow {
   Uraian: string;
   NoKirim: string;
   IdKirim: number;
+  SpkBaruFg?: boolean;
 }
 
 interface FormData {
@@ -324,7 +325,10 @@ const {
 
   onSuccess: (res: any) => {
     const nomor = res?.data?.data?.nomor || "";
-    toast.success(`Data ${nomor} berhasil disimpan.`);
+    const gudang = res?.data?.data?.gudang || "";
+    toast.success(
+      `Data ${nomor} berhasil disimpan${gudang === GUDANG_FG.kode ? " (Gudang FG)" : ""}.`,
+    );
     savedNomor.value = nomor;
     showPrintDialog.value = true;
   },
@@ -340,7 +344,7 @@ const isAI = computed(
 watch(
   () => fd.value.Divisi,
   (val) => {
-    if (!isEditMode.value) {
+    if (!isEditMode.value && !adaSpkBaruFg.value) {
       const g = defaultGudangByDivisi(String(val).charAt(0));
       fd.value.GudangKode = g.kode;
       fd.value.GudangNama = g.nama;
@@ -487,6 +491,7 @@ const cancelCustomerChange = () => {
 
 // Gudang
 const onGudangEnter = async () => {
+  if (gudangTerkunci.value) return;
   const kode = fd.value.GudangKode.trim();
   if (!kode) return;
   try {
@@ -870,6 +875,34 @@ const totalJumlah = computed(() =>
   fd.value.Detail.reduce((s, r) => s + Number(r.Jumlah || 0), 0),
 );
 
+// ── Gudang FG (fase 2) ──────────────────────────────────────────────────
+const GUDANG_FG = { kode: "GFG01", nama: "GUDANG FINISHED GOODS" };
+
+// Flag SpkBaruFg datang dari server (SPK baru = STBJ sejak go-live fase 2)
+const barisBerSpk = computed(() => fd.value.Detail.filter((r) => r.SpkNomor));
+const adaSpkBaruFg = computed(() => barisBerSpk.value.some((r) => r.SpkBaruFg));
+const campurSpkFg = computed(
+  () => adaSpkBaruFg.value && barisBerSpk.value.some((r) => !r.SpkBaruFg),
+);
+const gudangTerkunci = computed(
+  () => adaSpkBaruFg.value || fd.value.GudangKode === GUDANG_FG.kode,
+);
+
+watch(adaSpkBaruFg, (baru) => {
+  if (baru) {
+    fd.value.GudangKode = GUDANG_FG.kode;
+    fd.value.GudangNama = GUDANG_FG.nama;
+  } else if (!isEditMode.value && fd.value.GudangKode === GUDANG_FG.kode) {
+    const g = defaultGudangByDivisi(divisiStr.value);
+    fd.value.GudangKode = g.kode;
+    fd.value.GudangNama = g.nama;
+  }
+});
+
+const bukaGudangModal = () => {
+  if (!gudangTerkunci.value) showGudangModal.value = true;
+};
+
 // ── Validate ─────────────────────────────────────────────────────────────
 const validateSave = () => {
   // Cek approved — sesuai Delphi: "Sudah di Approve. Tidak bisa disimpan."
@@ -906,6 +939,26 @@ const validateSave = () => {
   for (const r of valid) {
     if (Number(r.Jumlah) > Number(r.Kurang)) {
       toast.warning(`Jumlah melebihi kekurangan pada SO ${r.SpkNomor}.`);
+      return;
+    }
+  }
+
+  if (campurSpkFg.value) {
+    toast.warning(
+      "SJ campuran SPK baru (Gudang FG) dan SPK lama tidak diperbolehkan. Pisahkan SJ.",
+    );
+    return;
+  }
+  if (adaSpkBaruFg.value) {
+    const tanpaKoli = valid.filter(
+      (r) => !Number.isInteger(Number(r.Koli)) || Number(r.Koli) < 1,
+    );
+    if (tanpaKoli.length) {
+      toast.warning(
+        `Koli wajib bilangan bulat lebih dari 0 (SPK ${tanpaKoli
+          .map((r) => r.SpkNomor)
+          .join(", ")}).`,
+      );
       return;
     }
   }
@@ -1066,10 +1119,12 @@ onMounted(async () => {
             <input
               v-model="fd.GudangKode"
               class="inp"
+              :class="{ ro: gudangTerkunci }"
+              :readonly="gudangTerkunci"
               style="width: 65px; flex-shrink: 0; text-transform: uppercase"
               placeholder="Kode"
               @keydown.enter.prevent="onGudangEnter"
-              @keydown.f1.prevent="showGudangModal = true"
+              @keydown.f1.prevent="bukaGudangModal"
               @blur="onGudangEnter"
             />
             <input
@@ -1080,10 +1135,27 @@ onMounted(async () => {
               placeholder="Nama gudang..."
               tabindex="-1"
             />
-            <button class="ibtn" @click="showGudangModal = true">
+            <button
+              class="ibtn"
+              :disabled="gudangTerkunci"
+              @click="bukaGudangModal"
+            >
               <IconSearch :size="11" color="#1565c0" />
             </button>
           </div>
+        </div>
+        <div
+          v-if="adaSpkBaruFg"
+          class="fg-note"
+          :class="{ 'fg-note-warn': campurSpkFg }"
+        >
+          <template v-if="campurSpkFg">
+            SJ campuran SPK baru dan SPK lama tidak bisa disimpan. Pisahkan SJ.
+          </template>
+          <template v-else>
+            SPK baru memakai Gudang FG ({{ GUDANG_FG.kode }}) otomatis. Pcs dan
+            koli dibatasi stok yang sudah diterima Gudang FG.
+          </template>
         </div>
 
         <!-- Customer -->
@@ -2405,5 +2477,18 @@ onMounted(async () => {
   font-size: 11px;
   font-weight: 600;
   margin-bottom: 6px;
+}
+
+.fg-note {
+  margin-top: 4px;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: #1565c0;
+  background: #e3f2fd;
+  border-radius: 3px;
+}
+.fg-note-warn {
+  color: #b71c1c;
+  background: #ffebee;
 }
 </style>

@@ -461,7 +461,9 @@ watch(
         <select v-model="filterState.cab" class="f-select">
           <option value="">Semua</option>
           <option value="P01">P01</option>
+          <option value="P02">P02</option>
           <option value="P04">P04</option>
+          <option value="P05">P05</option>
         </select>
       </div>
     </template>

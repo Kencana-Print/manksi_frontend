@@ -2000,6 +2000,29 @@ const router = createRouter({
         browseRoute: "GudangValidasiTerimaStbj",
       },
     },
+    {
+      path: "/gudang/scan-muat",
+      name: "GudangScanMuat",
+      component: () => import("@/views/gudang/ScanMuatView.vue"),
+      meta: {
+        title: "Scan Muat",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "574",
+      },
+    },
+    {
+      path: "/gudang/scan-muat/form/:nomor",
+      name: "GudangScanMuatForm",
+      component: () => import("@/views/gudang/ScanMuatFormView.vue"),
+      meta: {
+        title: "Scan Muat",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "574",
+        browseRoute: "GudangScanMuat",
+      },
+    },
 
     // ── Garmen ──────────────────────────────────────────────────────────
     {
