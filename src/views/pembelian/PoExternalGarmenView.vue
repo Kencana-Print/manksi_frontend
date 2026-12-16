@@ -32,22 +32,27 @@ const canLihatHarga = computed(() => authStore.user?.flags?.lihatHarga === 1);
 const route = useRoute();
 const CABANG_OPSI = ["P01", "P04", "P02", "P05", "MT1"];
 const CAB_MMT = ["P02", "P05", "MT1"];
-const userCab = computed(() =>
-  (authStore.user?.cabang || "").trim().toUpperCase(),
-);
+const userCab = computed(() => {
+  const c = (authStore.user?.cabang || "").trim().toUpperCase();
+  return c === "MMT" ? "P05" : c; // "MMT" disamakan dengan P05
+});
 const isHQ = computed(() => {
+  if (String(authStore.user?.bagian || "").toUpperCase() === "FINANCE")
+    return true; // finance membuat PO untuk semua cabang
   const c = userCab.value;
   return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
 });
-const cabangBoleh = computed(() =>
-  isHQ.value ? CABANG_OPSI : [userCab.value],
-);
-const cabLocked = computed(() => !isHQ.value);
+// Cabang MMT (P05) boleh melihat P05, P02, dan MT1.
+const cabangBoleh = computed(() => {
+  if (isHQ.value) return CABANG_OPSI;
+  return userCab.value === "P05" ? ["P05", "P02", "MT1"] : [userCab.value];
+});
+const cabLocked = computed(() => cabangBoleh.value.length === 1);
 const getDefaultCab = () => {
-  if (!isHQ.value) return userCab.value;
   const q = String(route.query.cab || "").toUpperCase();
-  if (CABANG_OPSI.includes(q)) return q;
-  return CABANG_OPSI.includes(userCab.value) ? userCab.value : "P04";
+  if (cabangBoleh.value.includes(q)) return q;
+  if (cabangBoleh.value.includes(userCab.value)) return userCab.value;
+  return isHQ.value ? "P04" : userCab.value;
 };
 const cab = ref(getDefaultCab());
 const isMmt = computed(() => CAB_MMT.includes(cab.value));

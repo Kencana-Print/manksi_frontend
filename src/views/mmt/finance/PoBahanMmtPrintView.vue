@@ -16,7 +16,8 @@ interface PrintHeader {
     IsAcc: "Y" | "N" | string;
     IsPpn: number;
     PpnRate: number;
-    SubTotal: number;
+    SubTotal: number; // DPP
+    SubTotalIncl?: number;
     TotalPpn: number;
     GrandTotal: number;
     NamaSupplier: string;
@@ -353,7 +354,19 @@ onMounted(async () => {
                 <!-- Kotak Total Summary Sesuai Sistem MMT -->
                 <div class="totals-wrapper">
                     <table class="totals-table">
-                        <tr>
+                        <tr v-if="printHeader.IsPpn === 1">
+                            <td class="total-lbl">SUBTOTAL</td>
+                            <td class="total-val">
+                                {{ formatRupiah(printHeader.SubTotalIncl) }}
+                            </td>
+                        </tr>
+                        <tr v-if="printHeader.IsPpn === 1">
+                            <td class="total-lbl">HARGA DPP</td>
+                            <td class="total-val">
+                                {{ formatRupiah(printHeader.SubTotal) }}
+                            </td>
+                        </tr>
+                        <tr v-else>
                             <td class="total-lbl">SUBTOTAL</td>
                             <td class="total-val">
                                 {{ formatRupiah(printHeader.SubTotal) }}

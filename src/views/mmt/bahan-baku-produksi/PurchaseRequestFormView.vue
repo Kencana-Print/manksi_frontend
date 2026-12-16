@@ -27,10 +27,12 @@ const router = useRouter();
 const toast = useToast();
 const authStore = useAuthStore();
 
-const canApproveManager = computed(() => {
-    if (!authStore.user) return true;
-    return authStore.isManager || authStore.user?.flags?.isManager === 1;
-});
+// Sama dengan sistem MMT lama; server menegakkan aturan yang sama.
+const userKode = computed(() =>
+    String(authStore.user?.kode || "").toUpperCase(),
+);
+const canApproveSpv = computed(() => userKode.value === "EKAMMT");
+const canApproveManager = computed(() => userKode.value === "FADLY");
 
 interface DetailItem {
     no: number;
@@ -553,7 +555,8 @@ const removeItem = (idx: number) => {
     formData.value.items.forEach((it, i) => (it.no = i + 1));
 };
 
-const approveData = async (role: "SPV" | "MANAGER" = "SPV") => handleApprove(role);
+const approveData = async (role: "SPV" | "MANAGER" = "SPV") =>
+    handleApprove(role);
 const handleApprove = async (role: "SPV" | "MANAGER") => {
     if (
         role === "MANAGER" &&
@@ -607,7 +610,7 @@ const totalQty = computed(() => {
         :title="
             isEditMode
                 ? `Ubah Purchase Request (PR) (${formData.nomor})`
-                : 'Tambah Purchase Request (PR) Baru'
+                : 'Purchase Request (PR) Baru'
         "
         menu-id="5532"
         :icon="IconPackageImport"
@@ -630,23 +633,43 @@ const totalQty = computed(() => {
             <div v-if="isEditMode" class="d-flex align-center ga-1 mr-2">
                 <v-chip
                     size="x-small"
-                    :color="formData.statusAccSpv === 'Y' ? 'success' : 'warning'"
+                    :color="
+                        formData.statusAccSpv === 'Y' ? 'success' : 'warning'
+                    "
                     class="font-weight-bold"
                 >
-                    SPV: {{ formData.statusAccSpv === 'Y' ? (formData.accSpvUser || 'ACC') : 'Pending' }}
+                    SPV:
+                    {{
+                        formData.statusAccSpv === "Y"
+                            ? formData.accSpvUser || "ACC"
+                            : "Pending"
+                    }}
                 </v-chip>
                 <v-chip
                     size="x-small"
-                    :color="formData.statusAccManager === 'Y' ? 'success' : 'grey-darken-1'"
+                    :color="
+                        formData.statusAccManager === 'Y'
+                            ? 'success'
+                            : 'grey-darken-1'
+                    "
                     class="font-weight-bold"
                 >
-                    MGR: {{ formData.statusAccManager === 'Y' ? (formData.accManagerUser || 'ACC') : 'Pending' }}
+                    MGR:
+                    {{
+                        formData.statusAccManager === "Y"
+                            ? formData.accManagerUser || "ACC"
+                            : "Pending"
+                    }}
                 </v-chip>
             </div>
 
             <!-- Tombol ACC Manager di Atas Sesuai Sistem MMT -->
             <v-btn
-                v-if="isEditMode && formData.statusAccManager !== 'Y' && canApproveManager"
+                v-if="
+                    isEditMode &&
+                    formData.statusAccManager !== 'Y' &&
+                    canApproveManager
+                "
                 size="small"
                 color="success"
                 variant="elevated"
@@ -910,83 +933,6 @@ const totalQty = computed(() => {
                     ></textarea>
                 </div>
             </div>
-
-            <!-- Section 3: Status Approval & Total Ringkasan -->
-            <div class="desktop-form-section">
-                <div class="section-label">Status Approval & Ringkasan</div>
-
-                <!-- Status Approval -->
-                <div class="fr align-center">
-                    <label class="lbl">Approval</label>
-                    <div
-                        class="d-flex align-center gap-2 flex-wrap flex-grow-1"
-                    >
-                        <v-chip
-                            size="x-small"
-                            :color="
-                                formData.statusAccSpv === 'Y'
-                                    ? 'success'
-                                    : 'warning'
-                            "
-                            class="font-weight-bold"
-                        >
-                            {{
-                                formData.statusAccSpv === "Y"
-                                    ? `SPV: ${formData.accSpvUser || "ACC"}`
-                                    : "SPV: Pending"
-                            }}
-                        </v-chip>
-                        <v-btn
-                            v-if="isEditMode && formData.statusAccSpv !== 'Y'"
-                            size="x-small"
-                            color="primary"
-                            variant="flat"
-                            :loading="isApproving"
-                            @click="handleApprove('SPV')"
-                        >
-                            <v-icon :icon="IconCheck" size="13" class="mr-1" />
-                            ACC SPV
-                        </v-btn>
-
-                        <v-chip
-                            size="x-small"
-                            :color="
-                                formData.statusAccManager === 'Y'
-                                    ? 'success'
-                                    : 'grey-darken-1'
-                            "
-                            class="font-weight-bold"
-                        >
-                            {{
-                                formData.statusAccManager === "Y"
-                                    ? `MGR: ${formData.accManagerUser || "ACC"}`
-                                    : "MGR: Pending"
-                            }}
-                        </v-chip>
-                        <v-btn
-                            v-if="
-                                isEditMode &&
-                                formData.statusAccSpv === 'Y' &&
-                                formData.statusAccManager !== 'Y'
-                            "
-                            size="x-small"
-                            color="secondary"
-                            variant="flat"
-                            :loading="isApproving"
-                            @click="handleApprove('MANAGER')"
-                        >
-                            <v-icon :icon="IconCheck" size="13" class="mr-1" />
-                            ACC MGR
-                        </v-btn>
-                    </div>
-                </div>
-
-                <!-- Total Qty Minta Card -->
-                <div class="total-summary-card mt-3">
-                    <span class="total-label">TOTAL QTY MINTA:</span>
-                    <span class="total-value">{{ totalQty.toFixed(2) }}</span>
-                </div>
-            </div>
         </template>
 
         <!-- ══════════════════════════════════════════════════════════
@@ -1064,7 +1010,9 @@ const totalQty = computed(() => {
                                     <input
                                         type="checkbox"
                                         v-model="it.isAcc"
-                                        :disabled="isLocked"
+                                        :disabled="
+                                            isLocked || !canApproveManager
+                                        "
                                         class="cursor-pointer"
                                         title="Status Persetujuan Item"
                                     />
@@ -1239,6 +1187,54 @@ const totalQty = computed(() => {
                         }}</strong>
                         baris
                     </div>
+                    <div class="sum-item">
+                        <span>Approval:</span>
+                        <v-chip
+                            size="x-small"
+                            :color="
+                                formData.statusAccSpv === 'Y'
+                                    ? 'success'
+                                    : 'warning'
+                            "
+                            class="font-weight-bold"
+                        >
+                            {{
+                                formData.statusAccSpv === "Y"
+                                    ? `SPV: ${formData.accSpvUser || "ACC"}`
+                                    : "SPV: Pending"
+                            }}
+                        </v-chip>
+                        <v-btn
+                            v-if="
+                                isEditMode &&
+                                formData.statusAccSpv !== 'Y' &&
+                                canApproveSpv
+                            "
+                            size="x-small"
+                            color="primary"
+                            variant="flat"
+                            :loading="isApproving"
+                            @click="handleApprove('SPV')"
+                        >
+                            <v-icon :icon="IconCheck" size="13" class="mr-1" />
+                            ACC SPV
+                        </v-btn>
+                        <v-chip
+                            size="x-small"
+                            :color="
+                                formData.statusAccManager === 'Y'
+                                    ? 'success'
+                                    : 'grey-darken-1'
+                            "
+                            class="font-weight-bold"
+                        >
+                            {{
+                                formData.statusAccManager === "Y"
+                                    ? `MGR: ${formData.accManagerUser || "ACC"}`
+                                    : "MGR: Pending"
+                            }}
+                        </v-chip>
+                    </div>
                     <div class="sum-item grand">
                         <span>Total QTY Minta:</span>
                         <strong>{{ totalQty.toFixed(2) }}</strong>
@@ -1274,6 +1270,16 @@ const totalQty = computed(() => {
 /* =========================================================
    SIDEBAR & FORM STYLING KHAS MANKSI WEB
 ========================================================= */
+/* Side panel lebih lebar; :not() agar tombol ciutkan tetap berfungsi */
+:deep(.form-grid-container.two-column:not(.collapsed-left)) {
+    --left-col-width: 350px;
+}
+@media (max-width: 1366px) {
+    :deep(.form-grid-container.two-column:not(.collapsed-left)) {
+        --left-col-width: 360px;
+    }
+}
+
 .desktop-form-section {
     padding: 14px 16px;
     border: 1px solid #e0e0e0;
@@ -1425,29 +1431,6 @@ const totalQty = computed(() => {
     cursor: not-allowed;
 }
 
-/* ── Total Summary Card di Sidebar ── */
-.total-summary-card {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 12px;
-    background: #e3f2fd;
-    border: 1px solid #bbdefb;
-    border-radius: 4px;
-}
-
-.total-label {
-    font-size: 11px;
-    font-weight: 700;
-    color: #1565c0;
-}
-
-.total-value {
-    font-size: 15px;
-    font-weight: 800;
-    color: #0d47a1;
-}
-
 /* =========================================================
    GRID TABEL LIST INPUTAN (KANAN) KHAS MANKSI WEB
 ========================================================= */
@@ -1556,6 +1539,8 @@ const totalQty = computed(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
     padding: 8px 12px;
     background: #fafafa;
     border: 1px solid #ccc;

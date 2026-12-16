@@ -17,6 +17,7 @@ import api from "@/services/api";
 import BahanMmtSearchModal from "@/components/lookups/BahanMmtSearchModal.vue";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
 import GudangMmtSearchModal from "@/components/lookups/GudangMmtSearchModal.vue";
+import { useAuthStore } from "@/stores/authStore";
 
 const route = useRoute();
 const router = useRouter();
@@ -280,6 +281,17 @@ const removeItem = (idx: number) => {
     formData.value.items.forEach((it, i) => (it.no = i + 1));
 };
 
+// ACC hanya EKAMMT/PARJO; dokumen ter-ACC terkunci (server menegakkan sama).
+const authStore = useAuthStore();
+const canApprove = computed(() =>
+    ["EKAMMT", "PARJO"].includes(
+        String(authStore.user?.kode || "").toUpperCase(),
+    ),
+);
+const isLocked = computed(
+    () => isEditMode.value && formData.value.statusAcc === "Y",
+);
+
 const approvePengajuan = async () => handleApproveSpv();
 const handleApproveSpv = async () => {
     if (
@@ -332,6 +344,7 @@ const totalQty = computed(() => {
 
 <template>
     <BaseForm
+        :disabled-save="isLocked"
         :title="
             isEditMode
                 ? `Ubah Permintaan Pembelian (${formData.nomor})`
@@ -489,7 +502,11 @@ const totalQty = computed(() => {
                             }}
                         </v-chip>
                         <v-btn
-                            v-if="formData.statusAcc !== 'Y'"
+                            v-if="
+                                isEditMode &&
+                                formData.statusAcc !== 'Y' &&
+                                canApprove
+                            "
                             size="x-small"
                             color="primary"
                             variant="flat"

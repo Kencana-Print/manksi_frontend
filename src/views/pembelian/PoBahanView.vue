@@ -65,8 +65,13 @@ const filterState = ref({
 // User HQ (ADMIN/ALL/HO*) bebas memilih; user lain terkunci di cabang loginnya.
 // Server menegakkan aturan yang sama.
 const CABANG_OPSI = ["P01", "P04", "P05"];
-const userCab = computed(() => (authStore.user?.cabang || "").trim().toUpperCase());
+const userCab = computed(() => {
+  const c = (authStore.user?.cabang || "").trim().toUpperCase();
+  return c === "MMT" ? "P05" : c; // "MMT" disamakan dengan P05
+});
 const isHQ = computed(() => {
+  if (String(authStore.user?.bagian || "").toUpperCase() === "FINANCE")
+    return true; // finance membuat PO untuk semua cabang
   const c = userCab.value;
   return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
 });

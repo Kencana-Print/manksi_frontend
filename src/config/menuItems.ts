@@ -1258,7 +1258,8 @@ export const createMenuItems = (): NavItem[] => {
               menuId: 5514,
             },
             {
-              title: "LHK Layout",
+              // Tidak digunakan. Menu ini ditandai OFF.
+              title: "LHK Layout (OFF)",
               to: "/mmt/lhk/layout",
               icon: IconLayoutGrid,
               menuId: 5515,
@@ -1292,19 +1293,22 @@ export const createMenuItems = (): NavItem[] => {
           menuId: 5519,
         },
         {
-          title: "Memo Approval Produk (MAP)",
+          // Dilebur ke Penjualan > Marketing > MAP (menu 162). Menu ini ditandai OFF.
+          title: "Memo Approval Produk (MAP) (OFF)",
           to: "/mmt/map",
           icon: IconFileDescription,
           menuId: 5520,
         },
         {
-          title: "BAST-MAP",
+          // Dilebur ke Cetak BAST-MAP (menu 117). Menu ini ditandai OFF.
+          title: "BAST-MAP (OFF)",
           to: "/mmt/bast-map",
           icon: IconFileCheck,
           menuId: 5521,
         },
         {
-          title: "Relationship Map",
+          // Dilebur ke Tools > Relationship Map (menu 1321). Menu ini ditandai OFF.
+          title: "Relationship Map (OFF)",
           to: "/mmt/relationship-map",
           icon: IconChartLine,
           menuId: 5522,
