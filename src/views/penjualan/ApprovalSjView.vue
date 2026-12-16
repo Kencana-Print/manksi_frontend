@@ -171,6 +171,13 @@ watch(
   },
 );
 
+// Refresh setelah aksi: kosongkan expand + cache supaya baris lama (objek basi) tidak memicu emit/fetch detail ulang
+const muatUlang = () => {
+  expandedItems.value = [];
+  detailCache.value = {};
+  return fetchData();
+};
+
 const toggleShowAll = () => {
   showAllMode.value = !showAllMode.value;
   fetchData();
@@ -184,7 +191,7 @@ const onApprove = async () => {
   try {
     await svc.approveSingle(selectedItem.value.Nomor);
     toast.success("Sukses.");
-    fetchData();
+    muatUlang();
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal Approve.");
   }
@@ -208,7 +215,7 @@ const confirmPending = async () => {
   try {
     await svc.setPending(selectedItem.value!.Nomor);
     toast.success("Sukses.");
-    fetchData();
+    muatUlang();
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal.");
   }
@@ -234,7 +241,7 @@ const confirmBatal = async () => {
   try {
     await svc.batalSj(selectedItem.value!.Nomor);
     toast.success("Sukses.");
-    fetchData();
+    muatUlang();
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal.");
   }
@@ -347,7 +354,7 @@ const submitBulkApprove = async () => {
     }
 
     closeBulkDialog();
-    fetchData();
+    muatUlang();
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal Simpan.");
   } finally {
@@ -537,7 +544,7 @@ const onExportDetail = async () => {
     :expanded="expandedItems"
     @update:selected="selected = $event"
     @update:expanded="onExpandChange"
-    @refresh="fetchData"
+    @refresh="muatUlang"
     :row-props-fn="rowPropsFn"
   >
     <!-- ── Filter ── -->
