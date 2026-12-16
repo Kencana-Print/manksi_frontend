@@ -100,7 +100,6 @@
                         />
                     </div>
 
-
                     <!-- Nomor Permintaan -->
                     <div class="fr">
                         <label class="lbl">No Permintaan</label>
@@ -128,7 +127,9 @@
                 <div class="desktop-form-section">
                     <!-- Supplier (Kode & Nama) -->
                     <div class="fr">
-                        <label class="lbl">Supplier</label>
+                        <label class="lbl"
+                            >Supplier <span class="req">*</span></label
+                        >
                         <div class="d-flex ga-1 flex-1">
                             <div class="igrp" style="width: 85px">
                                 <input
@@ -177,11 +178,19 @@
                             placeholder="Kota Supplier"
                         />
                     </div>
+                </div>
 
+                <!-- Section 3: Pengiriman (wajib diisi untuk PO baru) -->
+                <div class="desktop-form-section">
                     <!-- Kirim Ke Pabrik -->
                     <div class="fr">
-                        <label class="lbl">Kirim Ke</label>
-                        <div class="igrp flex-1">
+                        <label class="lbl"
+                            >Kirim Ke <span class="req">*</span></label
+                        >
+                        <div
+                            class="igrp flex-1"
+                            :class="{ invalid: kirimKosong }"
+                        >
                             <input
                                 :value="formData.pabrikNama"
                                 readonly
@@ -200,12 +209,19 @@
                         </div>
                     </div>
 
+                    <div v-if="kirimKosong" class="hint-req">
+                        Pilih tujuan pengiriman dulu sebelum PO bisa disimpan.
+                    </div>
+
                     <!-- Alamat Pengiriman Pabrik -->
                     <div class="fr">
-                        <label class="lbl">Alamat Kirim</label>
+                        <label class="lbl"
+                            >Alamat Kirim <span class="req">*</span></label
+                        >
                         <input
                             v-model="formData.AlamatPabrik"
                             class="inp flex-1"
+                            :class="{ invalid: kirimKosong }"
                             placeholder="Alamat Pengiriman Pabrik..."
                         />
                     </div>
@@ -282,8 +298,13 @@
                                 <th style="width: 92px" class="tc">
                                     Satuan Harga
                                 </th>
-                                <th style="width: 75px" class="tr">Qty</th>
-                                <th style="width: 115px" class="tr">Harga</th>
+                                <th style="width: 75px" class="tr">Jumlah</th>
+                                <th style="width: 115px" class="tr">
+                                    Harga Incl.
+                                </th>
+                                <th style="width: 105px" class="tr">
+                                    Harga DPP
+                                </th>
                                 <th style="width: 65px" class="tr">Diskon%</th>
                                 <th style="width: 120px" class="tr">Total</th>
                                 <th style="width: 120px">SPK</th>
@@ -422,14 +443,21 @@
                                     />
                                 </td>
 
-                                <!-- Harga Sesuai Mode (Per m2 / qty) -->
+                                <!-- Harga Incl. PPN (input) per m2 / qty -->
                                 <td class="p0">
                                     <div class="d-flex align-center">
                                         <input
                                             type="number"
-                                            v-model.number="it.harga"
+                                            :value="hargaInclOf(it)"
                                             class="ci tr flex-1"
-                                            @input="onItemChange(it)"
+                                            @input="
+                                                onHargaInclInput(
+                                                    it,
+                                                    (
+                                                        $event.target as HTMLInputElement
+                                                    ).value,
+                                                )
+                                            "
                                         />
                                         <span
                                             class="text-caption text-grey pr-1"
@@ -441,6 +469,11 @@
                                             {{ isPerM2(it) ? "/m²" : "/qty" }}
                                         </span>
                                     </div>
+                                </td>
+
+                                <!-- Harga DPP (tersimpan di PO) -->
+                                <td class="tr ro pr-2">
+                                    {{ formatCurrency(Number(it.harga) || 0) }}
                                 </td>
 
                                 <!-- Diskon % -->
@@ -457,7 +490,7 @@
 
                                 <!-- Total Baris -->
                                 <td class="tr fw ro pr-2">
-                                    {{ formatCurrency(calculateTotal(it)) }}
+                                    {{ formatCurrency(totalInclOf(it)) }}
                                 </td>
 
                                 <!-- No SPK -->
@@ -500,7 +533,7 @@
                             </tr>
                             <tr v-if="formData.detail.length === 0">
                                 <td
-                                    colspan="14"
+                                    colspan="15"
                                     class="tc py-4 text-grey text-caption"
                                 >
                                     Belum ada item PO. Klik '+ Tambah Item'
@@ -583,7 +616,13 @@
                     <div style="width: 320px; flex-shrink: 0">
                         <div class="lbl nl">Ringkasan Biaya</div>
                         <div class="fr justify-space-between mb-1">
-                            <span class="lbl-calc">Subtotal:</span>
+                            <span class="lbl-calc">Sub Total:</span>
+                            <span class="val-calc fw">{{
+                                formatCurrency(calculatedSubTotalIncl)
+                            }}</span>
+                        </div>
+                        <div class="fr justify-space-between mb-1">
+                            <span class="lbl-calc">Harga DPP:</span>
                             <span class="val-calc fw">{{
                                 formatCurrency(calculatedSubTotal)
                             }}</span>
@@ -725,7 +764,9 @@ interface DetailItem {
     m2: number; // ✅ luas per roll
 
     jumlah: number; // ✅ qty roll
-    harga: number;
+    harga: number; // harga DPP (exclude PPN), inilah yang disimpan
+    hargaInc?: number; // harga include yang diketik user (hanya tampilan)
+    hargaManual?: boolean; // true = hargaInc diketik, harga DPP diturunkan darinya
     diskon: number;
     total: number;
     spk: string;
@@ -891,7 +932,7 @@ const formData = reactive<FormDataState>({
 });
 
 const formTitle = computed(() =>
-    isEditMode.value ? `Ubah PO Baha: ${formData.nomor}` : "Buat PO Bahan",
+    isEditMode.value ? `Ubah PO Bahan: ${formData.nomor}` : "Buat PO Bahan",
 );
 
 const handleAccManager = async () => {
@@ -958,8 +999,38 @@ const calculateTotal = (item: DetailItem): number => {
     return Math.round(total * 100) / 100;
 };
 
+// Tarif PPN yang berlaku di PO ini (0 bila PPN tidak dicentang).
+const ppnPersen = computed(() =>
+    formData.isPpn ? Number(formData.ppnRate) || 0 : 0,
+);
+const bulat = (n: number, d: number) => {
+    const f = 10 ** d;
+    return Math.round(n * f) / f;
+};
+// Harga include: yang diketik user, atau dari harga DPP bila belum diketik.
+const hargaInclOf = (item: DetailItem): number =>
+    item.hargaManual
+        ? Number(item.hargaInc) || 0
+        : bulat((Number(item.harga) || 0) * (1 + ppnPersen.value / 100), 2);
+// DPP = include / (1 + PPN). Enam desimal supaya total tidak bergeser.
+const onHargaInclInput = (item: DetailItem, v: string) => {
+    item.hargaInc = Number(v) || 0;
+    item.hargaManual = true;
+    item.harga = bulat(item.hargaInc / (1 + ppnPersen.value / 100), 6);
+    item.total = calculateTotal(item);
+};
+// Total baris tampilan = total DPP + PPN
+const totalInclOf = (item: DetailItem): number =>
+    bulat(calculateTotal(item) * (1 + ppnPersen.value / 100), 2);
+
 const hitung = () => {
     formData.detail.forEach((item) => {
+        // tarif PPN berubah: harga include yang diketik tetap, DPP dihitung ulang
+        if (item.hargaManual)
+            item.harga = bulat(
+                (Number(item.hargaInc) || 0) / (1 + ppnPersen.value / 100),
+                6,
+            );
         item.total = calculateTotal(item);
     });
 };
@@ -981,9 +1052,11 @@ const calculatedPpnTotal = computed(() =>
         : 0,
 );
 
-const calculatedGrandTotal = computed(
+// Sub Total tampilan = jumlah total include PPN (Grand Total tidak berubah)
+const calculatedSubTotalIncl = computed(
     () => calculatedSubTotal.value + calculatedPpnTotal.value,
 );
+const calculatedGrandTotal = calculatedSubTotalIncl;
 
 const calculatedItemTotal = computed(() => {
     return formData.detail.reduce((sum, d) => sum + (Number(d.jumlah) || 0), 0);
@@ -993,8 +1066,14 @@ const calculatedRollTotal = computed(() => {
     return formData.rolls.reduce((sum, r) => sum + (Number(r.jumlah) || 0), 0);
 });
 
+// Tujuan kirim wajib untuk PO baru. PO lama yang memang kosong tetap bisa diubah.
+const kirimKosong = computed(
+    () => !isEditMode.value && !String(formData.AlamatPabrik || "").trim(),
+);
+
 const isFormValid = computed(() => {
     if (!formData.supKode) return false;
+    if (kirimKosong.value) return false;
 
     const validDetail = formData.detail.some(
         (d) => d.kode && Number(d.jumlah) > 0 && Number(d.harga) >= 0,
@@ -1018,8 +1097,6 @@ const isFormValid = computed(() => {
 
     return true;
 });
-
-
 
 const getPinStatusColor = (status: string) => {
     switch (status) {
@@ -1143,8 +1220,6 @@ const handlePpnToggle = () => {
     }
     hitung();
 };
-
-
 
 // Jenis PO selain MMT berpindah ke form PO Bahan (garmen).
 const onPilihJenis = (v: number | "MMT") => {
@@ -1446,6 +1521,8 @@ const handleSave = async (isSaveAndNew: boolean) => {
                     roll: Number(d.roll) || 0,
                     jumlah: Number(d.jumlah) || 0,
                     harga: Number(d.harga) || 0,
+                    hargaInc: d.hargaManual ? Number(d.hargaInc) || 0 : 0,
+                    hargaManual: !!d.hargaManual,
                     diskon: Number(d.diskon) || 0,
                     total: calculateTotal(d),
                     spk: d.spk || null,
@@ -1668,6 +1745,7 @@ const handleBahanSelect = async (bahan: MasterBahan) => {
 
     // Harga & Qty
     targetItem.harga = (bahan as any).Harga || (bahan as any).HrgBeli || 0;
+    targetItem.hargaManual = false;
     targetItem.jumlah = 1; // Default 1 roll
     targetItem.diskon = 0;
 
@@ -1793,6 +1871,9 @@ const loaddataall = async (nomor: string) => {
                 m2: m2Value,
                 jumlah: Number(d.jumlah || d.Jumlah || 0),
                 harga: Number(d.harga || d.Harga || 0),
+                // harga include yang dulu diketik user (NULL = belum pernah)
+                hargaInc: Number(d.hargaInc) || 0,
+                hargaManual: Number(d.hargaInc) > 0,
                 diskon: Number(d.diskon || d.Diskon || 0),
             };
 
@@ -2067,6 +2148,19 @@ watch(formData.detail, hitung, { deep: true });
 }
 
 /* ── Checkbox & Radio ── */
+.req {
+    color: #d32f2f;
+    font-weight: 700;
+}
+.igrp.invalid,
+.inp.invalid {
+    border-color: #d32f2f;
+}
+.hint-req {
+    margin: -2px 0 6px 88px;
+    font-size: 10px;
+    color: #d32f2f;
+}
 .ck {
     display: flex;
     align-items: center;

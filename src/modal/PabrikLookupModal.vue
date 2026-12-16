@@ -64,6 +64,12 @@ watch(() => props.isVisible, async (val) => {
   }
 });
 
+// Tutup lewat Esc / klik di luar dialog hanya mengubah internalVisible; beri tahu
+// parent supaya isVisible ikut false, kalau tidak dialog tidak bisa dibuka lagi.
+watch(internalVisible, (val) => {
+  if (!val && props.isVisible) emit('close');
+});
+
 const fetchData = async () => {
   loading.value = true;
   try {
