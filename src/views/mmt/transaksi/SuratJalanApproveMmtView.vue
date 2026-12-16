@@ -248,19 +248,18 @@ const formatDateDisplay = (dateStr: string | null | undefined) => {
 };
 
 // --- Fetch Detail secara Background untuk keperluan Search SPK ---
+// Satu request untuk semua SJ (bukan satu request per SJ)
 const fetchAllDetailsInBackground = async (items: any[]) => {
-  for (const item of items) {
-    const nomorSJ = item.Nomor;
-    if (nomorSJ && !details.value[nomorSJ]) {
-      try {
-        const res = await api.get(`${API_SURAT_JALAN}/detail`, {
-          params: { nomor: nomorSJ },
-        });
-        details.value[nomorSJ] = res.data.data || res.data || [];
-      } catch (error) {
-        details.value[nomorSJ] = [];
-      }
-    }
+  const nomorList = items.map((i) => i.Nomor).filter(Boolean);
+  if (!nomorList.length) return;
+  try {
+    const res = await api.post(`${API_SURAT_JALAN}/detail-bulk`, { nomorList });
+    const grouped: Record<string, any[]> = {};
+    for (const n of nomorList) grouped[n] = [];
+    for (const row of res.data.data || []) grouped[row.Nomor]?.push(row);
+    details.value = { ...details.value, ...grouped };
+  } catch (error) {
+    console.error("Gagal memuat detail SJ:", error);
   }
 };
 
@@ -375,16 +374,44 @@ const handleProcessAction = async (
 
   loading.value = true;
   try {
-    const promises = validItems.map((item) =>
-      api.post(
-        `${API_SURAT_JALAN}/${actionType}/${encodeURIComponent(item.Nomor)}`,
-        { kodeGdg: item.KodeGdg },
-      ),
-    );
+    let gagal: { nomor: string; reason: string }[] = [];
+    let berhasil = 0;
 
-    await Promise.all(promises);
+    if (actionType === "approve") {
+      // Satu request; backend memproses per SJ secara berurutan
+      const res = await api.post(`${API_SURAT_JALAN}/approve-bulk`, {
+        nomorList: validItems.map((i) => i.Nomor),
+      });
+      berhasil = res.data.data.success.length;
+      gagal = res.data.data.failed;
+    } else {
+      // Berurutan, bukan Promise.all: transaksi paralel menyentuh tspk yang sama
+      for (const item of validItems) {
+        try {
+          await api.post(
+            `${API_SURAT_JALAN}/${actionType}/${encodeURIComponent(item.Nomor)}`,
+            { kodeGdg: item.KodeGdg },
+          );
+          berhasil++;
+        } catch (e: any) {
+          gagal.push({
+            nomor: item.Nomor,
+            reason: e.response?.data?.message || e.message,
+          });
+        }
+      }
+    }
 
-    toast.success(`Berhasil memproses ${validItems.length} data Surat Jalan!`);
+    if (berhasil) toast.success(`Berhasil memproses ${berhasil} data Surat Jalan!`);
+    if (gagal.length) {
+      toast.error(
+        `Gagal ${gagal.length} SJ:\n` +
+          gagal
+            .slice(0, 5)
+            .map((g) => `${g.nomor}: ${g.reason}`)
+            .join("\n"),
+      );
+    }
     selected.value = [];
     fetchData();
   } catch (error: any) {
