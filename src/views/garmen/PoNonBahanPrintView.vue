@@ -57,6 +57,8 @@ const fetchData = async () => {
       po_tanggal: header.po_tanggal,
       po_ket: header.po_ket,
       ppn: Number(header.po_ppn) || 0,
+      discTipe: header.po_disc_tipe === "P" ? "P" : "N",
+      discNilai: Number(header.po_disc_nilai) || 0,
       cabang: header.po_cab || header.po_cabang || header.cab || "",
       kurs: header.po_kurs || header.kurs || "",
       vendor:
@@ -103,10 +105,17 @@ const fetchData = async () => {
 const totalSub = computed(() =>
   reportData.value.reduce((s, i) => s + i.subtotal, 0),
 );
-const totalPpn = computed(() =>
-  reportData.value.reduce((s, i) => s + i.ppnNilai, 0),
+const totalDiskon = computed(() =>
+  master.value.discTipe === "P"
+    ? Math.round(totalSub.value * master.value.discNilai) / 100
+    : master.value.discNilai,
 );
-const grandTotal = computed(() => totalSub.value + totalPpn.value);
+const totalPpn = computed(
+  () => ((totalSub.value - totalDiskon.value) * master.value.ppn) / 100,
+);
+const grandTotal = computed(
+  () => totalSub.value - totalDiskon.value + totalPpn.value,
+);
 
 onMounted(fetchData);
 </script>
@@ -188,6 +197,13 @@ onMounted(fetchData);
           <td colspan="4" class="no-b"></td>
           <td class="total-lbl">SUBTOTAL</td>
           <td class="tr total-val">{{ fmt(totalSub) }}</td>
+        </tr>
+        <tr v-if="totalDiskon > 0">
+          <td colspan="4" class="no-b"></td>
+          <td class="total-lbl">
+            DISKON{{ master.discTipe === "P" ? ` ${master.discNilai}%` : "" }}
+          </td>
+          <td class="tr total-val">-{{ fmt(totalDiskon) }}</td>
         </tr>
         <tr v-if="totalPpn > 0">
           <td colspan="4" class="no-b"></td>

@@ -180,13 +180,13 @@ const {
     if (validDetails.length === 0) {
       throw new Error("Minimal harus ada 1 detail barang.");
     }
-    // BARU: qty per baris wajib > 0
-    const zeroQtyRow = validDetails.find(
-      (d) => !d.Spk && Number(d.Qty || 0) <= 0,
+    // Qty 0 tetap boleh disimpan (sama seperti program lama); minus ditolak
+    const minusQtyRow = validDetails.find(
+      (d) => !d.Spk && Number(d.Qty || 0) < 0,
     );
-    if (zeroQtyRow) {
+    if (minusQtyRow) {
       throw new Error(
-        `Qty untuk "${zeroQtyRow.NamaBarang}" harus lebih dari 0.`,
+        `Qty untuk "${minusQtyRow.NamaBarang}" tidak boleh minus.`,
       );
     }
 

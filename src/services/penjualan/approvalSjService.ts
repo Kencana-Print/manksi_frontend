@@ -1,5 +1,54 @@
 import api from "@/services/api";
 
+export interface ScanMuatRow {
+  Approved: number;
+  Nomor: string;
+  Tanggal: string;
+  Divisi: string;
+  Customer: string;
+  Kota: string;
+  Alamat: string;
+  Keterangan: string | null;
+  KoliSj: number;
+  KoliScan: number;
+}
+
+export interface ScanMuatSpk {
+  spk: string;
+  nama: string | null;
+  pcs: number;
+  koliSj: number;
+  koliScan: number;
+}
+
+export interface ScanMuatKoli {
+  KoliId: string;
+  Spk: string;
+  Urut: number;
+  Total: number;
+  User: string | null;
+  Waktu: string | null;
+}
+
+export interface ScanMuatResult {
+  nomor: string;
+  tanggal: string;
+  approve: number;
+  divisi: string;
+  kodeCustomer: string;
+  customer: string;
+  alamat: string;
+  kota: string;
+  keterangan: string | null;
+  spk: ScanMuatSpk[];
+  scan: ScanMuatKoli[];
+}
+
+export interface ScanKoliResult {
+  ok: boolean;
+  pesan?: string;
+}
+
 const BASE = "/penjualan/approval-sj";
 
 export const approvalSjService = {
@@ -54,6 +103,24 @@ export const approvalSjService = {
     api.get(`${BASE}/export-detail`, {
       params: { tglAwal, tglAkhir, cabang, gudang },
     }),
+
+  getBrowseScanMuat: (tglAwal: string, tglAkhir: string) =>
+    api.get(`${BASE}/scan-muat`, { params: { tglAwal, tglAkhir } }),
+
+  muatScanMuat: (nomor: string) =>
+    api.get(`${BASE}/scan-muat/muat`, { params: { nomor } }),
+
+  scanKoli: (sjNomor: string, koliId: string) =>
+    api.post(`${BASE}/scan-muat/scan`, { sjNomor, koliId }),
+
+  lepasKoli: (sjNomor: string, koliId: string) =>
+    api.post(`${BASE}/scan-muat/lepas`, { sjNomor, koliId }),
+
+  approveScanMuat: (nomor: string) =>
+    api.post(`${BASE}/scan-muat/approve`, { nomor }),
+
+  pendingScanMuat: (nomor: string) =>
+    api.post(`${BASE}/scan-muat/pending`, { nomor }),
 
   getDivisiList: () => api.get(`${BASE}/divisi`),
 };

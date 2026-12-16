@@ -2754,6 +2754,12 @@ export const createMenuItems = (): NavItem[] => {
       icon: IconScan,
       menuId: 573,
     },
+    {
+      title: "Scan Muat",
+      to: "/gudang/scan-muat",
+      icon: IconScan,
+      menuId: 574,
+    },
   ].filter((i): i is NavItem => i !== null);
 
   // Satu modul menjadi satu bagian, membawa menuId pintu lamanya
