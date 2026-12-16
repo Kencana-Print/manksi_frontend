@@ -7,6 +7,7 @@ import { useTabsStore } from "@/stores/tabsStore";
 import BaseForm from "@/components/BaseForm.vue";
 import { useForm } from "@/composables/useForm";
 import { poNonBahanFormService } from "@/services/garmen/poNonBahanFormService";
+import type { SatuanExtOpsi } from "@/services/pembelian/poBahanFormService";
 import api from "@/services/api";
 import { IconFileInvoice, IconSearch, IconPrinter } from "@tabler/icons-vue";
 
@@ -330,6 +331,11 @@ const {
         satuanExt: item.satuanExt || "",
         qtyExt: Number(item.qtyExt) || null,
         hargaExt: Number(item.hargaExt) || null,
+        // Faktor tidak disimpan: diturunkan dari Jumlah master / Qty Ext
+        faktorExt:
+          Number(item.qtyExt) > 0 && Number(item.jumlah) > 0
+            ? bulat(Number(item.jumlah) / Number(item.qtyExt), 8)
+            : null,
         total:
           Number(item.qtyExt) > 0
             ? bulat(
@@ -446,6 +452,7 @@ const tambahBarang = (list: BarangPilihan[]) => {
       satuanExt: "",
       qtyExt: null,
       hargaExt: null,
+      faktorExt: null,
     }));
   if (!baru.length) {
     toast.info("Semua barang yang dipilih sudah ada di PO.");
@@ -487,7 +494,13 @@ const tambahPermintaan = async (nomorInput: string) => {
     );
     const baru = rows
       .filter((r) => !ada.has(`${r.mbNomor}|${r.Kode}`))
-      .map((r) => ({ ...r, satuanExt: "", qtyExt: null, hargaExt: null }));
+      .map((r) => ({
+        ...r,
+        satuanExt: "",
+        qtyExt: null,
+        hargaExt: null,
+        faktorExt: null,
+      }));
     if (!baru.length) {
       toast.info("Semua item permintaan ini sudah ada di PO.");
       return;
@@ -590,6 +603,121 @@ const recalcTotal = (idx: number) => {
   }
   row.total = bulat((Number(row.jumlah) || 0) * (Number(row.harga) || 0), 2);
 };
+
+// --- SATUAN EXTERNAL (dropdown master UoM) ---
+const satuanExtList = ref<SatuanExtOpsi[]>([]);
+const petaSatuan = computed(() => {
+  const m = new Map<string, SatuanExtOpsi>();
+  for (const s of satuanExtList.value) {
+    m.set(s.Kode.toUpperCase(), s);
+    for (const a of String(s.Alias || "").split(",")) {
+      const t = a.trim().toUpperCase();
+      if (t && !m.has(t)) m.set(t, s);
+    }
+  }
+  return m;
+});
+const cariSatuan = (teks?: string): SatuanExtOpsi | null =>
+  petaSatuan.value.get(
+    String(teks ?? "")
+      .trim()
+      .toUpperCase(),
+  ) ?? null;
+
+// Faktor otomatis: berapa satuan master dalam 1 satuan external (1 YARD = 0,9144 MTR).
+// null = tidak bisa otomatis (beda dimensi, satuan MANDIRI, atau tidak dikenal).
+const faktorOtomatis = (
+  asal: SatuanExtOpsi | null,
+  tujuan: SatuanExtOpsi | null,
+): number | null => {
+  if (!asal || !tujuan) return null;
+  if (asal.Kode === tujuan.Kode) return 1;
+  if (asal.Dimensi !== tujuan.Dimensi || asal.Dimensi === "MANDIRI")
+    return null;
+  return (
+    (Number(asal.Pembilang) * Number(tujuan.Penyebut)) /
+    (Number(asal.Penyebut) * Number(tujuan.Pembilang))
+  );
+};
+
+const punyaSatExt = (row: any) => String(row.satuanExt || "").trim() !== "";
+const terkunciExt = (row: any) =>
+  row.bpb > 0 || formData.value.header.isTutupBuku;
+
+// Pilihan dropdown: satuan sedimensi dengan satuan master dulu (faktor otomatis),
+// sisanya di grup terpisah (faktor diisi manual).
+const opsiSatuanExt = (row: any) => {
+  const master = cariSatuan(row.Satuan);
+  const sama: string[] = [];
+  const lain: string[] = [];
+  for (const s of satuanExtList.value) {
+    if (master && s.Kode === master.Kode) continue;
+    if (master && s.Dimensi !== "MANDIRI" && s.Dimensi === master.Dimensi)
+      sama.push(s.Kode);
+    else lain.push(s.Kode);
+  }
+  const terpilih = String(row.satuanExt || "");
+  if (terpilih && !sama.includes(terpilih) && !lain.includes(terpilih))
+    lain.push(terpilih); // satuan lama (teks bebas) tetap tampil
+  return { sama, lain };
+};
+
+// Jumlah (satuan master) tetap acuan; Qty Ext dihitung darinya lewat faktor.
+const hitungQtyExt = (row: any) => {
+  const f = Number(row.faktorExt) || 0;
+  const jml = Number(row.jumlah) || 0;
+  row.qtyExt = f > 0 && jml > 0 ? bulat(jml / f, 4) : null;
+};
+
+const onSatuanExtChange = (idx: number) => {
+  const row = formData.value.items[idx];
+  if (!punyaSatExt(row)) {
+    row.faktorExt = null;
+    row.qtyExt = null;
+    row.hargaExt = null;
+    recalcTotal(idx);
+    return;
+  }
+  const f = faktorOtomatis(cariSatuan(row.satuanExt), cariSatuan(row.Satuan));
+  row.faktorExt = f ? bulat(f, 8) : null;
+  hitungQtyExt(row);
+  recalcTotal(idx);
+};
+
+// Faktor boleh diubah per baris; dikosongkan = kembali ke faktor otomatis.
+const onFaktorBlur = (idx: number) => {
+  const row = formData.value.items[idx];
+  if (!(Number(row.faktorExt) > 0)) {
+    const f = faktorOtomatis(cariSatuan(row.satuanExt), cariSatuan(row.Satuan));
+    row.faktorExt = f ? bulat(f, 8) : null;
+  }
+  hitungQtyExt(row);
+  recalcTotal(idx);
+};
+
+// Qty Ext boleh diketik langsung; faktor ikut diturunkan dari Jumlah / Qty Ext.
+const onQtyExtInput = (idx: number) => {
+  const row = formData.value.items[idx];
+  const q = Number(row.qtyExt) || 0;
+  const jml = Number(row.jumlah) || 0;
+  if (q > 0 && jml > 0) row.faktorExt = bulat(jml / q, 8);
+  recalcTotal(idx);
+};
+
+const onJumlahInput = (idx: number) => {
+  const row = formData.value.items[idx];
+  if (punyaSatExt(row) && Number(row.faktorExt) > 0) hitungQtyExt(row);
+  recalcTotal(idx);
+};
+
+onMounted(async () => {
+  try {
+    const res = await poNonBahanFormService.getSatuanExt();
+    satuanExtList.value = res.data.data || [];
+  } catch (e: any) {
+    toast.error(e.response?.data?.message || "Gagal memuat daftar satuan.");
+  }
+});
 
 // --- VALIDATION BEFORE SAVE (1:1 Delphi Logic) ---
 const validateSave = () => {
@@ -944,6 +1072,7 @@ const onPrintCancel = () => {
                   >
                     Satuan Ext
                   </th>
+                  <th class="th-faktor text-right text-dark">Faktor</th>
                   <th
                     style="width: 90px; background: #e1bee7"
                     class="text-right text-dark"
@@ -1020,22 +1149,52 @@ const onPrintCancel = () => {
                     class="ci text-right font-weight-bold"
                     :class="{ ro: item.bpb > 0 || formData.header.isTutupBuku }"
                     :readonly="item.bpb > 0 || formData.header.isTutupBuku"
-                    @input="recalcTotal(Number(idx))"
+                    @input="onJumlahInput(Number(idx))"
                     v-select-on-focus
                   />
                 </td>
                 <template v-if="canSeeBeli">
                   <td class="p0">
-                    <input
+                    <select
                       v-model="item.satuanExt"
                       class="ci"
-                      :class="{
-                        ro: item.bpb > 0 || formData.header.isTutupBuku,
-                      }"
-                      :readonly="item.bpb > 0 || formData.header.isTutupBuku"
-                      maxlength="30"
-                      placeholder="yard"
-                      @input="recalcTotal(Number(idx))"
+                      :class="{ ro: terkunciExt(item) }"
+                      :disabled="terkunciExt(item)"
+                      @change="onSatuanExtChange(Number(idx))"
+                    >
+                      <option value="">-</option>
+                      <optgroup label="Faktor otomatis">
+                        <option
+                          v-for="k in opsiSatuanExt(item).sama"
+                          :key="k"
+                          :value="k"
+                        >
+                          {{ k }}
+                        </option>
+                      </optgroup>
+                      <optgroup label="Faktor manual">
+                        <option
+                          v-for="k in opsiSatuanExt(item).lain"
+                          :key="k"
+                          :value="k"
+                        >
+                          {{ k }}
+                        </option>
+                      </optgroup>
+                    </select>
+                  </td>
+                  <td class="p0">
+                    <input
+                      v-model.number="item.faktorExt"
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="ci text-right"
+                      :class="{ ro: !punyaSatExt(item) || terkunciExt(item) }"
+                      :readonly="!punyaSatExt(item) || terkunciExt(item)"
+                      :title="`1 ${item.satuanExt} = ${item.faktorExt || '?'} ${item.Satuan}`"
+                      @blur="onFaktorBlur(Number(idx))"
+                      v-select-on-focus
                     />
                   </td>
                   <td class="p0">
@@ -1049,7 +1208,7 @@ const onPrintCancel = () => {
                         ro: item.bpb > 0 || formData.header.isTutupBuku,
                       }"
                       :readonly="item.bpb > 0 || formData.header.isTutupBuku"
-                      @input="recalcTotal(Number(idx))"
+                      @input="onQtyExtInput(Number(idx))"
                       v-select-on-focus
                     />
                   </td>
@@ -1335,7 +1494,7 @@ const onPrintCancel = () => {
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 12px;
-  min-width: 1650px;
+  min-width: 1730px;
 }
 .gt thead th {
   background: #f5f5f5;
@@ -1346,6 +1505,10 @@ const onPrintCancel = () => {
   position: sticky;
   top: 0;
   z-index: 1;
+}
+.gt thead th.th-faktor {
+  width: 80px;
+  background: #e1bee7;
 }
 .gt tbody td {
   border: 1px solid #e0e0e0;

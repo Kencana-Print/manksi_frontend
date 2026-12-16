@@ -529,9 +529,9 @@ const pilihPgj = (rows: PengajuanDanaRow[]) => {
     formData.value.Detail.push({
       no: formData.value.Detail.length + 1,
       uraian: r.spesifikasi ? `${r.nama} - ${r.spesifikasi}` : r.nama,
-      satuan: "",
-      qty: 1,
-      harga: r.nominal,
+      satuan: r.satuan || "",
+      qty: Number(r.qtySisa) > 0 ? Number(r.qtySisa) : 1,
+      harga: Number(r.qtySisa) > 0 ? r.harga : r.nominal,
       total: r.nominal,
       rekkode: "",
       reknama: "",
