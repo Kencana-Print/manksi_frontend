@@ -38,6 +38,7 @@ const defaultData: ScanMuatResult = {
   kota: "",
   keterangan: null,
   spk: [],
+  baris: [],
   scan: [],
 };
 
@@ -91,7 +92,7 @@ const bisaApproveSekarang = computed(
 
 const statusLabel = computed(() => {
   const a = Number(d.value.approve);
-  return a === 0 ? "Belum Muat" : a === 1 ? "Sudah Muat" : "Terkunci";
+  return a === 0 ? "Belum Muat" : a === 1 ? "Sudah Muat" : "Batal";
 });
 
 // ── Muat ulang tanpa overlay (supaya input scan tidak ikut hilang) ──
@@ -215,6 +216,84 @@ const eksekusiAksi = async () => {
   }
 };
 
+// ── Revisi SJ (sesuaikan SJ dengan hasil scan) ──
+interface BarisRevisi {
+  spk: string;
+  ukuran: string;
+  pcsLama: number;
+  pcs: number | null;
+  adaScan: boolean;
+}
+const dialogRevisi = ref(false);
+const revisiAlasan = ref("");
+const revisiBaris = ref<BarisRevisi[]>([]);
+const sedangRevisi = ref(false);
+
+const bisaRevisi = computed(
+  () => belumApprove.value && bisaApprove.value && totalScan.value > 0,
+);
+
+const bukaRevisi = () => {
+  const scanPerSpk = new Map(
+    d.value.spk.map((s) => [s.spk.toUpperCase(), Number(s.koliScan)]),
+  );
+  revisiBaris.value = d.value.baris.map((b) => {
+    const ada = (scanPerSpk.get(b.spk.toUpperCase()) ?? 0) > 0;
+    return {
+      spk: b.spk,
+      ukuran: b.ukuran,
+      pcsLama: Number(b.pcs),
+      pcs: ada ? Number(b.pcs) : 0,
+      adaScan: ada,
+    };
+  });
+  revisiAlasan.value = "";
+  dialogRevisi.value = true;
+};
+
+const revisiError = computed(() => {
+  if (revisiAlasan.value.trim().length < 5) return "Alasan minimal 5 karakter.";
+  for (const b of revisiBaris.value) {
+    if (!b.adaScan) continue;
+    if (b.pcs === null || Number.isNaN(Number(b.pcs)))
+      return `Pcs ${b.spk} ${b.ukuran} belum diisi.`;
+    if (Number(b.pcs) < 0) return `Pcs ${b.spk} ${b.ukuran} tidak boleh minus.`;
+    if (Number(b.pcs) > b.pcsLama)
+      return `Pcs ${b.spk} ${b.ukuran} melebihi pcs SJ.`;
+  }
+  const berubah = revisiBaris.value.some(
+    (b) => !b.adaScan || Number(b.pcs) !== b.pcsLama,
+  );
+  const koliBerubah = totalScan.value !== totalSj.value;
+  if (!berubah && !koliBerubah) return "Tidak ada perubahan dari SJ.";
+  return "";
+});
+
+const simpanRevisi = async () => {
+  if (revisiError.value || sedangRevisi.value) return;
+  sedangRevisi.value = true;
+  try {
+    await approvalSjService.revisiScanMuat({
+      sjNomor: d.value.nomor,
+      alasan: revisiAlasan.value.trim(),
+      detail: revisiBaris.value.map((b) => ({
+        spk: b.spk,
+        ukuran: b.ukuran,
+        jumlah: b.adaScan ? Number(b.pcs) : 0,
+      })),
+    });
+    toast.success(`SJ ${d.value.nomor} direvisi sesuai hasil scan.`);
+    dialogRevisi.value = false;
+    pesanScan.value = null;
+    await muatUlang();
+    fokusScan();
+  } catch (e) {
+    toast.error(pesanError(e));
+  } finally {
+    sedangRevisi.value = false;
+  }
+};
+
 const tglOnly = (v: string | null | undefined) =>
   v ? formatTanggal(String(v).slice(0, 10)) : "-";
 
@@ -232,6 +311,17 @@ onMounted(fokusScan);
     v-model:show-close-dialog="showCloseDialog"
   >
     <template #header-actions>
+      <v-btn
+        v-if="belumApprove"
+        size="small"
+        color="primary"
+        variant="outlined"
+        class="mr-2"
+        :disabled="!bisaRevisi"
+        @click="bukaRevisi"
+      >
+        Revisi SJ
+      </v-btn>
       <v-btn
         v-if="belumApprove"
         size="small"
@@ -453,6 +543,69 @@ onMounted(fokusScan);
       </div>
     </v-card>
   </v-dialog>
+
+  <v-dialog v-model="dialogRevisi" max-width="640px" persistent>
+    <v-card class="rounded-lg pa-4 sm-dialog">
+      <div class="sm-title">Revisi SJ {{ d.nomor }} sesuai hasil scan</div>
+      <div class="sm-muted mb-2">
+        Koli tiap SPK otomatis mengikuti hasil scan. Isi pcs akhir per size
+        (tidak boleh lebih dari pcs SJ). SPK tanpa koli ter-scan dikeluarkan
+        dari SJ.
+      </div>
+      <table class="sm-table">
+        <thead>
+          <tr>
+            <th>SPK</th>
+            <th>SIZE</th>
+            <th class="tr">PCS SJ</th>
+            <th class="tr" style="width: 110px">PCS BARU</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(b, i) in revisiBaris" :key="i">
+            <td>{{ b.spk }}</td>
+            <td>{{ b.ukuran }}</td>
+            <td class="tr">{{ b.pcsLama.toLocaleString("id-ID") }}</td>
+            <td class="tr">
+              <input
+                v-if="b.adaScan"
+                v-model.number="b.pcs"
+                type="number"
+                min="0"
+                :max="b.pcsLama"
+                class="sm-input tr"
+              />
+              <span v-else class="sm-muted">Keluar dari SJ</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <label class="sm-lbl mt-3">Alasan revisi (wajib)</label>
+      <input
+        v-model="revisiAlasan"
+        class="sm-input"
+        maxlength="200"
+        placeholder="Mis. koli rusak / barang tidak lengkap saat muat"
+        autocomplete="off"
+      />
+      <div v-if="revisiError" class="sm-pesan err mt-2">{{ revisiError }}</div>
+      <div class="d-flex justify-end ga-2 mt-3">
+        <v-btn size="small" variant="text" @click="dialogRevisi = false"
+          >Batal</v-btn
+        >
+        <v-btn
+          size="small"
+          color="primary"
+          variant="elevated"
+          :loading="sedangRevisi"
+          :disabled="!!revisiError"
+          @click="simpanRevisi"
+        >
+          Simpan Revisi
+        </v-btn>
+      </div>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
@@ -591,5 +744,10 @@ onMounted(fokusScan);
 }
 .sm-dialog {
   font-size: 11px;
+}
+.sm-lbl {
+  font-size: 10px;
+  color: #757575;
+  display: block;
 }
 </style>

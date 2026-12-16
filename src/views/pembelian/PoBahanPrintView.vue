@@ -161,15 +161,29 @@ onMounted(async () => {
       let hargaDpp = Number(row.pod_hargabeli) || 0;
       let hargaInc = Number(row.pod_harga_inc) || 0;
       let sat = row.pod_bhn_satuan;
+      const ppnPersen = isLain ? Number(row.pod_ppn) || 0 : ppnHeader;
 
-      if (!isSpandukPO && isMtr && satuanPilihan === "YARD") {
+      // Baris bersatuan external: cetak dalam satuan, qty, dan harga supplier
+      const pakaiExt =
+        String(row.pod_satuan_ext || "").trim() !== "" &&
+        Number(row.pod_qty_ext) > 0;
+
+      if (pakaiExt) {
+        const hargaExt = Number(row.pod_harga_ext) || 0;
+        sat = row.pod_satuan_ext;
+        qty = Number(row.pod_qty_ext);
+        if (modeInc) {
+          hargaInc = hargaExt;
+          hargaDpp = hargaExt / (1 + ppnPersen / 100);
+        } else {
+          hargaDpp = hargaExt;
+        }
+      } else if (!isSpandukPO && isMtr && satuanPilihan === "YARD") {
         sat = "YARD";
         qty = qty * 1.09361;
         hargaDpp = hargaDpp / 1.09361;
         hargaInc = hargaInc / 1.09361;
       }
-
-      const ppnPersen = isLain ? Number(row.pod_ppn) || 0 : ppnHeader;
       const faktorDisc = 1 - (Number(row.pod_disc) || 0) / 100;
       // PO mode include: harga include dipakai apa adanya (yang diketik user),
       // DPP adalah turunannya. PO lama: DPP dasar, harga setelah PPN dihitung.

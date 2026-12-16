@@ -30,6 +30,19 @@ export interface ScanMuatKoli {
   Waktu: string | null;
 }
 
+export interface ScanMuatBaris {
+  spk: string;
+  ukuran: string;
+  pcs: number;
+  koli: number;
+}
+
+export interface RevisiScanMuatPayload {
+  sjNomor: string;
+  alasan: string;
+  detail: { spk: string; ukuran: string; jumlah: number }[];
+}
+
 export interface ScanMuatResult {
   nomor: string;
   tanggal: string;
@@ -41,6 +54,7 @@ export interface ScanMuatResult {
   kota: string;
   keterangan: string | null;
   spk: ScanMuatSpk[];
+  baris: ScanMuatBaris[];
   scan: ScanMuatKoli[];
 }
 
@@ -121,6 +135,9 @@ export const approvalSjService = {
 
   pendingScanMuat: (nomor: string) =>
     api.post(`${BASE}/scan-muat/pending`, { nomor }),
+
+  revisiScanMuat: (payload: RevisiScanMuatPayload) =>
+    api.post(`${BASE}/scan-muat/revisi`, payload),
 
   getDivisiList: () => api.get(`${BASE}/divisi`),
 };

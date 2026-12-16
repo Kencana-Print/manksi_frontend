@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from "vue";
+import { ref, computed, watch, nextTick, onMounted } from "vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useRoute } from "vue-router";
 import { useRouter } from "vue-router";
@@ -10,6 +10,7 @@ import { useForm } from "@/composables/useForm";
 import {
   poBahanFormService,
   type MbbOutstandingRow,
+  type SatuanExtOpsi,
 } from "@/services/pembelian/poBahanFormService";
 import { pesanError } from "@/services/piutang/rekapPembayaranService";
 import {
@@ -188,6 +189,12 @@ const {
         jumlah: Number(row.pod_Jumlah) || 0,
         harga: Number(row.pod_hargabeli) || 0,
         hargaInc: Number(row.pod_harga_inc) || 0,
+        satuanExt: row.pod_satuan_ext || "",
+        qtyExt: Number(row.pod_qty_ext) || 0,
+        hargaExt: Number(row.pod_harga_ext) || 0,
+        faktorExt: Number(row.pod_faktor_ext) || 0,
+        // faktor yang tersimpan di PO dipertahankan, tidak dihitung ulang dari master
+        faktorManual: Number(row.pod_faktor_ext) > 0,
         hargaMaster: 0,
         hargaManual: true,
         diskon: Number(row.pod_disc) || 0,
@@ -302,6 +309,166 @@ const totalBaris = (r: BarisHitung): number =>
       (1 - (Number(r.diskon) || 0) / 100)
     : hitungTotal(r);
 
+// ── Satuan external (satuan yang dipakai supplier, mis. YARD untuk bahan MTR) ──
+// User mengetik Qty External dan Harga External. Jumlah (satuan master) dan harga
+// per satuan master dihitung di sini sebagai pratinjau; server menghitung ulang
+// dengan rumus yang sama saat simpan. PO Celup dan Lain-lain tidak memakainya.
+interface BarisExt {
+  satuan?: string;
+  satuanExt?: string;
+  qtyExt?: number;
+  hargaExt?: number;
+  faktorExt?: number;
+  faktorManual?: boolean;
+  jumlah?: number;
+  harga?: number;
+  hargaInc?: number;
+  hargaMaster?: number;
+  hargaManual?: boolean;
+}
+
+const satuanExtList = ref<SatuanExtOpsi[]>([]);
+const petaSatuan = computed(() => {
+  const m = new Map<string, SatuanExtOpsi>();
+  for (const s of satuanExtList.value) {
+    m.set(s.Kode.toUpperCase(), s);
+    for (const a of String(s.Alias || "").split(",")) {
+      const t = a.trim().toUpperCase();
+      if (t && !m.has(t)) m.set(t, s);
+    }
+  }
+  return m;
+});
+const cariSatuan = (teks?: string): SatuanExtOpsi | null =>
+  petaSatuan.value.get(
+    String(teks ?? "")
+      .trim()
+      .toUpperCase(),
+  ) ?? null;
+
+const extAktif = computed(() => !isCelup.value && !isLainLain.value);
+const pakaiExt = (r: BarisExt) =>
+  extAktif.value && String(r.satuanExt || "").trim() !== "";
+
+const bulat = (n: number, desimal: number) => {
+  const f = 10 ** desimal;
+  return Math.round((Number(n) || 0) * f) / f;
+};
+
+// Faktor otomatis: berapa satuan master dalam 1 satuan external (1 YARD = 0,9144 MTR).
+// null = tidak bisa otomatis (beda dimensi, satuan MANDIRI, atau tidak dikenal).
+const faktorOtomatis = (
+  asal: SatuanExtOpsi | null,
+  tujuan: SatuanExtOpsi | null,
+): number | null => {
+  if (!asal || !tujuan) return null;
+  if (asal.Kode === tujuan.Kode) return 1;
+  if (asal.Dimensi !== tujuan.Dimensi || asal.Dimensi === "MANDIRI")
+    return null;
+  return (
+    (Number(asal.Pembilang) * Number(tujuan.Penyebut)) /
+    (Number(asal.Penyebut) * Number(tujuan.Pembilang))
+  );
+};
+
+const faktorBaris = (r: BarisExt): number | null => {
+  if (r.faktorManual && Number(r.faktorExt) > 0) return Number(r.faktorExt);
+  return faktorOtomatis(cariSatuan(r.satuanExt), cariSatuan(r.satuan));
+};
+
+const kosongkanExt = (r: BarisExt) => {
+  r.satuanExt = "";
+  r.qtyExt = 0;
+  r.hargaExt = 0;
+  r.faktorExt = 0;
+  r.faktorManual = false;
+};
+
+// Hitung Jumlah (satuan master) dan harga per satuan master dari isian external.
+// Total baris tetap Qty External x Harga External.
+const hitungExt = (r: BarisExt) => {
+  if (!pakaiExt(r)) return;
+  const f = faktorBaris(r);
+  const faktor = f && f > 0 ? bulat(f, 8) : 0;
+  r.faktorExt = faktor;
+  const qty = bulat(Number(r.qtyExt) || 0, 4);
+  if (!(faktor > 0) || !(qty > 0)) return;
+  const desimal = Number(cariSatuan(r.satuan)?.Desimal ?? 4);
+  const jumlah = bulat(qty * faktor, desimal);
+  r.jumlah = jumlah;
+  if (!(jumlah > 0)) return;
+  const hargaMaster = bulat(
+    (qty * bulat(Number(r.hargaExt) || 0, 4)) / jumlah,
+    6,
+  );
+  r.hargaManual = true;
+  if (modeInc.value) r.hargaInc = hargaMaster;
+  else r.harga = hargaMaster;
+};
+
+// Satuan external dipilih/diganti: qty dan harga external diturunkan dari
+// Jumlah dan harga master yang sudah ada (mis. dari MKB), lalu dihitung ulang.
+const onSatuanExtChange = (i: number) => {
+  const r: BarisExt = formData.value.items[i];
+  r.faktorManual = false;
+  r.faktorExt = 0;
+  if (!String(r.satuanExt || "").trim()) {
+    kosongkanExt(r);
+    return;
+  }
+  const f = faktorBaris(r);
+  const hargaMaster = Number((modeInc.value ? r.hargaInc : r.harga) || 0);
+  r.qtyExt =
+    f && f > 0 && Number(r.jumlah) > 0 ? bulat(Number(r.jumlah) / f, 4) : 0;
+  r.hargaExt = f && f > 0 && hargaMaster > 0 ? bulat(hargaMaster * f, 4) : 0;
+  hitungExt(r);
+};
+
+// Faktor boleh diubah per baris; dikosongkan = kembali ke faktor otomatis.
+const onFaktorBlur = (i: number) => {
+  const r: BarisExt = formData.value.items[i];
+  r.faktorManual = Number(r.faktorExt) > 0;
+  hitungExt(r);
+};
+
+// Pilihan dropdown: satuan sedimensi dengan satuan master dulu (faktor otomatis),
+// sisanya di grup terpisah (faktor diisi manual).
+const opsiSatuanExt = (r: BarisExt) => {
+  const master = cariSatuan(r.satuan);
+  const sama: string[] = [];
+  const lain: string[] = [];
+  for (const s of satuanExtList.value) {
+    if (master && s.Kode === master.Kode) continue;
+    if (master && s.Dimensi !== "MANDIRI" && s.Dimensi === master.Dimensi)
+      sama.push(s.Kode);
+    else lain.push(s.Kode);
+  }
+  const terpilih = String(r.satuanExt || "");
+  if (terpilih && !sama.includes(terpilih) && !lain.includes(terpilih))
+    lain.push(terpilih); // satuan tersimpan yang kini nonaktif tetap tampil
+  return { sama, lain };
+};
+
+watch(extAktif, (aktif) => {
+  if (aktif) return;
+  const items = formData.value.items as BarisExt[];
+  const ada = items.some((r) => String(r.satuanExt || "").trim() !== "");
+  for (const r of items) kosongkanExt(r);
+  if (ada)
+    toast.info(
+      "PO ini tidak memakai satuan external. Jumlah dan harga tetap dalam satuan master.",
+    );
+});
+
+onMounted(async () => {
+  try {
+    const res = await poBahanFormService.getSatuanExt();
+    satuanExtList.value = res.data.data || [];
+  } catch (e: any) {
+    toast.error(e.response?.data?.message || "Gagal memuat daftar satuan.");
+  }
+});
+
 watch(
   () => formData.value.header.po_jenis,
   (v, lama) => {
@@ -382,10 +549,11 @@ const fmt = (n: number) => n.toLocaleString("id-ID");
 // columns + kolom kondisional (Gramasi Awal, Roll, Harga/Disc/Total)
 const colSpanCount = computed(() => {
   const dpp = canLihatBeli.value && modeInc.value ? 1 : 0; // kolom Harga DPP
+  const ext = extAktif.value ? 3 + (canLihatBeli.value ? 1 : 0) : 0; // Sat Ext, Qty Ext, Faktor, Harga Ext
   // Spanduk: No, Kode, Nama, Nama External, Sat, Qty, SPK/MAP, Keterangan, Aksi
   // + MPPB, Jml MPPB
-  if (isSpanduk.value) return 11 + (canLihatBeli.value ? 2 : 0) + dpp;
-  let n = 15; // 13 kolom dasar + MPPB, Jml MPPB
+  if (isSpanduk.value) return 11 + (canLihatBeli.value ? 2 : 0) + dpp + ext;
+  let n = 15 + ext; // 13 kolom dasar + MPPB, Jml MPPB
   if (isCelup.value) n += 1; // Roll
   if (showSupCol.value) n += 1; // Supplier per baris
   if (canLihatBeli.value) n += 3; // Harga Beli, Disc, Total
@@ -394,9 +562,14 @@ const colSpanCount = computed(() => {
 });
 const tblMinWidth = computed(() => {
   const dpp = canLihatBeli.value && modeInc.value ? 80 : 0;
+  const ext = extAktif.value ? 220 + (canLihatBeli.value ? 85 : 0) : 0;
   return isSpanduk.value
-    ? 1260 + dpp
-    : 1600 + (showSupCol.value ? 170 : 0) + (showPpnCol.value ? 60 : 0) + dpp;
+    ? 1260 + dpp + ext
+    : 1600 +
+        (showSupCol.value ? 170 : 0) +
+        (showPpnCol.value ? 60 : 0) +
+        dpp +
+        ext;
 });
 
 // ── Header lookups ──
@@ -436,6 +609,11 @@ const setPoGreige = async (v: any) => {
       roll: 0,
       jumlah: it.sisa_jumlah,
       harga: it.harga,
+      satuanExt: "",
+      qtyExt: 0,
+      hargaExt: 0,
+      faktorExt: 0,
+      faktorManual: false,
       diskon: it.diskon || 0,
       spk: it.spk || "",
       mkb: it.mkb || "",
@@ -497,6 +675,11 @@ const barisKosong = () => ({
   jumlah: 0,
   harga: 0,
   hargaInc: 0,
+  satuanExt: "",
+  qtyExt: 0,
+  hargaExt: 0,
+  faktorExt: 0,
+  faktorManual: false,
   hargaMaster: 0,
   hargaManual: false,
   diskon: 0,
@@ -563,6 +746,7 @@ const setBahan = (v: any) => {
     ? `GREIGE ${v.Nama || v.bhn_name}`
     : v.Nama || v.bhn_name;
   formData.value.items[i].satuan = v.Satuan || v.bhn_satuan || "";
+  kosongkanExt(formData.value.items[i]);
   formData.value.items[i].gramasi = v.Gramasi || "";
   formData.value.items[i].gramasiAwal = isBahanLike.value
     ? v.Gramasi || ""
@@ -622,6 +806,7 @@ const setMkb = async (v: any) => {
       row.nama = item.nama;
       row.namaext = item.namaext;
       row.satuan = item.satuan;
+      kosongkanExt(row);
       row.gramasiAwal = "";
       row.gramasi = item.gramasi;
       row.setting = item.setting;
@@ -889,6 +1074,16 @@ const validateSave = () => {
   for (const [idx, r] of validItems.entries()) {
     if (isLainLain.value && !r.supKode)
       return toast.warning(`Baris ${idx + 1}: Supplier harus diisi.`);
+    if (pakaiExt(r)) {
+      if (!(Number(r.faktorExt) > 0))
+        return toast.warning(
+          `Baris ${idx + 1}: Faktor ${r.satuanExt} ke ${r.satuan || "satuan master"} tidak bisa dihitung otomatis, isi faktor.`,
+        );
+      if (!(Number(r.qtyExt) > 0))
+        return toast.warning(`Baris ${idx + 1}: Qty External harus diisi.`);
+      if (!(Number(r.hargaExt) > 0))
+        return toast.warning(`Baris ${idx + 1}: Harga External harus diisi.`);
+    }
     if ((Number(r.jumlah) || 0) <= 0)
       return toast.warning(
         `Baris ${idx + 1}: Jumlah PO harus diisi, tidak dapat disimpan.`,
@@ -1207,8 +1402,20 @@ const validateSave = () => {
                   <th style="width: 80px">Jenis Bahan</th>
                 </template>
                 <th style="width: 50px" class="tr" v-if="isCelup">Roll</th>
+                <template v-if="extAktif">
+                  <th style="width: 70px" class="tc">Sat Ext</th>
+                  <th style="width: 75px" class="tr bg-yellow">Qty Ext</th>
+                  <th style="width: 75px" class="tr">Faktor</th>
+                </template>
                 <th style="width: 75px" class="tr bg-yellow">
                   {{ isSpanduk ? "Qty PO" : "Jumlah" }}
+                </th>
+                <th
+                  v-if="canLihatBeli && extAktif"
+                  style="width: 85px"
+                  class="tr bg-yellow"
+                >
+                  {{ modeInc ? "Harga Ext Incl." : "Harga Ext" }}
                 </th>
                 <th
                   v-if="canLihatBeli"
@@ -1305,21 +1512,95 @@ const validateSave = () => {
                     v-select-on-focus
                   />
                 </td>
+                <template v-if="extAktif">
+                  <td class="p0">
+                    <select
+                      v-model="row.satuanExt"
+                      class="ci tc"
+                      :disabled="!row.kode"
+                      @change="onSatuanExtChange(Number(idx))"
+                    >
+                      <option value="">-</option>
+                      <optgroup label="Faktor otomatis">
+                        <option
+                          v-for="k in opsiSatuanExt(row).sama"
+                          :key="k"
+                          :value="k"
+                        >
+                          {{ k }}
+                        </option>
+                      </optgroup>
+                      <optgroup label="Faktor manual">
+                        <option
+                          v-for="k in opsiSatuanExt(row).lain"
+                          :key="k"
+                          :value="k"
+                        >
+                          {{ k }}
+                        </option>
+                      </optgroup>
+                    </select>
+                  </td>
+                  <td class="p0">
+                    <input
+                      v-if="pakaiExt(row)"
+                      v-model.number="row.qtyExt"
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="ci tr bg-yellow-light"
+                      @input="hitungExt(row)"
+                      v-select-on-focus
+                    />
+                    <input v-else class="ci tr ro" readonly />
+                  </td>
+                  <td class="p0">
+                    <input
+                      v-if="pakaiExt(row)"
+                      v-model.number="row.faktorExt"
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="ci tr"
+                      :title="`1 ${row.satuanExt} = ${row.faktorExt || '?'} ${row.satuan}`"
+                      @blur="onFaktorBlur(Number(idx))"
+                      v-select-on-focus
+                    />
+                    <input v-else class="ci tr ro" readonly />
+                  </td>
+                </template>
                 <td class="p0">
                   <input
                     v-model.number="row.jumlah"
                     type="number"
-                    class="ci tr fw bg-yellow-light"
+                    class="ci tr fw"
+                    :class="pakaiExt(row) ? 'ro' : 'bg-yellow-light'"
+                    :readonly="pakaiExt(row)"
                     @blur="recalcRow(Number(idx))"
                     v-select-on-focus
                   />
+                </td>
+                <td v-if="canLihatBeli && extAktif" class="p0">
+                  <input
+                    v-if="pakaiExt(row)"
+                    v-model.number="row.hargaExt"
+                    type="number"
+                    step="any"
+                    min="0"
+                    class="ci tr bg-yellow-light"
+                    @input="hitungExt(row)"
+                    v-select-on-focus
+                  />
+                  <input v-else class="ci tr ro" readonly />
                 </td>
                 <td v-if="canLihatBeli" class="p0">
                   <input
                     v-if="modeInc"
                     v-model.number="row.hargaInc"
                     type="number"
-                    class="ci tr bg-yellow-light"
+                    class="ci tr"
+                    :class="pakaiExt(row) ? 'ro' : 'bg-yellow-light'"
+                    :readonly="pakaiExt(row)"
                     @input="row.hargaManual = true"
                     @blur="recalcRow(Number(idx))"
                     v-select-on-focus
@@ -1328,7 +1609,9 @@ const validateSave = () => {
                     v-else
                     v-model.number="row.harga"
                     type="number"
-                    class="ci tr bg-yellow-light"
+                    class="ci tr"
+                    :class="pakaiExt(row) ? 'ro' : 'bg-yellow-light'"
+                    :readonly="pakaiExt(row)"
                     @blur="recalcRow(Number(idx))"
                     v-select-on-focus
                   />

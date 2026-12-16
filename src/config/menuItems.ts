@@ -299,6 +299,12 @@ export const createMenuItems = (): NavItem[] => {
           icon: IconTruck,
           menuId: 12,
         },
+        {
+          title: "Unit of Measurement",
+          to: "/daftar/uom",
+          icon: IconRuler2,
+          menuId: 1332,
+        },
         { divider: true },
         {
           title: "Barang",
@@ -2743,18 +2749,30 @@ export const createMenuItems = (): NavItem[] => {
     cabut(garmen.items, (i) => i.to === "/garmen/po-jasa", "PO Jasa (Garmen)"),
     cabut(garmen.items, (i) => i.menuId === 59, "Barang (Garmen)"),
     cabut(garmen.items, (i) => i.menuId === 920, "Bahan Baku (Garmen)"),
-    cabut(garmen.items, (i) => i.menuId === 188, "Cetak Barcode Koli"),
     {
-      title: "Validasi Terima STBJ",
-      to: "/gudang/validasi-terima-stbj",
-      icon: IconScan,
-      menuId: 573,
-    },
-    {
-      title: "Scan Muat",
-      to: "/gudang/scan-muat",
-      icon: IconScan,
-      menuId: 574,
+      title: "Gudang FG",
+      icon: IconBoxMultiple,
+      subItems: [
+        cabut(garmen.items, (i) => i.menuId === 188, "Cetak Barcode Koli"),
+        {
+          title: "Validasi Terima STBJ",
+          to: "/gudang/validasi-terima-stbj",
+          icon: IconScan,
+          menuId: 573,
+        },
+        {
+          title: "Scan Muat",
+          to: "/gudang/scan-muat",
+          icon: IconScan,
+          menuId: 574,
+        },
+        {
+          title: "Koreksi FG",
+          to: "/gudang/koreksi-fg",
+          icon: IconClipboardCheck,
+          menuId: 575,
+        },
+      ].filter((i): i is NavItem => i !== null),
     },
   ].filter((i): i is NavItem => i !== null);
 

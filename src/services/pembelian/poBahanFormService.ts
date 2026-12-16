@@ -62,6 +62,16 @@ export interface RekapSavePayload {
   delivery: RekapDeliveryPayload[];
 }
 
+export interface SatuanExtOpsi {
+  Kode: string;
+  Nama: string;
+  Dimensi: string;
+  Pembilang: number;
+  Penyebut: number;
+  Alias: string;
+  Desimal: number;
+}
+
 export const poBahanFormService = {
   validateField: (type: string, value: string, exclude = "") =>
     api.get("/pembelian/po-bahan/form/validate", {
@@ -84,6 +94,8 @@ export const poBahanFormService = {
     api.get("/pembelian/po-bahan/form/mbb-outstanding", {
       params: { jenis, exclude },
     }),
+
+  getSatuanExt: () => api.get("/pembelian/po-bahan/form/satuan"),
 
   saveData: (payload: any) =>
     api.post("/pembelian/po-bahan/form/save", payload),

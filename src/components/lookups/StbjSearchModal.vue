@@ -115,6 +115,7 @@ watch(
       fetchData();
     }
   },
+  { immediate: true },
 );
 
 const selectItem = (item: StbjLookupItem) => {
