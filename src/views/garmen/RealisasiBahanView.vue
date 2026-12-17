@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
@@ -54,6 +54,28 @@ const {
   },
 });
 
+const filterStatusBahan = ref("ALL");
+const statusBahanOptions = [
+  { value: "ALL", label: "Semua" },
+  { value: "BELUM", label: "Belum" },
+  { value: "PROSES", label: "Proses" },
+  { value: "CLOSE", label: "Close" },
+  { value: "TANPA MKB", label: "Tanpa MKB" },
+];
+
+const itemsTampil = computed(() => {
+  const semua = items.value ?? [];
+  if (filterStatusBahan.value === "ALL") return semua;
+  return semua.filter((r: any) => r.StatusBahan === filterStatusBahan.value);
+});
+
+const classStatusBahan = (status: string) => {
+  if (status === "CLOSE") return "sb-close";
+  if (status === "PROSES") return "sb-proses";
+  if (status === "BELUM") return "sb-belum";
+  return "sb-none";
+};
+
 // Headers persis sesuai Delphi
 const headers = [
   { title: "Nomor", key: "Nomor", width: "130px" },
@@ -69,6 +91,13 @@ const headers = [
   { title: "Nama SPK", key: "NamaSPK", minWidth: "220px" },
   { title: "Jumlah", key: "Jumlah", width: "80px", align: "end" },
   { title: "Jml Order", key: "JmlOrder", width: "85px", align: "end" },
+  { title: "Babaran", key: "Babaran", minWidth: "140px" },
+  {
+    title: "Status Bahan",
+    key: "StatusBahan",
+    width: "110px",
+    align: "center",
+  },
   { title: "Usr", key: "Usr", width: "70px" },
 ];
 
@@ -208,6 +237,8 @@ const onExportDetail = async () => {
         NamaSPK: h.NamaSPK || "",
         Jumlah: Number(h.Jumlah) || 0,
         JmlOrder: Number(h.JmlOrder) || 0,
+        Babaran: h.Babaran || "",
+        StatusBahan: h.StatusBahan || "",
         Usr: h.Usr || "",
       };
       const blankMaster = Object.fromEntries(
@@ -263,6 +294,13 @@ const onExportDetail = async () => {
         width: 12,
         align: "right",
         numFmt: "#,##0",
+      },
+      { header: "Babaran", key: "Babaran", width: 24 },
+      {
+        header: "Status Bahan",
+        key: "StatusBahan",
+        width: 12,
+        align: "center",
       },
       { header: "Usr", key: "Usr", width: 9, align: "center" },
       { header: "Kode Bahan", key: "Kode", width: 16 },
@@ -376,7 +414,7 @@ const handleRowProps = (data: any) => {
     menu-id="108"
     :icon="IconClipboardCheck"
     :headers="headers"
-    :items="items ?? []"
+    :items="itemsTampil"
     :is-loading="isLoading"
     item-value="Nomor"
     show-expand
@@ -411,6 +449,21 @@ const handleRowProps = (data: any) => {
           class="date-inp"
           @change="fetchData"
         />
+      </div>
+
+      <div class="filter-divider" />
+
+      <div class="filter-group">
+        <span class="filter-label">Status Bahan</span>
+        <select v-model="filterStatusBahan" class="filter-select">
+          <option
+            v-for="o in statusBahanOptions"
+            :key="o.value"
+            :value="o.value"
+          >
+            {{ o.label }}
+          </option>
+        </select>
       </div>
 
       <div class="filter-divider" />
@@ -495,6 +548,15 @@ const handleRowProps = (data: any) => {
     </template>
     <template #item.Jumlah="{ item }">{{ num(item.Jumlah) }}</template>
     <template #item.JmlOrder="{ item }">{{ num(item.JmlOrder) }}</template>
+    <template #item.StatusBahan="{ item }">
+      <span
+        v-if="item.StatusBahan"
+        :class="classStatusBahan(item.StatusBahan)"
+        :title="item.StatusBahanInfo"
+      >
+        {{ item.StatusBahan }}
+      </span>
+    </template>
     <template #item.StatusAktif="{ item }">
       <span
         v-if="item.Aktif === 'N'"
@@ -638,6 +700,48 @@ const handleRowProps = (data: any) => {
 }
 .date-inp:focus {
   border-color: #1976d2;
+}
+.filter-select {
+  height: 28px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 11px;
+  background: white;
+  outline: none;
+}
+.filter-select:focus {
+  border-color: #1976d2;
+}
+.sb-belum,
+.sb-proses,
+.sb-close,
+.sb-none {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 3px;
+  cursor: help;
+}
+.sb-belum {
+  background: #ffebee;
+  color: #c62828;
+  border: 1px solid #ef9a9a;
+}
+.sb-proses {
+  background: #e3f2fd;
+  color: #1565c0;
+  border: 1px solid #90caf9;
+}
+.sb-close {
+  background: #e8f5e9;
+  color: #2e7d32;
+  border: 1px solid #a5d6a7;
+}
+.sb-none {
+  background: #eeeeee;
+  color: #757575;
+  border: 1px solid #e0e0e0;
 }
 .legend-group {
   display: flex;

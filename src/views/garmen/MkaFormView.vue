@@ -226,6 +226,11 @@ const doResolveSpk = async (spkNomor: string) => {
     formData.value.spk_jumlah = spk.spk_jumlah;
     formData.value.spk_memo = spk.spk_memo;
     formData.value.divisi = spk.divisi;
+    if (spk.belum_spk) {
+      toast.info(
+        "SPK belum dibuat PPIC. MKA akan otomatis terhubung ke SPK saat SPK dibuat.",
+      );
+    }
     formData.value.detail = (result.prefillDetail ?? []).map(
       (d: Omit<MkaDetailRow, "_key">) => ({ ...d, _key: newKey() }),
     );
@@ -233,7 +238,7 @@ const doResolveSpk = async (spkNomor: string) => {
     addEmptyRow();
     if (result.prefillDetail?.length) {
       toast.success(
-        `${result.prefillDetail.length} aksesoris dimuat dari MAP.`,
+        `${result.prefillDetail.length} aksesoris dimuat otomatis.`,
       );
     }
   } catch (e: any) {
