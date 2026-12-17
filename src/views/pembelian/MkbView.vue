@@ -107,7 +107,12 @@ const {
 } = useBrowse({
   menuId: "51",
   fetchApi: async () => {
-    const res = await mkbService.getBrowse(dtAwal.value, dtAkhir.value);
+    // Baca dari filterState (bukan dtAwal/dtAkhir): nilai hasil restore sessionStorage
+    // BaseBrowse langsung berlaku, tanpa menunggu watch sinkronisasi.
+    const res = await mkbService.getBrowse(
+      filterState.value.dtAwal,
+      filterState.value.dtAkhir,
+    );
     return res.data.data;
   },
   immediate: false,
@@ -115,10 +120,11 @@ const {
 
 onActivated(() => fetchData());
 
+// Ganti periode TIDAK auto-refresh: cukup sinkronkan ke filterState (disimpan
+// BaseBrowse). Data dimuat ulang lewat tombol Refresh (@refresh="fetchData").
 watch([dtAwal, dtAkhir], () => {
   filterState.value.dtAwal = dtAwal.value;
   filterState.value.dtAkhir = dtAkhir.value;
-  fetchData();
 });
 
 // ── EXPANDED ROWS LOGIC (DOUBLE API CALL) ──
@@ -512,14 +518,12 @@ const formatQty = (val: any) => {
           type="date"
           v-model="dtAwal"
           class="date-inp"
-          @change="fetchData"
         />
         <span class="filter-sep">s/d</span>
         <input
           type="date"
           v-model="dtAkhir"
           class="date-inp"
-          @change="fetchData"
         />
       </div>
 
