@@ -41,8 +41,10 @@ import {
   IconFileSpreadsheet,
   IconShoppingCart,
   IconClipboardList,
+  IconPresentationAnalytics,
 } from "@tabler/icons-vue";
 import AiChatWidget from "@/components/AiChatWidget.vue";
+import DashboardDireksiTab from "@/components/dashboard/DashboardDireksiTab.vue";
 import DashState from "@/components/dashboard/DashState.vue";
 import ProductionFlow from "@/components/dashboard/ProductionFlow.vue";
 import api from "@/services/api";
@@ -407,6 +409,9 @@ const isPraOrderPpicDialogVisible = ref(false);
 const isBapReviewedDialogVisible = ref(false);
 const hasReadBapReviewed = ref(false);
 const activeTab = ref("overview");
+const direksiTabRef = ref<InstanceType<typeof DashboardDireksiTab> | null>(
+  null,
+);
 
 // Nama panel untuk banner kegagalan. Kunci = akhiran isLoadingMore<Kunci>.
 const PANEL_META: Record<string, { label: string; tab: string }> = {
@@ -592,6 +597,33 @@ const cabang = computed(() =>
 );
 const isSuperViewer = computed(() =>
   ["EDP", "DIREKSI", "OWNER", "IT", "AUDIT"].includes(bagian.value),
+);
+// Tab Direksi: DIREKSI (jadi tab utama), EDP dan AUDIT (klik sendiri).
+const showDireksi = computed(() =>
+  ["DIREKSI", "EDP", "AUDIT"].includes(bagian.value),
+);
+// Tujuan menu "Bagian lain" di tab Direksi (urutan sama dengan baris tab).
+const tabLainDireksi = computed(() =>
+  [
+    { value: "overview", label: "Overview", tampil: true },
+    { value: "marketing", label: "Marketing", tampil: showPenawaran.value },
+    { value: "finance", label: "Finance / Piutang", tampil: showPiutang.value },
+    {
+      value: "gudang-bahan",
+      label: "Gudang Garmen",
+      tampil: showGudangBahan.value,
+    },
+    { value: "barang-jadi", label: "Barang Jadi", tampil: showBarangJadi.value },
+    { value: "pembelian", label: "Pembelian", tampil: showPembelian.value },
+    { value: "ppic", label: "PPIC", tampil: showPpic.value },
+    {
+      value: "produksi-garmen",
+      label: "Produksi Garmen",
+      tampil: showProduksiGarmen.value,
+    },
+  ]
+    .filter((t) => t.tampil)
+    .map(({ value, label }) => ({ value, label })),
 );
 const showPenawaran = computed(
   () =>
@@ -5614,6 +5646,8 @@ const loadDashboard = async () => {
     } else if (activeTab.value === "ppic") {
       ppicLoaded.value = false;
       await loadPpicData();
+    } else if (activeTab.value === "direksi") {
+      await direksiTabRef.value?.muat();
     }
   });
 };
@@ -5656,7 +5690,9 @@ const reloadMapPanels = async () => {
 
 onMounted(async () => {
   // Auto-select tab berdasarkan bagian user
-  if (bagian.value === "PEMBELIAN") {
+  if (bagian.value === "DIREKSI") {
+    activeTab.value = "direksi";
+  } else if (bagian.value === "PEMBELIAN") {
     activeTab.value = "pembelian";
 
   } else if (!showPenawaran.value && showPiutang.value) {
@@ -6011,7 +6047,8 @@ const sisaClass = (item: any) => {
 <template>
   <v-container fluid class="pa-3 dsh-root">
     <!-- ── Header ── -->
-    <div
+     <div
+      v-if="activeTab !== 'direksi'"
       class="manksi-panel header-panel mb-3 d-flex justify-space-between align-center"
     >
       <div>
@@ -6066,7 +6103,8 @@ const sisaClass = (item: any) => {
     </div>
 
     <!-- ── Tab Navigation ── -->
-    <v-tabs
+     <v-tabs
+      v-if="activeTab !== 'direksi'"
       v-model="activeTab"
       color="primary"
       density="compact"
@@ -6081,6 +6119,18 @@ const sisaClass = (item: any) => {
       <v-tab value="overview" class="text-caption font-weight-bold">
         <IconLayoutDashboard :size="14" class="mr-1" :stroke-width="1.7" />
         Overview
+      </v-tab>
+            <v-tab
+        v-if="showDireksi"
+        value="direksi"
+        class="text-caption font-weight-bold"
+      >
+        <IconPresentationAnalytics
+          :size="14"
+          class="mr-1"
+          :stroke-width="1.7"
+        />
+        Direksi
       </v-tab>
       <v-tab
         v-if="showPenawaran"
@@ -6593,6 +6643,14 @@ const sisaClass = (item: any) => {
             </div>
           </v-col>
         </v-row>
+      </v-window-item>
+
+         <v-window-item v-if="showDireksi" value="direksi">
+        <DashboardDireksiTab
+          ref="direksiTabRef"
+          :tab-lain="tabLainDireksi"
+          @pindah="activeTab = $event"
+        />
       </v-window-item>
 
       <!-- ════════════════════════════════════════
