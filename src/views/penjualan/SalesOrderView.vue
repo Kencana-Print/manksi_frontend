@@ -143,11 +143,20 @@ const isValidDate = (s: string) => {
 
 watch(
   filterState,
-  (val) => {
+  (val, old) => {
     if (isValidDate(val.dtAwal) && isValidDate(val.dtAkhir)) {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(val));
     }
     if (!isInitialized.value) return;
+    // Ganti periode tanggal TIDAK auto-refresh (pakai tombol Refresh).
+    // Workshop/Customer tetap auto-refresh.
+    if (
+      old &&
+      val.workshop === old.workshop &&
+      val.customer === old.customer
+    ) {
+      return;
+    }
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     filterDebounceTimer = setTimeout(() => {
       if (isValidDate(dtAwal.value) && isValidDate(dtAkhir.value)) {
@@ -1294,7 +1303,6 @@ const submitRevisiPin = async () => {
         <input
           type="date"
           v-model="dtAwal"
-          @change="fetchData"
           class="f-date"
         />
         <span class="f-sep">s/d</span>

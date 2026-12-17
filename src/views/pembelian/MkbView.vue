@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onActivated, computed } from "vue";
+import { ref, onActivated, computed } from "vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
@@ -41,22 +41,24 @@ const formatDateLocal = (value?: string | Date) => {
   return `${year}-${month}-${day}`;
 };
 
-const dtAwal = ref(formatDateLocal(firstDay));
-const dtAkhir = ref(formatDateLocal(today));
-
+// filterState = satu-satunya sumber data periode (disimpan/dipulihkan BaseBrowse).
 const filterState = ref({
-  dtAwal: dtAwal.value,
-  dtAkhir: dtAkhir.value,
+  dtAwal: formatDateLocal(firstDay),
+  dtAkhir: formatDateLocal(today),
 });
 
-watch(
-  filterState,
-  (newVal) => {
-    if (newVal.dtAwal) dtAwal.value = newVal.dtAwal;
-    if (newVal.dtAkhir) dtAkhir.value = newVal.dtAkhir;
+const dtAwal = computed({
+  get: () => filterState.value.dtAwal,
+  set: (v: string) => {
+    filterState.value.dtAwal = v;
   },
-  { deep: true },
-);
+});
+const dtAkhir = computed({
+  get: () => filterState.value.dtAkhir,
+  set: (v: string) => {
+    filterState.value.dtAkhir = v;
+  },
+});
 
 // ⚠️ Kolom Customer/Alamat cuma tampil kalau user punya izin lihatCus
 // (user_lihat_cus, integer 0/1) — replikasi `if zcus=1` di Delphi.
@@ -115,11 +117,8 @@ const {
 
 onActivated(() => fetchData());
 
-watch([dtAwal, dtAkhir], () => {
-  filterState.value.dtAwal = dtAwal.value;
-  filterState.value.dtAkhir = dtAkhir.value;
-  fetchData();
-});
+// Ganti periode TIDAK auto-refresh: data dimuat ulang lewat tombol Refresh
+// (@refresh="fetchData" di BaseBrowse).
 
 // ── EXPANDED ROWS LOGIC (DOUBLE API CALL) ──
 const expandedRows = ref<any[]>([]);
@@ -512,14 +511,12 @@ const formatQty = (val: any) => {
           type="date"
           v-model="dtAwal"
           class="date-inp"
-          @change="fetchData"
         />
         <span class="filter-sep">s/d</span>
         <input
           type="date"
           v-model="dtAkhir"
           class="date-inp"
-          @change="fetchData"
         />
       </div>
 
