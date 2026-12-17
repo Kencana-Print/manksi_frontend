@@ -24,6 +24,7 @@ export interface LhkTintaSpk {
 }
 
 export interface LhkTintaBahan {
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Nama_Bahan: string | null;
   Satuan: string | null;
@@ -63,6 +64,7 @@ export interface LhkTintaForm {
 }
 
 export interface LhkTintaPayloadBahan {
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Kg: string;
   Ons: string;

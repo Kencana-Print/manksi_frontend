@@ -31,6 +31,7 @@ export interface LhkTintaRow {
 export interface LhkTintaDetailRow {
   Nomor: string;
   Tanggal: string;
+  Nomor_SPK: string;
   Nomor_Proof: string | null;
   Nomor_Cetak: string | null;
   Kode_Bahan: string;

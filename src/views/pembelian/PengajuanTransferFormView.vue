@@ -850,6 +850,9 @@ const selectPgj = (p: PengajuanDanaOption) => {
   const d = form.value.detail[activeTrsIdx.value];
   d.trs = p.pjhNomor;
   d.pgj = p.pgj;
+  d.pgjSisa = Number(p.qtySisa) > 0 ? Number(p.qtySisa) : 0;
+  d.pgjQty = d.pgjSisa;
+  d.pgjHarga = Number(p.harga) || 0;
   d.nominal = Number(p.nominal) || 0;
   d.klaim = false;
   if (!String(d.ket || "").trim()) d.ket = String(p.nama || "").slice(0, 80);
@@ -1067,6 +1070,20 @@ const removeRow = (idx: number) => {
   form.value.detail.splice(idx, 1);
 };
 
+// Baris Pengajuan Dana: qty yang diajukan tidak boleh melebihi sisa item;
+// nominal mengikuti qty x harga (masih bisa diubah manual sesudahnya).
+const adaQtyPgj = (d: any) =>
+  !!d.pgj && (Number(d.pgjSisa) > 0 || Number(d.pgjQty) > 0);
+const onPgjQtyInput = (d: any) => {
+  let qty = Number(d.pgjQty) || 0;
+  if (Number(d.pgjSisa) > 0 && qty > d.pgjSisa) {
+    qty = d.pgjSisa;
+    toast.warning(`Qty maksimal ${numFmt(qty)} (sisa Pengajuan Dana).`);
+  }
+  d.pgjQty = qty;
+  if (Number(d.pgjHarga) > 0)
+    d.nominal = Math.round(qty * d.pgjHarga * 100) / 100;
+};
 const onNominalFocus = (d: any, e: Event) => {
   if (d.jurnal || isRealisasi.value || d.klaim || barisPc(d)) return;
   (e.target as HTMLInputElement).value = d.nominal ? String(d.nominal) : "";
@@ -1532,6 +1549,17 @@ const skipCetak = () => {
                       @keydown.f7.prevent="pilihSumber('RKP', idx)"
                       @keydown.f8.prevent="pilihSumber('KKK', idx)"
                       @keydown.f9.prevent="pilihSumber('PCP', idx)"
+                    />
+                    <input
+                      v-if="adaQtyPgj(d)"
+                      v-model.number="d.pgjQty"
+                      type="number"
+                      min="0"
+                      class="cell tr cell-qty-pgj"
+                      title="Qty yang diajukan (maks. sisa item)"
+                      :readonly="!!d.jurnal || isRealisasi"
+                      v-select-on-focus
+                      @input="onPgjQtyInput(d)"
                     />
                     <template v-if="!d.jurnal && !isRealisasi && !d.pgj">
                       <select v-model="d.sumber" class="type-select">
@@ -2814,6 +2842,10 @@ const skipCetak = () => {
   display: flex;
   align-items: center;
   height: 30px;
+}
+.cell-qty-pgj {
+  flex: none;
+  width: 56px;
 }
 .cell-val {
   flex: 1;

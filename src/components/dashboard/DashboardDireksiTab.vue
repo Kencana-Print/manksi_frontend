@@ -147,6 +147,15 @@ const sortKey = ref<string | null>(null);
 const sortAsc = ref(true);
 const halaman = ref(1);
 const perHalaman = ref(25);
+// Kartu tertentu dibagi per tab berdasarkan nilai satu kolom (kolom itu
+// disembunyikan karena sudah menjadi tab).
+const KARTU_TAB: Record<string, { key: string; opsi: string[] }> = {
+  planningVsActual: { key: "proses", opsi: ["Cutting", "Sewing"] },
+};
+const tabAktif = ref("");
+const konfigTab = computed(() =>
+  dialogKartu.value ? (KARTU_TAB[dialogKartu.value.kode] ?? null) : null,
+);
 
 const bukaDaftar = async (k: KartuDireksi) => {
   dialogKartu.value = k;
@@ -158,6 +167,7 @@ const bukaDaftar = async (k: KartuDireksi) => {
   sortKey.value = null;
   sortAsc.value = true;
   halaman.value = 1;
+  tabAktif.value = KARTU_TAB[k.kode]?.opsi[0] ?? "";
   isLoadingDaftar.value = true;
   try {
     daftar.value = await dashboardDireksiService.getDaftar(k.kode);
@@ -173,13 +183,42 @@ const levelBaris = (b: Record<string, NilaiSel>): Level | null => {
   return v === "kritis" || v === "perhatian" || v === "baik" ? v : null;
 };
 
-const adaLevel = computed(
-  () => daftar.value?.baris.some((b) => levelBaris(b) !== null) ?? false,
+const barisSumber = computed(() => {
+  const d = daftar.value;
+  if (!d) return [];
+  const t = konfigTab.value;
+  if (!t) return d.baris;
+  return d.baris.filter((b) => String(b[t.key]) === tabAktif.value);
+});
+
+const kolomTampil = computed(() => {
+  const d = daftar.value;
+  if (!d) return [];
+  const t = konfigTab.value;
+  return t ? d.kolom.filter((c) => c.key !== t.key) : d.kolom;
+});
+
+const ringkasTab = computed(() => {
+  const hasil: Record<string, { total: number; kritis: number }> = {};
+  const t = konfigTab.value;
+  if (!t) return hasil;
+  for (const o of t.opsi) hasil[o] = { total: 0, kritis: 0 };
+  for (const b of daftar.value?.baris ?? []) {
+    const r = hasil[String(b[t.key])];
+    if (!r) continue;
+    r.total++;
+    if (levelBaris(b) === "kritis") r.kritis++;
+  }
+  return hasil;
+});
+
+const adaLevel = computed(() =>
+  barisSumber.value.some((b) => levelBaris(b) !== null),
 );
 
 const jumlahPerLevel = computed(() => {
   const hasil = { kritis: 0, perhatian: 0 };
-  for (const b of daftar.value?.baris ?? []) {
+  for (const b of barisSumber.value) {
     const l = levelBaris(b);
     if (l === "kritis") hasil.kritis++;
     else if (l === "perhatian") hasil.perhatian++;
@@ -205,7 +244,7 @@ const barisTerolah = computed(() => {
   const d = daftar.value;
   if (!d) return [];
   const kata = cari.value.trim().toLowerCase();
-  let hasil = d.baris.filter((b) => {
+  let hasil = barisSumber.value.filter((b) => {
     if (filterLevel.value !== "semua" && levelBaris(b) !== filterLevel.value) {
       return false;
     }
@@ -239,7 +278,7 @@ const rentangTeks = computed(() => {
   return `${mulai}–${akhir} dari ${total}`;
 });
 
-watch([cari, filterLevel, sortKey, sortAsc, perHalaman], () => {
+watch([cari, filterLevel, sortKey, sortAsc, perHalaman, tabAktif], () => {
   halaman.value = 1;
 });
 
@@ -496,6 +535,29 @@ defineExpose({ muat });
           </div>
         </div>
 
+        <div
+          v-if="daftar && konfigTab && daftar.baris.length"
+          class="dd-tabs"
+          role="tablist"
+        >
+          <button
+            v-for="t in konfigTab.opsi"
+            :key="t"
+            type="button"
+            role="tab"
+            class="dd-tab"
+            :aria-selected="tabAktif === t"
+            @click="tabAktif = t"
+          >
+            {{ t }}
+            <span class="dd-tab-count">{{ ringkasTab[t]?.total ?? 0 }}</span>
+            <span v-if="ringkasTab[t]?.kritis" class="dd-tab-warn">
+              <i class="dd-dot dd-dot--kritis" />
+              {{ ringkasTab[t]?.kritis }}
+            </span>
+          </button>
+        </div>
+
         <div v-if="daftar && daftar.baris.length" class="dd-tools">
           <input
             v-model="cari"
@@ -560,7 +622,7 @@ defineExpose({ muat });
                   <span class="dd-sr">Status</span>
                 </th>
                 <th
-                  v-for="c in daftar.kolom"
+                  v-for="c in kolomTampil"
                   :key="c.key"
                   scope="col"
                   :aria-sort="ariaSort(c)"
@@ -593,7 +655,7 @@ defineExpose({ muat });
                   />
                 </td>
                 <td
-                  v-for="(c, ci) in daftar.kolom"
+                  v-for="(c, ci) in kolomTampil"
                   :key="c.key"
                   :class="{
                     'dd-num-col': c.tipe === 'angka',
@@ -1181,6 +1243,46 @@ defineExpose({ muat });
   font-weight: 600;
   color: var(--dsh-ink);
   background: var(--dsh-fill);
+}
+.dd-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--dsh-line);
+}
+.dd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  margin-bottom: -1px;
+  font-size: 11px;
+  color: var(--dsh-ink-2);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.dd-tab:focus-visible {
+  outline: 2px solid var(--dsh-accent);
+  outline-offset: -2px;
+}
+.dd-tab[aria-selected="true"] {
+  font-weight: 600;
+  color: var(--dsh-ink);
+  border-bottom-color: var(--dsh-accent);
+}
+.dd-tab-count {
+  color: var(--dsh-ink-2);
+  font-weight: 400;
+}
+.dd-tab-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dsh-ink-2);
+  font-weight: 400;
 }
 .dd-sheet-body {
   flex: 1;

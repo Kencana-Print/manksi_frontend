@@ -555,6 +555,7 @@ const pilihPgj = (rows: PengajuanDanaRow[]) => {
       vou: "",
       klaim: "",
       pgj: r.pgj,
+      pgj_sisa: Number(r.qtySisa) > 0 ? Number(r.qtySisa) : 0,
       jenis_item: "",
       cab_item: "",
     });
@@ -700,6 +701,14 @@ const totalNominal = computed(() =>
 );
 const recalcRowTotal = (row: any) => {
   row.total = (Number(row.qty) || 0) * (Number(row.harga) || 0);
+};
+// Baris Pengajuan Dana: qty tidak boleh melebihi sisa item.
+const onQtyChange = (row: any) => {
+  if (row.pgj && row.pgj_sisa > 0 && Number(row.qty) > row.pgj_sisa) {
+    row.qty = row.pgj_sisa;
+    toast.warning(`Qty maksimal ${numFmt(row.qty)} (sisa Pengajuan Dana).`);
+  }
+  recalcRowTotal(row);
 };
 
 const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
@@ -993,10 +1002,13 @@ const pilihCetak = () => {
                     v-model.number="row.qty"
                     class="cell tr"
                     :disabled="
-                      !!row.vou || !!row.klaim || !!row.pgj || !!row.ins
+                      !!row.vou ||
+                      !!row.klaim ||
+                      (!!row.pgj && row.pgj_sisa === 0) ||
+                      !!row.ins
                     "
                     v-select-on-focus
-                    @input="recalcRowTotal(row)"
+                    @input="onQtyChange(row)"
                   />
                 </td>
                 <td class="td-inp">

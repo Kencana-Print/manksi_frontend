@@ -2091,6 +2091,11 @@ export const createMenuItems = (): NavItem[] => {
                   icon: IconPrinter,
                 },
                 {
+                  title: "Monitoring Pemakaian Obat",
+                  to: "/laporan/produksi-spanduk/monitoring-pemakaian-obat",
+                  icon: IconFlask,
+                },
+                {
                   title: "Monitoring Hasil Proof",
                   to: "/laporan/produksi-spanduk/monitoring-hasil-proof",
                   icon: IconPalette,

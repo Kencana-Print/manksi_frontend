@@ -125,14 +125,16 @@ const satuanTampil = (s: string | null | undefined): string =>
         <thead>
           <tr>
             <th width="28">No</th>
+            <th width="120">SPK/MAP</th>
             <th>Obat</th>
             <th width="80">Jumlah</th>
             <th width="50">Satuan</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(b, i) in bahan" :key="b.Kode_Bahan">
+          <tr v-for="(b, i) in bahan" :key="`${b.Nomor_SPK}|${b.Kode_Bahan}`">
             <td class="tc">{{ i + 1 }}</td>
+            <td>{{ b.Nomor_SPK }}</td>
             <td>{{ b.Nama_Bahan }}</td>
             <td class="tr">{{ fmtQty(b.Qty) }}</td>
             <td>{{ satuanTampil(b.Satuan) }}</td>

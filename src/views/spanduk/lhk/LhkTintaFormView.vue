@@ -45,6 +45,7 @@ interface SpkRow {
 }
 
 interface BahanRow {
+  spk: string; // SPK/MAP pemilik baris ini
   kode: string;
   nama: string;
   satuan: string; // satuan master (KG / LITER)
@@ -212,11 +213,13 @@ const pecahQty = (total: number) => {
 const susunBahan = (
   master: BahanOption[],
   tersimpan: LhkTintaBahan[],
+  spk: string,
 ): BahanRow[] => {
   const peta = new Map(tersimpan.map((t) => [t.Kode_Bahan, t]));
   const baris: BahanRow[] = master.map((m) => {
     const t = peta.get(m.Kode);
     return {
+      spk,
       kode: m.Kode,
       nama: m.Nama,
       satuan: m.Satuan,
@@ -231,6 +234,7 @@ const susunBahan = (
       continue;
     }
     baris.push({
+      spk,
       kode: t.Kode_Bahan,
       nama: t.Nama_Bahan ?? t.Kode_Bahan,
       satuan: t.Satuan ?? "",
@@ -241,6 +245,20 @@ const susunBahan = (
   }
   return baris;
 };
+
+// Satu set baris obat per SPK/MAP di rujukan; isian tersimpan dibagi per SPK.
+const bangunBahan = (
+  master: BahanOption[],
+  daftarSpk: SpkRow[],
+  tersimpan: LhkTintaBahan[],
+): BahanRow[] =>
+  daftarSpk.flatMap((s) =>
+    susunBahan(
+      master,
+      tersimpan.filter((t) => t.Nomor_SPK === s.spk),
+      s.spk,
+    ),
+  );
 
 // ── Resep: helper ──
 const resepBarisTerisi = (r: ResepRow) => r.qty.some((q) => q.trim() !== "");
@@ -262,6 +280,7 @@ const bangunPayload = (data: FormState): LhkTintaPayload => {
     Kode_Pabrik: h.kodePabrik,
     // Hanya obat yang salah satu kolomnya diisi
     Bahan: data.bahan.filter(barisTerisi).map((b) => ({
+      Nomor_SPK: b.spk,
       Kode_Bahan: b.kode,
       Kg: normQty(b.kg),
       Ons: normQty(b.ons),
@@ -285,27 +304,30 @@ const bangunPayload = (data: FormState): LhkTintaPayload => {
   return payload;
 };
 
+// Daftar obat master (stok per lokasi). Baris isian dibangun per SPK/MAP
+// setelah rujukan dipilih, jadi sebelum itu daftar baris masih kosong.
+const masterObat = ref<BahanOption[]>([]);
+
 const isiBahanDefault = async () => {
   if (isEditMode.value) {
     return;
   }
   const h = formData.value.header;
-  formData.value.bahan = susunBahan(
-    await lhkForm.getLookupBahan(h.kodePabrik, ""),
-    [],
-  );
+  masterObat.value = await lhkForm.getLookupBahan(h.kodePabrik, "");
+  formData.value.bahan = bangunBahan(masterObat.value, formData.value.spk, []);
 };
 
-// Stok bergantung pada lokasi: muat ulang setelah rujukan dipilih.
-// Isian tidak disentuh, hanya kolom stok.
+// Dipanggil setelah rujukan/jenis berubah (mode tambah): lokasi dan daftar
+// SPK/MAP berganti, jadi stok dimuat ulang dan baris isian dibangun ulang.
 const segarkanStok = async () => {
   const h = formData.value.header;
   try {
-    const master = await lhkForm.getLookupBahan(h.kodePabrik, h.nomor);
-    const peta = new Map(master.map((m) => [m.Kode, m.Stok]));
-    for (const b of formData.value.bahan) {
-      b.stok = peta.get(b.kode) ?? null;
-    }
+    masterObat.value = await lhkForm.getLookupBahan(h.kodePabrik, h.nomor);
+    formData.value.bahan = bangunBahan(
+      masterObat.value,
+      formData.value.spk,
+      [],
+    );
   } catch (e) {
     toast.error(lhkForm.pesanError(e, "Gagal memuat stok obat."));
   }
@@ -341,7 +363,7 @@ const {
         namaPabrik: d.Nama_Pabrik ?? "",
       },
       spk: d.Detail.map(spkDariServer),
-      bahan: susunBahan(master, d.Bahan),
+      bahan: bangunBahan(master, d.Detail.map(spkDariServer), d.Bahan),
       resep: d.Resep_Matriks ? resepDariServer(d.Resep_Matriks) : resepKosong(),
     };
   },
@@ -379,10 +401,22 @@ onMounted(async () => {
 });
 
 // ── Daftar obat: filter cari + hanya yang terisi ──
+// SPK/MAP yang sedang dipilih untuk mengisi obat (default: yang pertama)
+const spkPilih = ref("");
+const spkAktif = computed(() =>
+  formData.value.spk.some((s) => s.spk === spkPilih.value)
+    ? spkPilih.value
+    : (formData.value.spk[0]?.spk ?? ""),
+);
+
+const jumlahObatSpk = (spk: string) =>
+  formData.value.bahan.filter((b) => b.spk === spk && barisTerisi(b)).length;
+
 const bahanTampil = computed(() => {
   const kata = cari.value.trim().toUpperCase();
   return formData.value.bahan.filter(
     (b) =>
+      b.spk === spkAktif.value &&
       (!hanyaTerisi.value || barisTerisi(b)) &&
       (!kata || b.nama.toUpperCase().includes(kata) || b.kode.includes(kata)),
   );
@@ -604,17 +638,30 @@ const validateSave = () => {
     toast.warning("Minimal satu pemakaian obat harus diisi.");
     return;
   }
+  const tanpaObat = formData.value.spk.filter(
+    (s) => !terisi.some((b) => b.spk === s.spk),
+  );
+  if (tanpaObat.length > 0) {
+    spkPilih.value = tanpaObat[0].spk;
+    tabAktif.value = "obat";
+    toast.warning(
+      `SPK/MAP ${tanpaObat.map((s) => s.spk).join(", ")} belum ada pemakaian obat.`,
+    );
+    return;
+  }
   for (const b of terisi) {
     const total = totalBaris(b);
     if (total === null) {
+      spkPilih.value = b.spk;
       toast.warning(
-        `${b.nama}: KG/Ons/Gram harus angka 0 atau lebih (maksimal 4 desimal).`,
+        `${b.spk} · ${b.nama}: KG/Ons/Gram harus angka 0 atau lebih (maksimal 4 desimal).`,
       );
       return;
     }
     if (total <= 0) {
+      spkPilih.value = b.spk;
       toast.warning(
-        `${b.nama}: jumlah harus lebih dari 0, atau kosongkan barisnya.`,
+        `${b.spk} · ${b.nama}: jumlah harus lebih dari 0, atau kosongkan barisnya.`,
       );
       return;
     }
@@ -647,6 +694,7 @@ const resetBaru = () => {
   formData.value = defaultData();
   cari.value = "";
   hanyaTerisi.value = false;
+  spkPilih.value = "";
   lewatBatas.value = false;
   tabAktif.value = "obat";
   isiBahanDefault().catch(() => undefined);
@@ -807,19 +855,31 @@ const tutupSetelahSimpan = () => {
                 <th style="width: 80px" class="tr">Jml Order</th>
                 <th style="width: 70px" class="tr">Panjang</th>
                 <th style="width: 70px" class="tr">Lebar</th>
+                <th style="width: 70px" class="tr">Obat</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(r, idx) in formData.spk" :key="r.spk">
+              <tr
+                v-for="(r, idx) in formData.spk"
+                :key="r.spk"
+                :class="{ 'row-aktif': r.spk === spkAktif }"
+                @click="spkPilih = r.spk"
+              >
                 <td class="tc gt-lbl">{{ idx + 1 }}</td>
                 <td class="gt-ro">{{ r.spk }}</td>
                 <td class="gt-ro" :title="r.nama">{{ r.nama }}</td>
                 <td class="gt-ro tr">{{ r.jumlahOrder }}</td>
                 <td class="gt-ro tr">{{ r.panjang }}</td>
                 <td class="gt-ro tr">{{ r.lebar }}</td>
+                <td class="tr">
+                  <span v-if="jumlahObatSpk(r.spk) === 0" class="cnt-warn"
+                    >0</span
+                  >
+                  <span v-else class="gt-lbl">{{ jumlahObatSpk(r.spk) }}</span>
+                </td>
               </tr>
               <tr v-if="formData.spk.length === 0">
-                <td colspan="6" class="plg-kosong-sel">
+                <td colspan="7" class="plg-kosong-sel">
                   Pilih {{ labelRujukan }} untuk menampilkan SPK/MAP-nya.
                 </td>
               </tr>
@@ -850,9 +910,14 @@ const tutupSetelahSimpan = () => {
         <!-- Pemakaian obat: semua obat dalam daftar, isi yang dipakai saja -->
         <div v-show="!adaProof || tabAktif === 'obat'" class="plg">
           <div class="tbl-header tbl-header-sub">
-            <span class="tbl-title">Pemakaian Obat</span>
+            <span class="tbl-title"
+              >Pemakaian Obat<template v-if="spkAktif">
+                · {{ spkAktif }}</template
+              ></span
+            >
             <span class="hint"
-              >1 ons = 0,1 · 1 gram = 0,001 (satuan master)</span
+              >1 ons = 0,1 · 1 gram = 0,001 (satuan master) · klik baris SPK/MAP
+              untuk berpindah</span
             >
           </div>
           <div class="cari-row">

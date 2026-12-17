@@ -408,6 +408,7 @@ const pilihPgj = (rows: PengajuanDanaRow[]) => {
       pckStore: "",
       vou: "",
       pgj: r.pgj,
+      pgj_sisa: Number(r.qtySisa) > 0 ? Number(r.qtySisa) : 0,
       kdbrg: "",
       jenis_item: "",
       cab_item: "",
@@ -621,7 +622,14 @@ const onQtyFocus = (row: any, e: Event) => {
   (e.target as HTMLInputElement).value = row.qty ? String(row.qty) : "";
 };
 const onQtyInput = (row: any, e: Event) => {
-  row.qty = Math.max(0, parseNum((e.target as HTMLInputElement).value));
+  let qty = Math.max(0, parseNum((e.target as HTMLInputElement).value));
+  // Baris Pengajuan Dana: qty tidak boleh melebihi sisa item.
+  if (row.pgj && row.pgj_sisa > 0 && qty > row.pgj_sisa) {
+    qty = row.pgj_sisa;
+    (e.target as HTMLInputElement).value = String(qty);
+    toast.warning(`Qty maksimal ${numFmt(qty)} (sisa Pengajuan Dana).`);
+  }
+  row.qty = qty;
   recalcRowTotal(row);
 };
 const onQtyBlur = (row: any, e: Event) => {
@@ -928,7 +936,7 @@ const pilihCetak = () => {
                 <td class="td-inp">
                   <input
                     :value="numFmt(row.qty)"
-                    :disabled="!!row.vou || !!row.pgj"
+                    :disabled="!!row.vou || (!!row.pgj && row.pgj_sisa === 0)"
                     type="text"
                     inputmode="numeric"
                     class="cell tr"

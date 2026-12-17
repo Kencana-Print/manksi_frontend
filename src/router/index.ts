@@ -8067,6 +8067,18 @@ const router = createRouter({
       },
     },
     {
+      path: "/laporan/produksi-spanduk/monitoring-pemakaian-obat",
+      name: "LaporanSpandukMonitoringPemakaianObat",
+      component: () =>
+        import("@/views/laporan/spanduk/MonitoringPemakaianObatView.vue"),
+      meta: {
+        title: "Monitoring Pemakaian Obat",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "963",
+      },
+    },
+    {
       path: "/laporan/produksi-spanduk/monitoring-cetak",
       name: "LaporanSpandukMonitoringCetak",
       component: () =>
