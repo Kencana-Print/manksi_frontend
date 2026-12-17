@@ -213,7 +213,14 @@ const setSupplier = (item: any) => {
 // ── Modal "Ambil dari Minta Beli" (outstanding, bulk-push baris) ──
 const showMbSearchModal = ref(false);
 const mbSearchKeyword = ref("");
-const MB_JENIS_OPTIONS = ["ALL", "ACCESORIES", "OBAT", "SPAREPART", "ATK/RTK"];
+const MB_JENIS_OPTIONS = [
+  "ALL",
+  "ACCESORIES",
+  "OBAT",
+  "SPAREPART",
+  "ATK/RTK",
+  "ASET",
+];
 const mbJenisFilter = ref("ALL");
 const mbSearchResults = ref<any[]>([]);
 const isMbSearching = ref(false);
