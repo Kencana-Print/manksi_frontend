@@ -1,6 +1,7 @@
 import api from "@/services/api";
 
 export interface PemakaianBahanMmtRow {
+  _key?: string;
   tipeLhk?: string;
   tgl?: string;
   shift?: number;

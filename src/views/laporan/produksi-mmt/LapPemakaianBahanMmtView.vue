@@ -8,6 +8,7 @@ import type {
 } from "@/components/laporan/laporanTypes";
 import { useBrowse } from "@/composables/useBrowse";
 import { formatTanggal } from "@/utils/dateFormat";
+import { exportPemakaianBahanMmt } from "@/utils/exportPemakaianBahanMmt";
 import { IconPrinter, IconFileSpreadsheet, IconScissors } from "@tabler/icons-vue";
 import {
   pemakaianBahanMmtService,
@@ -58,16 +59,25 @@ const muatData = async (): Promise<PemakaianBahanMmtRow[]> => {
   const raw = Array.isArray(res.data) ? res.data : [];
   periodeTampil.value = { awal: dtAwal, akhir: dtAkhir };
 
-  return raw.map((r: any) => ({
+  return raw.map((r: any, i: number) => ({
     ...r,
+    _key: String(i),
     p: Number(r.p || 0),
     l: Number(r.l || 0),
-    orderPcs: Number(r.orderPcs || 0),
-    orderLuas: Number(r.orderLuas || 0),
+    s12: Number(r.s12 || 0),
+    s34: Number(r.s34 || 0),
+    lebarBahan: Number(r.lebarBahan || 0),
+    pRoll: Number(r.pRoll || 0),
+    toleransiPersen: Number(r.toleransiPersen || 0),
+    // Aturan sama dengan sistem MMT lama: SPK gabungan (child) tidak menambah order,
+    // LO tidak menambah hasil cetak
+    orderPcs: r.isGabunganChild ? 0 : Number(r.orderPcs || 0),
+    orderLuas: r.isGabunganChild ? 0 : Number(r.orderLuas || 0),
     toleransiM2: Number(r.toleransiM2 || 0),
     persenToleransi: Number(r.persenToleransi || 0),
-    hasilQty: Number(r.hasilQty || 0),
-    hasilLuas: Number(r.hasilLuas || 0),
+    hasilPRoll: r.isLO ? 0 : Number(r.hasilPRoll || 0),
+    hasilQty: r.isLO ? 0 : Number(r.hasilQty || 0),
+    hasilLuas: r.isLO ? 0 : Number(r.hasilLuas || 0),
     ambilP: Number(r.ambilP || 0),
     ambilL: Number(r.ambilL || 0),
     ambilLuas: Number(r.ambilLuas || 0),
@@ -84,6 +94,11 @@ const muatData = async (): Promise<PemakaianBahanMmtRow[]> => {
     lostPersen: Number(r.lostPersen || 0),
     totalWasteM2: Number(r.totalWasteM2 || 0),
     totalWastePersen: Number(r.totalWastePersen || 0),
+    ...Object.fromEntries(
+      Object.keys(r)
+        .filter((k) => k.startsWith("ink"))
+        .map((k) => [k, Number(r[k] || 0)]),
+    ),
   }));
 };
 
@@ -100,48 +115,56 @@ const kolom: LaporanKolom[] = [
   { key: "shift", title: "Shift", width: 60, sticky: "left" },
   { key: "tipeLhk", title: "Tipe LHK", width: 90 },
   { key: "kodeMesin", title: "Mesin", width: 70 },
+  { key: "s12", title: "S 1,2 (M)", group: "Toleransi Bahan", width: 75, tipe: "number", desimal: 2, total: true },
+  { key: "s34", title: "S 3,4 (M)", group: "Toleransi Bahan", width: 75, tipe: "number", desimal: 2, total: true },
+  { key: "persenToleransi", title: "% Toleransi", group: "Toleransi Bahan", width: 90, tipe: "number", desimal: 2 },
+  { key: "toleransiM2", title: "Toleransi (M2)", group: "Toleransi Bahan", width: 100, tipe: "number", desimal: 2, total: true },
+  { key: "toleransiPersen", title: "Toleransi (%)", group: "Toleransi Bahan", width: 95, tipe: "number", desimal: 2 },
+  { key: "namaOrder", title: "Nama Order SPK", width: 220 },
   { key: "noSpk", title: "No SPK", width: 150 },
-  { key: "namaOrder", title: "Nama Order", width: 220 },
   { key: "barcodeRoll", title: "Barcode Roll", width: 170 },
-
-  // Ukuran
   { key: "p", title: "P", group: "Ukuran", width: 65, tipe: "number", desimal: 2 },
   { key: "l", title: "L", group: "Ukuran", width: 65, tipe: "number", desimal: 2 },
-  { key: "gsm", title: "Gramasi", group: "Ukuran", width: 90 },
-
-  // Toleransi
-  { key: "persenToleransi", title: "%", group: "Toleransi", width: 65, tipe: "number", desimal: 2 },
-  { key: "toleransiM2", title: "M2", group: "Toleransi", width: 75, tipe: "number", desimal: 2, total: true },
-
-  // Order SPK
-  { key: "orderPcs", title: "PCS", group: "Order SPK", width: 70, tipe: "number", total: true },
-  { key: "orderLuas", title: "Luas (M2)", group: "Order SPK", width: 85, tipe: "number", desimal: 2, total: true },
-
-  // Hasil Cetak
-  { key: "hasilQty", title: "PCS", group: "Hasil Cetak", width: 70, tipe: "number", total: true },
-  { key: "hasilLuas", title: "Luas (M2)", group: "Hasil Cetak", width: 85, tipe: "number", desimal: 2, total: true },
-
-  // Ambil Bahan
-  { key: "ambilP", title: "P", group: "Ambil Bahan", width: 65, tipe: "number", desimal: 2 },
-  { key: "ambilL", title: "L", group: "Ambil Bahan", width: 65, tipe: "number", desimal: 2 },
-  { key: "ambilLuas", title: "M2", group: "Ambil Bahan", width: 85, tipe: "number", desimal: 2, total: true },
-
-  // Kembalian Bisa Pakai
-  { key: "sisaBisaPakaiP", title: "P", group: "Sisa Bisa Pakai", width: 65, tipe: "number", desimal: 2 },
-  { key: "sisaBisaPakaiL", title: "L", group: "Sisa Bisa Pakai", width: 65, tipe: "number", desimal: 2 },
-  { key: "sisaBisaPakaiLuas", title: "M2", group: "Sisa Bisa Pakai", width: 85, tipe: "number", desimal: 2, total: true },
-
-  // Kembalian Rongsok
-  { key: "sisaRongsokP", title: "P", group: "Sisa Rongsok", width: 65, tipe: "number", desimal: 2 },
-  { key: "sisaRongsokL", title: "L", group: "Sisa Rongsok", width: 65, tipe: "number", desimal: 2 },
-  { key: "sisaRongsokLuas", title: "M2", group: "Sisa Rongsok", width: 85, tipe: "number", desimal: 2, total: true },
-
-  // Aktual Luas Pakai
-  { key: "aktualLuasPakai", title: "Aktual Pakai (M2)", width: 110, tipe: "number", desimal: 2, total: true },
-
-  // Waste
-  { key: "totalWasteM2", title: "Waste (M2)", group: "Total Waste", width: 85, tipe: "number", desimal: 2, total: true },
-  { key: "totalWastePersen", title: "Waste (%)", group: "Total Waste", width: 80, tipe: "number", desimal: 2 },
+  { key: "gsm", title: "GSM", group: "Jenis Bahan", width: 80 },
+  { key: "lebarBahan", title: "Lebar", group: "Jenis Bahan", width: 70, tipe: "number", desimal: 2 },
+  { key: "pRoll", title: "Panjang Roll", group: "Jenis Bahan", width: 95, tipe: "number", desimal: 2 },
+  { key: "orderPcs", title: "Jumlah", group: "Jumlah Order SPK", width: 80, tipe: "number", desimal: 0, total: true },
+  { key: "orderLuas", title: "Luas (M2)", group: "Jumlah Order SPK", width: 95, tipe: "number", desimal: 2, total: true },
+  { key: "hasilPRoll", title: "Panjang Roll", group: "Hasil Cetak", width: 95, tipe: "number", desimal: 2, total: true },
+  { key: "hasilQty", title: "Jumlah", group: "Hasil Cetak", width: 80, tipe: "number", desimal: 0, total: true },
+  { key: "hasilLuas", title: "Luas (M2)", group: "Hasil Cetak", width: 95, tipe: "number", desimal: 2, total: true },
+  { key: "ambilP", title: "Panjang", group: "Ambil Bahan", width: 80, tipe: "number", desimal: 2, total: true },
+  { key: "ambilL", title: "Lebar", group: "Ambil Bahan", width: 70, tipe: "number", desimal: 2 },
+  { key: "ambilLuas", title: "Luas (M2)", group: "Ambil Bahan", width: 95, tipe: "number", desimal: 2, total: true },
+  { key: "sisaBisaPakaiP", title: "Panjang", group: "Kembalian Bahan Bisa Pakai", width: 80, tipe: "number", desimal: 2, total: true },
+  { key: "sisaBisaPakaiL", title: "Lebar", group: "Kembalian Bahan Bisa Pakai", width: 70, tipe: "number", desimal: 2 },
+  { key: "sisaBisaPakaiLuas", title: "Luas (M2)", group: "Kembalian Bahan Bisa Pakai", width: 95, tipe: "number", desimal: 2, total: true },
+  { key: "sisaRongsokP", title: "Panjang", group: "Kembalian Bahan Tidak Bisa Pakai", width: 80, tipe: "number", desimal: 2, total: true },
+  { key: "sisaRongsokL", title: "Lebar", group: "Kembalian Bahan Tidak Bisa Pakai", width: 70, tipe: "number", desimal: 2 },
+  { key: "sisaRongsokLuas", title: "Luas (M2)", group: "Kembalian Bahan Tidak Bisa Pakai", width: 95, tipe: "number", desimal: 2, total: true },
+  { key: "aktualLuasPakai", title: "Aktual Luas Pakai (M2)", width: 130, tipe: "number", desimal: 2, total: true },
+  { key: "wasteM2", title: "Waste (M2)", group: "Total Waste", width: 90, tipe: "number", desimal: 2, total: true },
+  { key: "wastePersen", title: "Waste (%)", group: "Total Waste", width: 85, tipe: "number", desimal: 2 },
+  { key: "lostM2", title: "Lost (M2)", group: "Total Waste", width: 90, tipe: "number", desimal: 2, total: true },
+  { key: "lostPersen", title: "Lost (%)", group: "Total Waste", width: 85, tipe: "number", desimal: 2 },
+  { key: "totalWasteM2", title: "Total (M2)", group: "Total Waste", width: 90, tipe: "number", desimal: 2, total: true },
+  { key: "totalWastePersen", title: "Total (%)", group: "Total Waste", width: 85, tipe: "number", desimal: 2 },
+  { key: "inkC_MT02", title: "C", group: "Penggunaan Tinta MT 02", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkM_MT02", title: "M", group: "Penggunaan Tinta MT 02", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkY_MT02", title: "Y", group: "Penggunaan Tinta MT 02", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkK_MT02", title: "K", group: "Penggunaan Tinta MT 02", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkC_MT03", title: "C", group: "Penggunaan Tinta MT 03", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkM_MT03", title: "M", group: "Penggunaan Tinta MT 03", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkY_MT03", title: "Y", group: "Penggunaan Tinta MT 03", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkK_MT03", title: "K", group: "Penggunaan Tinta MT 03", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkC_MT04", title: "C", group: "Penggunaan Tinta MT 04", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkM_MT04", title: "M", group: "Penggunaan Tinta MT 04", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkY_MT04", title: "Y", group: "Penggunaan Tinta MT 04", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkK_MT04", title: "K", group: "Penggunaan Tinta MT 04", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkC_MT05", title: "C", group: "Penggunaan Tinta MT 05", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkM_MT05", title: "M", group: "Penggunaan Tinta MT 05", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkY_MT05", title: "Y", group: "Penggunaan Tinta MT 05", width: 65, tipe: "number", desimal: 2, total: true },
+  { key: "inkK_MT05", title: "K", group: "Penggunaan Tinta MT 05", width: 65, tipe: "number", desimal: 2, total: true },
 ];
 
 const tableRef = ref<LaporanTableApi | null>(null);
@@ -166,17 +189,21 @@ const judulLaporan = computed(() => {
   return "Lap. Pemakaian Bahan";
 });
 
-const onExport = () => {
+const onExport = async () => {
   const { awal, akhir } = periodeTampil.value;
-  return tableRef.value?.exportToExcel({
-    fileName: `Pemakaian_Bahan_${awal}_sd_${akhir}`,
-    sheetName: "Pemakaian_Bahan",
-    judul: "LAPORAN PEMAKAIAN BAHAN & KONSUMSI TINTA (MMT)",
-    periode:
-      awal && akhir
-        ? `Periode: ${formatTanggal(awal)} s.d ${formatTanggal(akhir)}`
-        : undefined,
-  });
+  // Baris yang sedang tampil (ikut pencarian, filter dan urutan kolom)
+  const baris = tableRef.value?.getFilteredItems?.() ?? items.value ?? [];
+  if (!baris.length) {
+    toast.warning("Tidak ada data untuk diexport.");
+    return;
+  }
+  try {
+    await exportPemakaianBahanMmt(baris, awal, akhir);
+    toast.success("Berhasil export data.");
+  } catch (e) {
+    console.error(e);
+    toast.error("Terjadi kesalahan saat export.");
+  }
 };
 </script>
 
@@ -192,7 +219,7 @@ const onExport = () => {
     :items="items ?? []"
     :is-loading="isLoading"
     :can-export="canExport"
-    row-key="noSpk"
+    row-key="_key"
     search-placeholder="Cari SPK, order, mesin, barcode..."
     satuan="baris"
     @refresh="fetchData"

@@ -51,8 +51,4 @@ export const monitoringJadwalKirimMmtService = {
     }>("/mmt/laporan/monitoring-jadwal-kirim/laporan", { params });
     return Array.isArray(res.data) ? res.data : res.data?.data || [];
   },
-
-  deleteJadwalKirim(nomorKirim: string) {
-    return api.delete(`/mmt/laporan/monitoring-jadwal-kirim/${encodeURIComponent(nomorKirim)}`);
-  },
 };

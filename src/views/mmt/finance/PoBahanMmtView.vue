@@ -461,9 +461,6 @@ const getStatusColor = (status: string) => {
                                 </th>
                                 <th style="width: 130px">Kode Bahan</th>
                                 <th>Nama Bahan / Deskripsi</th>
-                                <th style="width: 70px" class="text-center">
-                                    Satuan
-                                </th>
                                 <th style="width: 80px" class="text-right">
                                     Qty PO
                                 </th>
@@ -499,9 +496,6 @@ const getStatusColor = (status: string) => {
                                     {{ d.kode }}
                                 </td>
                                 <td>{{ d.namaext || d.nama || "-" }}</td>
-                                <td class="text-center">
-                                    {{ d.Satuan || d.satuan || "-" }}
-                                </td>
                                 <td
                                     class="text-right font-weight-bold text-blue-darken-3"
                                 >
@@ -537,7 +531,7 @@ const getStatusColor = (status: string) => {
                             </tr>
                             <tr v-if="!detailCache[getItemNomor(item)]?.length">
                                 <td
-                                    colspan="11"
+                                    colspan="10"
                                     class="text-center text-grey pa-3"
                                 >
                                     Tidak ada data rincian item barang.

@@ -28,14 +28,10 @@ const filterState = ref({
   dtAkhir: ymd(sekarang),
   gdgKode: "WH-16",
   gdgNama: "Gudang Utama",
-  jenis: "SEMUA",
-  status: "SEMUA",
 });
 
 const gudangList = ref<GudangItem[]>([]);
 const showGudangLookup = ref(false);
-const semuaJenis = ref<string[]>([]);
-const semuaStatus = ref<string[]>([]);
 const periodeTampil = ref({ awal: "", akhir: "" });
 
 let lastFetchKey = "";
@@ -104,7 +100,7 @@ const onTanggalChange = () => {
 };
 
 const muatData = async (): Promise<LsBahanUtamaRow[]> => {
-  const { dtAwal, dtAkhir, gdgKode, jenis, status } = filterState.value;
+  const { dtAwal, dtAkhir, gdgKode } = filterState.value;
   if (!dtAwal || !dtAkhir) {
     toast.warning("Periode tanggal harus diisi.");
     return [];
@@ -140,32 +136,8 @@ const muatData = async (): Promise<LsBahanUtamaRow[]> => {
 
   periodeTampil.value = { awal: dtAwal, akhir: dtAkhir };
 
-  // Ambil semua opsi jenis & status unik dari data mentah sebelum filter
-  const jSet = new Set<string>();
-  const sSet = new Set<string>();
-  for (const r of raw) {
-    const j = String(
-      r.jb_nama ?? r.jenis ?? r.Jenis ?? r.brg_jenis ?? r.kategori ?? "",
-    ).trim();
-    if (j) jSet.add(j);
-    const s = String(r.status_barang ?? r.status ?? r.Status ?? "").trim();
-    if (s) sSet.add(s);
-  }
-  semuaJenis.value = Array.from(jSet).sort();
-  semuaStatus.value = Array.from(sSet).sort();
-
-  // Reset status jika nilai stale (mis. AKTIF dari sessionStorage lama) tidak ada di opsi
-  if (
-    filterState.value.status !== "SEMUA" &&
-    !semuaStatus.value.some(
-      (s) => s.toUpperCase() === filterState.value.status.toUpperCase(),
-    )
-  ) {
-    filterState.value.status = "SEMUA";
-  }
-
   // Normalisasi data
-  let data = raw.map((r: any) => {
+  const data = raw.map((r: any) => {
     const statusBrg = String(
       r.status_barang ?? r.status ?? r.Status ?? "",
     ).trim();
@@ -203,20 +175,6 @@ const muatData = async (): Promise<LsBahanUtamaRow[]> => {
       stok_akhir_nominal: Number(r.stok_akhir_nominal || 0),
     };
   });
-
-  // Filter jenis
-  if (jenis && jenis !== "SEMUA") {
-    data = data.filter(
-      (d) => d.jb_nama.toUpperCase() === jenis.toUpperCase(),
-    );
-  }
-
-  // Filter status
-  if (status && status !== "SEMUA") {
-    data = data.filter(
-      (d) => d.status_barang.toUpperCase() === status.toUpperCase(),
-    );
-  }
 
   return data;
 };
@@ -393,13 +351,11 @@ const kolom: LaporanKolom[] = [
 const tableRef = ref<LaporanTableApi<LsBahanUtamaRow> | null>(null);
 
 const bukaPrint = () => {
-  const { dtAwal, dtAkhir, gdgKode, jenis, status } = filterState.value;
+  const { dtAwal, dtAkhir, gdgKode } = filterState.value;
   const p = new URLSearchParams({
     startDate: dtAwal,
     endDate: dtAkhir,
     gdgKode: gdgKode || "WH-16",
-    jenis: jenis || "SEMUA",
-    status: status || "SEMUA",
   });
   window.open(
     `/laporan/produksi-mmt/ls-bahan-utama/print?${p.toString()}`,
@@ -498,30 +454,6 @@ const onExport = () => {
         </div>
       </div>
 
-      <div class="f-group">
-        <span class="f-label">Jenis</span>
-        <select
-          v-model="filterState.jenis"
-          class="f-inp f-select"
-          @change="fetchData"
-        >
-          <option value="SEMUA">SEMUA</option>
-          <option v-for="j in semuaJenis" :key="j" :value="j">{{ j }}</option>
-        </select>
-      </div>
-
-      <div class="f-group">
-        <span class="f-label">Status</span>
-        <select
-          v-model="filterState.status"
-          class="f-inp f-select"
-          @change="fetchData"
-        >
-          <option value="SEMUA">SEMUA</option>
-          <option v-for="s in semuaStatus" :key="s" :value="s">{{ s }}</option>
-        </select>
-      </div>
-
       <GudangLookupView
         :is-visible="showGudangLookup"
         mode="all"
@@ -556,10 +488,6 @@ const onExport = () => {
   font-size: 11px;
   background: white;
   outline: none;
-}
-.f-select {
-  cursor: pointer;
-  min-width: 120px;
 }
 .f-lookup {
   display: inline-flex;

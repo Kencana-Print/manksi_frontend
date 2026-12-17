@@ -39,9 +39,6 @@ export const laporanLhkService = {
       data: LhkDetailSpkRow[];
     }>("/mmt/laporan-lhk/detail-mesin", { params });
   },
-  getCrossTab(params: { month: number; year: number }) {
-    return api.get("/mmt/laporan-lhk/crosstab", { params });
-  },
   getAllDataForExport(params: { startDate: string; endDate: string; mesin?: string }) {
     return api.get<{ success: boolean; data: any[] }>("/mmt/laporan-lhk/export", { params });
   },
