@@ -167,7 +167,7 @@ onMounted(() => {
             <td class="cell-no">{{ idx + 1 }}</td>
             <td class="cell-spk">{{ item.SPK || "—" }}</td>
             <td class="cell-ket">{{ item.Keterangan || "—" }}</td>
-            <td class="cell-penerima">{{ item.Penerima || item.SPK || "—" }}</td>
+            <td class="cell-penerima">{{ item.Penerima || "—" }}</td>
           </tr>
           <tr v-if="!items || items.length === 0">
             <td colspan="4" class="cell-empty">Tidak ada rincian barang/dokumen.</td>
