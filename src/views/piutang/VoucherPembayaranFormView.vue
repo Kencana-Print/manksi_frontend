@@ -735,6 +735,8 @@ onMounted(async () => {
         MMT: "MMT",
         RET: "RTG",
         POE: "POE",
+        POJ: "POJ",
+        BPE: "BPE",
         PJG: "PJG",
         BPG: "BPG",
         POL: "POL",
@@ -1164,6 +1166,7 @@ const executeClose = () => {
                           <option value="BPJ">BPB Jasa</option>
                           <option value="MMT">BPB MMT</option>
                           <option value="BPE">BPB PO Ext MMT</option>
+                          <option value="POE">PO External MMT</option>
                           <option value="POJ">PO Jasa MMT</option>
                           <option value="BPG">BPB Non Bahan</option>
                           <option value="POL">Rekap Belanja</option>

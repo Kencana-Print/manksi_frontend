@@ -46,13 +46,17 @@ const config = computed(
 const punyaDetail = computed(() => TIPE_DENGAN_DETAIL.includes(props.type));
 const tipeSpk = computed(() => TIPE_SPK.includes(props.type));
 const tampilNamaSpk = computed(() => ["POE", "POJ"].includes(props.type));
+// PO/BPB MMT: tampilkan sisa yang masih bisa divoucherkan
+const tampilSisa = computed(() => TIPE_SPK.includes(props.type));
+const rupiah = (v: any) => Number(v || 0).toLocaleString("id-ID");
 // checkbox, nomor, tanggal, keterangan/SPK, supplier + kolom opsional
 const jumlahKolom = computed(
   () =>
     5 +
     (punyaDetail.value ? 1 : 0) +
     (props.type === "BPG" ? 1 : 0) +
-    (tampilNamaSpk.value ? 1 : 0),
+    (tampilNamaSpk.value ? 1 : 0) +
+    (tampilSisa.value ? 1 : 0),
 );
 
 const search = ref("");
@@ -222,6 +226,9 @@ watch(
                 <th v-if="tipeSpk">SPK</th>
                 <th v-if="tampilNamaSpk">Nama SPK</th>
                 <th>{{ type === "RES" ? "Ekspedisi" : "Supplier" }}</th>
+                <th v-if="tampilSisa" style="width: 110px; text-align: right">
+                  Sisa
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -261,6 +268,9 @@ watch(
                   <td v-if="tipeSpk">{{ n.Spk }}</td>
                   <td v-if="tampilNamaSpk">{{ n.NamaSpk }}</td>
                   <td>{{ n.Supplier }}</td>
+                  <td v-if="tampilSisa" style="text-align: right">
+                    {{ rupiah(n.Sisa) }}
+                  </td>
                 </tr>
 
                 <tr v-if="expandedNomor === n.Nomor" class="nm-detail-row">
