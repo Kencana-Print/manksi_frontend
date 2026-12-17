@@ -139,7 +139,7 @@ const tglOnly = (v: string | null | undefined) =>
   v ? formatTanggal(String(v).slice(0, 10)) : "";
 
 const labelStatus = (a: number) =>
-  Number(a) === 0 ? "Belum Muat" : Number(a) === 1 ? "Sudah Muat" : "Terkunci";
+  Number(a) === 0 ? "Belum Muat" : Number(a) === 1 ? "Sudah Muat" : "Batal";
 
 // --- EXPORT MASTER ---
 const kolomExportMaster: ExcelColumn[] = [

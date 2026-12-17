@@ -646,6 +646,14 @@ onMounted(async () => {
         </div>
 
         <div class="fg mt4">
+          <label class="lb w90"></label>
+          <span class="note"
+            >Gudang FG (GFG01) dipilih otomatis saat dijadikan SJ untuk SPK
+            baru.</span
+          >
+        </div>
+
+        <div class="fg mt4">
           <label class="lb w90">Keterangan</label>
           <input
             v-model="fd.Keterangan"

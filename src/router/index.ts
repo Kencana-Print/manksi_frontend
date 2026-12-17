@@ -267,6 +267,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/daftar/uom",
+      name: "MasterUom",
+      component: () => import("@/views/daftar/UomView.vue"),
+      meta: {
+        title: "Unit of Measurement",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "1332",
+      },
+    },
+    {
       path: "/daftar/supplier",
       name: "MasterSupplier",
       component: () => import("@/views/daftar/SupplierView.vue"),
@@ -2021,6 +2032,41 @@ const router = createRouter({
         requiresAuth: true,
         menuId: "574",
         browseRoute: "GudangScanMuat",
+      },
+    },
+    {
+      path: "/gudang/koreksi-fg",
+      name: "GudangKoreksiFg",
+      component: () => import("@/views/gudang/KoreksiFgView.vue"),
+      meta: {
+        title: "Koreksi FG",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "575",
+      },
+    },
+    {
+      path: "/gudang/koreksi-fg/form",
+      name: "GudangKoreksiFgForm",
+      component: () => import("@/views/gudang/KoreksiFgFormView.vue"),
+      meta: {
+        title: "Koreksi FG",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "575",
+        browseRoute: "GudangKoreksiFg",
+      },
+    },
+    {
+      path: "/gudang/koreksi-fg/form/:nomor",
+      name: "GudangKoreksiFgFormEdit",
+      component: () => import("@/views/gudang/KoreksiFgFormView.vue"),
+      meta: {
+        title: "Koreksi FG",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "575",
+        browseRoute: "GudangKoreksiFg",
       },
     },
 
