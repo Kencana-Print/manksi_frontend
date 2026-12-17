@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onActivated, computed } from "vue";
+import { ref, watch, onActivated, computed } from "vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
@@ -41,24 +41,22 @@ const formatDateLocal = (value?: string | Date) => {
   return `${year}-${month}-${day}`;
 };
 
-// filterState = satu-satunya sumber data periode (disimpan/dipulihkan BaseBrowse).
+const dtAwal = ref(formatDateLocal(firstDay));
+const dtAkhir = ref(formatDateLocal(today));
+
 const filterState = ref({
-  dtAwal: formatDateLocal(firstDay),
-  dtAkhir: formatDateLocal(today),
+  dtAwal: dtAwal.value,
+  dtAkhir: dtAkhir.value,
 });
 
-const dtAwal = computed({
-  get: () => filterState.value.dtAwal,
-  set: (v: string) => {
-    filterState.value.dtAwal = v;
+watch(
+  filterState,
+  (newVal) => {
+    if (newVal.dtAwal) dtAwal.value = newVal.dtAwal;
+    if (newVal.dtAkhir) dtAkhir.value = newVal.dtAkhir;
   },
-});
-const dtAkhir = computed({
-  get: () => filterState.value.dtAkhir,
-  set: (v: string) => {
-    filterState.value.dtAkhir = v;
-  },
-});
+  { deep: true },
+);
 
 // ⚠️ Kolom Customer/Alamat cuma tampil kalau user punya izin lihatCus
 // (user_lihat_cus, integer 0/1) — replikasi `if zcus=1` di Delphi.
@@ -109,7 +107,12 @@ const {
 } = useBrowse({
   menuId: "51",
   fetchApi: async () => {
-    const res = await mkbService.getBrowse(dtAwal.value, dtAkhir.value);
+    // Baca dari filterState (bukan dtAwal/dtAkhir): nilai hasil restore sessionStorage
+    // BaseBrowse langsung berlaku, tanpa menunggu watch sinkronisasi.
+    const res = await mkbService.getBrowse(
+      filterState.value.dtAwal,
+      filterState.value.dtAkhir,
+    );
     return res.data.data;
   },
   immediate: false,
@@ -117,8 +120,12 @@ const {
 
 onActivated(() => fetchData());
 
-// Ganti periode TIDAK auto-refresh: data dimuat ulang lewat tombol Refresh
-// (@refresh="fetchData" di BaseBrowse).
+// Ganti periode TIDAK auto-refresh: cukup sinkronkan ke filterState (disimpan
+// BaseBrowse). Data dimuat ulang lewat tombol Refresh (@refresh="fetchData").
+watch([dtAwal, dtAkhir], () => {
+  filterState.value.dtAwal = dtAwal.value;
+  filterState.value.dtAkhir = dtAkhir.value;
+});
 
 // ── EXPANDED ROWS LOGIC (DOUBLE API CALL) ──
 const expandedRows = ref<any[]>([]);
