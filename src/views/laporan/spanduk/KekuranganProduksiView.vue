@@ -19,7 +19,7 @@ import { formatTanggal } from "@/utils/dateFormat";
 const toast = useToast();
 
 // Konstanta hard-code di Delphi: kapasitas cetak (meter) per hari kerja
-const KAPASITAS_METER_PER_HARI = 7500;
+const KAPASITAS_METER_PER_HARI = 6000;
 
 interface PerusahaanPilihan {
   perush_kode: string;
