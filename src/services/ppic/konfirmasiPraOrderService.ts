@@ -6,6 +6,7 @@ export const konfirmasiPraOrderService = {
     endDate?: string;
     divisi?: string;
     status?: string;
+    workshop?: string;
   }) => api.get("/ppic/konfirmasi-pra-order", { params }),
 
   getDivisi: () => api.get("/ppic/konfirmasi-pra-order/divisi"),
