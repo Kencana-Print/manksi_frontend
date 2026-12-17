@@ -2,7 +2,7 @@
 import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
-import * as XLSX from "xlsx";
+import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { realisasiBahanService } from "@/services/garmen/realisasiBahanService";
@@ -12,7 +12,7 @@ import {
   IconPrinter,
   IconFileSpreadsheet,
 } from "@tabler/icons-vue";
-import { formatTanggal } from "@/utils/dateFormat";
+import { formatTanggal, formatTanggalSingkat } from "@/utils/dateFormat";
 
 const router = useRouter();
 const toast = useToast();
@@ -21,6 +21,8 @@ const getLocalDate = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+
+const browseRef = ref<{ getFilteredItems: () => any[] } | null>(null);
 
 // Filter hanya tanggal sesuai instruksi
 const filterState = ref({
@@ -160,6 +162,8 @@ const onPrint = () => {
 
 // --- EXPORT DETAIL ---
 const isExportingDetail = ref(false);
+const tglExport = (v: any) => (v ? formatTanggalSingkat(v) : "");
+
 const onExportDetail = async () => {
   if (!canExport.value) return toast.error("Anda tidak memiliki akses Export.");
 
@@ -169,23 +173,129 @@ const onExportDetail = async () => {
       filterState.value.startDate,
       filterState.value.endDate,
     );
-    const data = res.data.data;
 
-    if (data.length === 0) {
+    // Hanya realisasi yang tampil di browse (search + filter kolom ikut);
+    // baris Permintaan yang belum direalisasi tidak punya detail
+    const headerRows: any[] = (
+      browseRef.value?.getFilteredItems() ?? []
+    ).filter((r: any) => r.RowType !== "MINTA");
+
+    // Kelompokkan detail per Nomor realisasi
+    const detailByNomor = new Map<string, any[]>();
+    (res.data.data || []).forEach((d: any) => {
+      const arr = detailByNomor.get(d.Nomor) ?? [];
+      arr.push(d);
+      detailByNomor.set(d.Nomor, arr);
+    });
+
+    const combinedRows: any[] = [];
+    headerRows.forEach((h) => {
+      const details = detailByNomor.get(h.Nomor);
+      if (!details?.length) return;
+
+      // Data header hanya muncul di baris pertama tiap nomor
+      const masterCells = {
+        Nomor: h.Nomor,
+        Status: h.Aktif === "N" ? "Pasif" : "Aktif",
+        Tanggal: tglExport(h.Tanggal),
+        Jam: h.Jam || "",
+        NoMinta: h.NoMinta || "",
+        Gudang: h.Gudang || "",
+        GdgProduksi: h.GdgProduksi || "",
+        Keterangan: h.Keterangan || "",
+        Substitusi: h.AlasanBeda || "",
+        SPK: h.SPK || "",
+        NamaSPK: h.NamaSPK || "",
+        Jumlah: Number(h.Jumlah) || 0,
+        JmlOrder: Number(h.JmlOrder) || 0,
+        Usr: h.Usr || "",
+      };
+      const blankMaster = Object.fromEntries(
+        Object.keys(masterCells).map((k) => [k, ""]),
+      );
+
+      details.forEach((d, idx) => {
+        combinedRows.push({
+          ...(idx === 0 ? masterCells : blankMaster),
+          Kode: d.Kode,
+          NamaBahan: d.Nama || "",
+          Setting: d.Setting || "",
+          Satuan: d.Satuan || "",
+          Net: Number(d.Net) || 0,
+          Gross: Number(d.Gross) || 0,
+          KetItem: d.Keterangan || "",
+        });
+      });
+    });
+
+    if (!combinedRows.length) {
       toast.warning("Tidak ada data detail di periode ini.");
       return;
     }
 
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Detail_Realisasi");
-    XLSX.writeFile(
-      workbook,
-      `Detail_Realisasi_${filterState.value.startDate}.xlsx`,
+    const columns: ExcelColumn[] = [
+      { header: "Nomor", key: "Nomor", width: 18 },
+      { header: "Status", key: "Status", width: 9, align: "center" },
+      { header: "Tanggal", key: "Tanggal", width: 12, align: "center" },
+      { header: "Jam", key: "Jam", width: 10, align: "center" },
+      { header: "No. Minta", key: "NoMinta", width: 18 },
+      { header: "Gudang", key: "Gudang", width: 26 },
+      {
+        header: "Gdg Produksi",
+        key: "GdgProduksi",
+        width: 13,
+        align: "center",
+      },
+      { header: "Keterangan", key: "Keterangan", width: 28 },
+      { header: "Substitusi", key: "Substitusi", width: 24 },
+      { header: "SPK", key: "SPK", width: 20 },
+      { header: "Nama SPK", key: "NamaSPK", width: 32 },
+      {
+        header: "Jumlah",
+        key: "Jumlah",
+        width: 12,
+        align: "right",
+        numFmt: "#,##0.00",
+      },
+      {
+        header: "Jml Order",
+        key: "JmlOrder",
+        width: 12,
+        align: "right",
+        numFmt: "#,##0",
+      },
+      { header: "Usr", key: "Usr", width: 9, align: "center" },
+      { header: "Kode Bahan", key: "Kode", width: 16 },
+      { header: "Nama Bahan", key: "NamaBahan", width: 30 },
+      { header: "Setting", key: "Setting", width: 14 },
+      { header: "Satuan", key: "Satuan", width: 9, align: "center" },
+      {
+        header: "Net",
+        key: "Net",
+        width: 12,
+        align: "right",
+        numFmt: "#,##0.00",
+      },
+      {
+        header: "Gross",
+        key: "Gross",
+        width: 12,
+        align: "right",
+        numFmt: "#,##0.00",
+      },
+      { header: "Ket. Item", key: "KetItem", width: 28 },
+    ];
+
+    await exportExcelSingle(
+      `Realisasi_Permintaan_Detail_${filterState.value.startDate}_to_${filterState.value.endDate}.xlsx`,
+      "Detail Realisasi",
+      columns,
+      combinedRows,
+      `Rincian Realisasi Permintaan Bahan | Periode: ${tglExport(filterState.value.startDate)} s.d ${tglExport(filterState.value.endDate)}`,
     );
 
     toast.success("Berhasil export detail Excel.");
-  } catch (error: any) {
+  } catch {
     toast.error("Gagal export detail.");
   } finally {
     isExportingDetail.value = false;
@@ -261,6 +371,7 @@ const handleRowProps = (data: any) => {
 
 <template>
   <BaseBrowse
+    ref="browseRef"
     title="Realisasi Permintaan Bahan"
     menu-id="108"
     :icon="IconClipboardCheck"
