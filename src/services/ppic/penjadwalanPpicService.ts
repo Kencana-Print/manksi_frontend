@@ -100,6 +100,7 @@ export interface KaosanPlanningGroup {
   TotalQtyJadi: number;
   TotalSisa: number;
   PersenCapaian: number;
+  JumlahSelesai: number;
   Items: KaosanRow[];
 }
 export type KaosanCatatanJenis = "AUDITOR" | "PRODUKSI";

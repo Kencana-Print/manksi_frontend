@@ -69,7 +69,7 @@ const SUB_TAB: { key: KaosanSub; label: string }[] = [
   { key: "SELESAI", label: "Selesai" },
   { key: "SO_LAMA", label: "SO Lama" },
 ];
-const SUB_BERPERIODE: KaosanSub[] = ["SEMUA", "SELESAI"];
+const SUB_BERPERIODE: KaosanSub[] = ["SEMUA", "MONITORING_PLANNING", "SELESAI"];
 const COUNT_KOSONG: KaosanCounts = {
   SEMUA: 0,
   BELUM_PLANNING: 0,
@@ -236,6 +236,7 @@ const planningHeaders: KolomHeader[] = [
     width: "125px",
     align: "center",
   },
+  { title: "SELESAI", key: "JumlahSelesai", width: "75px", align: "center" },
   { title: "TOTAL PESAN", key: "TotalPesan", width: "95px", align: "end" },
   { title: "TARGET MINGGU", key: "TotalRencana", width: "110px", align: "end" },
   {
@@ -857,6 +858,10 @@ fetchData();
           <span v-if="!periodeBerlaku" class="f-note">
             Periode tidak berlaku di sub-tab ini
           </span>
+          <span v-else-if="isMonPlanning" class="f-note">
+            Periode memfilter SO Selesai (Berjalan &amp; Perlu Reschedule tetap
+            tampil)
+          </span>
           <input
             v-model="cari"
             type="text"
@@ -938,6 +943,11 @@ fetchData();
         :class="{ 'text-warning fw': Number(item.JumlahPerluReschedule) > 0 }"
       >
         {{ fmt(item.JumlahPerluReschedule) }}
+      </span>
+    </template>
+    <template #item.JumlahSelesai="{ item }">
+      <span :class="{ 'text-success fw': Number(item.JumlahSelesai) > 0 }">
+        {{ fmt(item.JumlahSelesai) }}
       </span>
     </template>
     <template #item.TotalPesan="{ item }">{{ fmt(item.TotalPesan) }}</template>
