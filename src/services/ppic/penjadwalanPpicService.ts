@@ -12,7 +12,7 @@ export type KaosanSub =
   | "SEMUA"
   | "BELUM_PLANNING"
   | "PERLU_RESCHEDULE"
-  | "MONITORING_PRODUKSI"
+  | "MONITORING_PLANNING"
   | "MONITORING_KONSELING"
   | "SELESAI"
   | "SO_LAMA";
@@ -73,11 +73,34 @@ export interface KaosanRow {
   ItemDc?: KaosanItemDc[];
   StokRiilDc?: number;
   Pareto?: boolean;
+  TglSpk?: string | null;
+  TglClosedSpk?: string | null;
+  QtyJadiAwal?: number;
+  QtySelesaiMinggu?: number;
+  PersenCapaian?: number;
+  AlasanKonseling?: string | null;
+  BisaAjukanClose?: boolean;
 }
 export interface KaosanPareto {
   kode: string;
   nama: string;
   qty: number;
+}
+export interface KaosanPlanningGroup {
+  PjwNomor: string;
+  PjwTgl1: string;
+  PjwTgl2: string;
+  JumlahItem: number;
+  JumlahBerjalan: number;
+  JumlahPerluReschedule: number;
+  TotalPesan: number;
+  TotalRencana: number;
+  TotalQtyJadiAwal: number;
+  TotalSelesaiMinggu: number;
+  TotalQtyJadi: number;
+  TotalSisa: number;
+  PersenCapaian: number;
+  Items: KaosanRow[];
 }
 export type KaosanCatatanJenis = "AUDITOR" | "PRODUKSI";
 export interface KaosanCatatan {
@@ -90,6 +113,8 @@ export interface KaosanCatatan {
 }
 export interface KaosanBrowseResult {
   Hari: string;
+  Groups?: KaosanPlanningGroup[];
+  TotalGroups?: number;
   Counts: KaosanCounts;
   Pareto: KaosanPareto[];
   Rows: KaosanRow[];
@@ -154,6 +179,8 @@ export const penjadwalanPpicService = {
     sub: KaosanSub;
     startDate: string;
     endDate: string;
+    page?: number;
+    limit?: number;
   }) {
     return api.get<{ data: KaosanBrowseResult }>("/ppic/penjadwalan/kaosan", {
       params,
@@ -370,4 +397,8 @@ export const penjadwalanPpicService = {
     api.post<{
       data: { id: number; nomor: string; jenis: KaosanCatatanJenis };
     }>("/ppic/penjadwalan-form/kaosan/konseling/catatan", payload),
+  closeKaosanSpkLama: (payload: { nomor: string; alasan?: string }) =>
+    api.post<{
+      data: { nomor: string; tglClosed: string; sisa: number; user: string };
+    }>("/ppic/penjadwalan-form/kaosan/close-spk-lama", payload),
 };

@@ -59,6 +59,11 @@ const props = withDefaults(
     selected?: any[];
     loadingDetails?: Set<string>;
     itemsPerPage?: number;
+    manualPagination?: boolean;
+    totalItems?: number;
+    page?: number;
+    perPageOptions?: number[];
+    showAllPerPage?: boolean;
     // Filter eksternal dari parent (misal: filterDate, filterStatus, dll)
     // BaseBrowse akan otomatis simpan & restore via sessionStorage
     filterState?: Record<string, any>;
@@ -91,6 +96,9 @@ const props = withDefaults(
     expanded: () => [],
     loadingDetails: () => new Set<string>(),
     itemsPerPage: 50,
+    manualPagination: false,
+    perPageOptions: () => [25, 50, 100, 200],
+    showAllPerPage: true,
     filterState: () => ({}),
   },
 );
@@ -112,6 +120,8 @@ const emit = defineEmits([
   "update:endDate",
   "update:filters",
   "update:filteredItems",
+  "update:page",
+  "update:itemsPerPage",
   "action:new",
   "action:add",
   "action:edit",
@@ -258,8 +268,8 @@ const saveState = () => {
       storageKey.value,
       JSON.stringify({
         search: search.value,
-        currentPage: currentPage.value,
-        perPage: perPage.value,
+        currentPage: props.manualPagination ? 1 : currentPage.value,
+        perPage: props.manualPagination ? props.itemsPerPage : perPage.value,
         filterState: props.filterState,
         columnFilters: serializedColumnFilters,
         colFilterSearch: colFilterSearch.value,
@@ -273,8 +283,34 @@ const saveState = () => {
 // ── State — di-restore dari session jika ada ──────────────────────────
 const saved = loadState();
 const search = ref<string>(saved?.search ?? "");
-const currentPage = ref<number>(saved?.currentPage ?? 1);
-const perPage = ref<number>(saved?.perPage ?? props.itemsPerPage);
+const currentPage = ref<number>(
+  props.manualPagination ? (props.page ?? 1) : (saved?.currentPage ?? 1),
+);
+const perPage = ref<number>(
+  props.manualPagination
+    ? props.itemsPerPage
+    : (saved?.perPage ?? props.itemsPerPage),
+);
+watch(
+  () => props.page,
+  (val) => {
+    if (
+      props.manualPagination &&
+      val !== undefined &&
+      val !== currentPage.value
+    ) {
+      currentPage.value = val;
+    }
+  },
+);
+watch(
+  () => props.itemsPerPage,
+  (val) => {
+    if (props.manualPagination && val !== perPage.value) {
+      perPage.value = val;
+    }
+  },
+);
 const deleteDialog = ref(false);
 const pendingDeleteItem = ref<any>(null);
 const columnFilters = ref<Record<string, Set<string>>>(
@@ -464,7 +500,7 @@ const toggleColFilter = (key: string, val: string) => {
   if (s.has(val)) s.delete(val);
   else s.add(val);
   columnFilters.value = { ...columnFilters.value };
-  currentPage.value = 1;
+  if (!props.manualPagination) currentPage.value = 1;
 };
 
 // Ketik di search box dropdown → langsung terapkan sebagai filter kolom
@@ -483,7 +519,7 @@ const onColSearchInput = (key: string, val: string) => {
     columnFilters.value[key] = new Set(allVals);
   }
   columnFilters.value = { ...columnFilters.value };
-  currentPage.value = 1;
+  if (!props.manualPagination) currentPage.value = 1;
 };
 
 // Pilih semua = Set berisi semua nilai = tidak ada filter
@@ -492,14 +528,14 @@ const selectAllCol = (key: string) => {
   const allVals = uniqueValuesPerCol.value[key] ?? [];
   columnFilters.value[key] = new Set(allVals);
   columnFilters.value = { ...columnFilters.value };
-  currentPage.value = 1;
+  if (!props.manualPagination) currentPage.value = 1;
 };
 
 // Sembunyikan semua = Set kosong = tidak ada yang lolos
 const hideAllCol = (key: string) => {
   columnFilters.value[key] = new Set();
   columnFilters.value = { ...columnFilters.value };
-  currentPage.value = 1;
+  if (!props.manualPagination) currentPage.value = 1;
 };
 
 // Buka/tutup dropdown filter kolom
@@ -743,13 +779,21 @@ const fmtSummaryVal = (v: number) =>
   new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(
     Math.round(v),
   );
-const totalItems = computed(() => filteredItems.value.length);
+const totalItems = computed(() =>
+  props.manualPagination
+    ? (props.totalItems ?? filteredItems.value.length)
+    : filteredItems.value.length,
+);
 const totalPages = computed(() => {
   if (perPage.value === -1) return 1;
   return Math.max(1, Math.ceil(totalItems.value / perPage.value));
 });
 const pageStart = computed(() =>
-  totalItems.value === 0 ? 0 : (currentPage.value - 1) * perPage.value + 1,
+  totalItems.value === 0
+    ? 0
+    : perPage.value === -1
+      ? 1
+      : (currentPage.value - 1) * perPage.value + 1,
 );
 const pageEnd = computed(() => {
   if (perPage.value === -1) return totalItems.value;
@@ -767,7 +811,17 @@ const visiblePages = computed(() => {
 });
 
 const goToPage = (p: number) => {
-  currentPage.value = Math.max(1, Math.min(p, totalPages.value));
+  const target = Math.max(1, Math.min(p, totalPages.value));
+  currentPage.value = target;
+  if (props.manualPagination) emit("update:page", target);
+};
+
+const onPerPageChange = () => {
+  currentPage.value = 1;
+  if (props.manualPagination) {
+    emit("update:itemsPerPage", perPage.value);
+    emit("update:page", 1);
+  }
 };
 
 const jumpPageInput = ref<number | null>(null);
@@ -780,11 +834,12 @@ const onJumpPage = () => {
 
 const onSearch = (val: string) => {
   search.value = val;
-  currentPage.value = 1;
+  if (!props.manualPagination) currentPage.value = 1;
 };
 
 const pagedItems = computed(() => {
-  if (perPage.value === -1) return filteredItems.value;
+  if (props.manualPagination || perPage.value === -1)
+    return filteredItems.value;
   const start = (currentPage.value - 1) * perPage.value;
   return filteredItems.value.slice(start, start + perPage.value);
 });
@@ -1107,6 +1162,7 @@ const onColPointerUp = () => {
 watch(
   () => filteredItems.value.length,
   () => {
+    if (props.manualPagination) return;
     // Reset ke halaman 1 jika halaman sekarang melebihi total halaman
     if (currentPage.value > totalPages.value) {
       currentPage.value = 1;
@@ -1317,7 +1373,7 @@ watch(
             density="compact"
             fixed-header
             hide-default-footer
-            :items-per-page="perPage"
+            :items-per-page="manualPagination ? -1 : perPage"
             class="base-table"
             :row-props="resolvedRowProps"
             @click:row="handleRowClick"
@@ -1665,12 +1721,12 @@ watch(
           <select
             v-model.number="perPage"
             class="per-page-select"
-            @change="currentPage = 1"
+            @change="onPerPageChange"
           >
-            <option v-for="n in [25, 50, 100, 200]" :key="n" :value="n">
+            <option v-for="n in perPageOptions" :key="n" :value="n">
               {{ n }}
             </option>
-            <option :value="-1">Semua</option>
+            <option v-if="showAllPerPage" :value="-1">Semua</option>
           </select>
         </div>
       </div>

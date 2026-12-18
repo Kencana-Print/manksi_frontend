@@ -10068,7 +10068,6 @@ const sisaClass = (item: any) => {
       </div>
     </template>
   </v-card>
-
 </div>
 
 <!-- Card 3: Total Invoice Keseluruhan (Full Width) -->

@@ -16,11 +16,14 @@ import {
   type KaosanStatus,
   type KaosanProgres,
   type KaosanTanggalResult,
+  type KaosanPlanningGroup,
 } from "@/services/ppic/penjadwalanPpicService";
 import {
   IconCalendarWeek,
   IconArrowLeft,
   IconFileExport,
+  IconLock,
+  IconX,
 } from "@tabler/icons-vue";
 import { formatTanggalSingkat as formatTanggal } from "@/utils/dateFormat";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
@@ -35,6 +38,11 @@ interface KaosanRowView extends KaosanRow {
   KnsStatus: string;
   KnsTglClose: string | null;
   KnsCatatan: number;
+  KnsAlasan: string;
+}
+interface KaosanPlanningGroupView extends Omit<KaosanPlanningGroup, "Items"> {
+  Periode: string;
+  Items: KaosanRowView[];
 }
 interface KolomHeader {
   title: string;
@@ -43,7 +51,10 @@ interface KolomHeader {
   align?: "start" | "center" | "end";
 }
 interface RowCtx {
-  item: KaosanRow | { raw: KaosanRow };
+  item: KaosanRowView | { raw: KaosanRowView };
+}
+interface GroupRowCtx {
+  item: KaosanPlanningGroupView | { raw: KaosanPlanningGroupView };
 }
 
 const emit = defineEmits<{ (e: "kembali"): void }>();
@@ -53,7 +64,7 @@ const SUB_TAB: { key: KaosanSub; label: string }[] = [
   { key: "SEMUA", label: "Semua" },
   { key: "BELUM_PLANNING", label: "Belum Planning" },
   { key: "PERLU_RESCHEDULE", label: "Perlu Reschedule" },
-  { key: "MONITORING_PRODUKSI", label: "Monitoring Produksi" },
+  { key: "MONITORING_PLANNING", label: "Monitoring Planning" },
   { key: "MONITORING_KONSELING", label: "Monitoring Konseling" },
   { key: "SELESAI", label: "Selesai" },
   { key: "SO_LAMA", label: "SO Lama" },
@@ -63,7 +74,7 @@ const COUNT_KOSONG: KaosanCounts = {
   SEMUA: 0,
   BELUM_PLANNING: 0,
   PERLU_RESCHEDULE: 0,
-  MONITORING_PRODUKSI: 0,
+  MONITORING_PLANNING: 0,
   MONITORING_KONSELING: 0,
   SELESAI: 0,
   SO_LAMA: 0,
@@ -99,6 +110,7 @@ const KNS_WARNA: Record<string, string> = {
   CLOSE: "grey",
   SELESAI: "success",
 };
+const MAKS_ALASAN_CLOSE = 500;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const toLocalDate = (d: Date) =>
@@ -116,16 +128,46 @@ const endDate = ref(
 const cari = ref("");
 
 const rows = ref<KaosanRowView[]>([]);
+const groups = ref<KaosanPlanningGroupView[]>([]);
+const totalGroups = ref(0);
+const planningPage = ref(1);
+const planningLimit = ref(10);
+const expandedGroups = ref<KaosanPlanningGroupView[]>([]);
 const counts = ref<KaosanCounts>({ ...COUNT_KOSONG });
 const pareto = ref<KaosanPareto[]>([]);
 const hari = ref("");
 const isLoading = ref(false);
-const selected = ref<KaosanRowView[]>([]);
+const selected = ref<(KaosanRowView | KaosanPlanningGroupView)[]>([]);
+
 const dialogTanggal = ref(false);
 const dialogMode = ref<"PLANNING" | "RESCHEDULE">("PLANNING");
 const dialogRow = ref<KaosanRow | null>(null);
 
+const dialogCloseSpk = ref(false);
+const rowCloseSpk = ref<KaosanRowView | null>(null);
+const closeAlasan = ref("");
+const isClosingSpk = ref(false);
+
+const isMonPlanning = computed(() => sub.value === "MONITORING_PLANNING");
 const periodeBerlaku = computed(() => SUB_BERPERIODE.includes(sub.value));
+const browseStorageId = computed(() =>
+  isMonPlanning.value ? "176_kaosan_planning" : "176_kaosan",
+);
+
+const fmt = (n: number | string | null | undefined) =>
+  (Number(n) || 0).toLocaleString("id-ID");
+const fmtPersen = (n: number | null | undefined) =>
+  `${(Number(n) || 0).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
+const fmtTgl = (v: string | null | undefined) => (v ? formatTanggal(v) : "-");
+const fmtMinggu = (a?: string, b?: string) =>
+  a ? `${formatTanggal(a)} – ${formatTanggal(b ?? a)}` : "-";
+const warnaPersen = (p: number) =>
+  p >= 100 ? "success" : p >= 70 ? "warning" : p > 0 ? "info" : "grey";
+const formatAlasanKonseling = (v?: string | null) => {
+  if (!v) return "";
+  if (v === "RESCHEDULE_LEWAT") return "Reschedule Lewat";
+  return v.replace(/_/g, " ");
+};
 
 const ringkas = (items: KaosanItemDc[] | undefined, f: "warna" | "bahan") =>
   [...new Set((items ?? []).map((i) => i[f]).filter(Boolean))].join(", ");
@@ -141,119 +183,85 @@ const toView = (r: KaosanRow): KaosanRowView => ({
   KnsStatus: r.Konseling?.Status ?? "",
   KnsTglClose: r.Konseling?.TglClose ?? null,
   KnsCatatan: r.Konseling?.JumlahCatatan ?? 0,
+  KnsAlasan: formatAlasanKonseling(r.AlasanKonseling),
 });
 
-// ── Monitoring Produksi: baca per minggu ──
-const isMonProduksi = computed(() => sub.value === "MONITORING_PRODUKSI");
-const mingguFilter = ref("");
+const toGroupView = (g: KaosanPlanningGroup): KaosanPlanningGroupView => ({
+  ...g,
+  Periode: fmtMinggu(g.PjwTgl1, g.PjwTgl2),
+  Items: (g.Items ?? []).map(toView),
+});
 
-const nomorKk = (r: KaosanRow): string => {
-  const v = (r as unknown as Record<string, unknown>).PjwNomor;
-  return typeof v === "string" ? v : "";
+const cocokCariRow = (r: KaosanRowView, q: string) =>
+  [r.Nomor, r.Nama, r.SpkRef ?? "", r.Warna, r.BahanKain].some((v) =>
+    v.toLowerCase().includes(q),
+  );
+
+const filterGroups = (list: KaosanPlanningGroupView[], rawQ: string) => {
+  const q = rawQ.trim().toLowerCase();
+  if (!q) return list;
+  const out: KaosanPlanningGroupView[] = [];
+  for (const g of list) {
+    const headerMatch = [g.PjwNomor, g.PjwTgl1, g.PjwTgl2].some((v) =>
+      (v ?? "").toLowerCase().includes(q),
+    );
+    if (headerMatch) {
+      out.push(g);
+      continue;
+    }
+    const matchedItems = g.Items.filter((r) => cocokCariRow(r, q));
+    if (matchedItems.length) {
+      out.push({ ...g, Items: matchedItems });
+    }
+  }
+  return out;
 };
 
-const hasilCari = computed(() => {
+const tampil = computed(() => {
   const q = cari.value.trim().toLowerCase();
   if (!q) return rows.value;
-  return rows.value.filter((r) =>
-    [r.Nomor, r.Nama, r.SpkRef ?? "", r.Warna, r.BahanKain].some((v) =>
-      v.toLowerCase().includes(q),
-    ),
-  );
+  return rows.value.filter((r) => cocokCariRow(r, q));
 });
 
-interface RingkasMinggu {
-  kunci: string;
-  judul: string;
-  jumlah: number;
-  pesan: number;
-  jadi: number;
-  sisa: number;
-  persen: number;
-}
+const tampilGroups = computed(() => filterGroups(groups.value, cari.value));
 
-const ringkasMinggu = computed<RingkasMinggu[]>(() => {
-  if (!isMonProduksi.value) return [];
-  const m = new Map<string, RingkasMinggu>();
-  const jadiDipakai = new Map<string, number>();
-  for (const r of hasilCari.value) {
-    const kunci = r.PjwTgl1 ?? "";
-    let w = m.get(kunci);
-    if (!w) {
-      const periode = fmtMinggu(r.PjwTgl1, r.PjwTgl2);
-      const kk = nomorKk(r);
-      w = {
-        kunci,
-        judul: kk ? `${kk} · ${periode}` : periode,
-        jumlah: 0,
-        pesan: 0,
-        jadi: 0,
-        sisa: 0,
-        persen: 0,
-      };
-      m.set(kunci, w);
-    }
-    const pesan = Number(r.QtyPesan) || 0;
-    const jadi = Number(r.QtyJadi) || 0;
-    w.jumlah += 1;
-    w.pesan += pesan;
-    w.jadi += jadi;
-    w.sisa += Number(r.SisaKurang) || 0;
-    jadiDipakai.set(
-      kunci,
-      (jadiDipakai.get(kunci) ?? 0) + Math.min(jadi, pesan),
-    );
-  }
-  for (const w of m.values()) {
-    w.persen =
-      w.pesan > 0 ? ((jadiDipakai.get(w.kunci) ?? 0) / w.pesan) * 100 : 0;
-  }
-  return [...m.values()].sort((a, b) => a.kunci.localeCompare(b.kunci));
-});
-
-// Minggu yang dipilih hilang dari data (ganti tab/periode/cari) -> kembali ke semua minggu
-watch(ringkasMinggu, (list) => {
-  if (mingguFilter.value && !list.some((w) => w.kunci === mingguFilter.value)) {
-    mingguFilter.value = "";
-  }
-});
-
-const tampil = computed(() => {
-  if (!isMonProduksi.value) return hasilCari.value;
-  const data = mingguFilter.value
-    ? hasilCari.value.filter((r) => (r.PjwTgl1 ?? "") === mingguFilter.value)
-    : hasilCari.value;
-  return [...data].sort(
-    (a, b) =>
-      (a.PjwTgl1 ?? "").localeCompare(b.PjwTgl1 ?? "") ||
-      a.Nomor.localeCompare(b.Nomor),
-  );
-});
-
-const indeksMinggu = computed(() => {
-  const m = new Map<string, number>();
-  ringkasMinggu.value.forEach((w, i) => m.set(w.kunci, i));
-  return m;
-});
-
-// Nomor baris pertama tiap minggu (untuk garis pemisah)
-const barisPertamaMinggu = computed(() => {
-  const s = new Set<string>();
-  let sebelumnya: string | null = null;
-  for (const r of tampil.value) {
-    const k = r.PjwTgl1 ?? "";
-    if (k !== sebelumnya) s.add(r.Nomor);
-    sebelumnya = k;
-  }
-  return s;
-});
+const planningHeaders: KolomHeader[] = [
+  { title: "NOMOR", key: "PjwNomor", width: "190px" },
+  { title: "PERIODE", key: "Periode", width: "160px", align: "center" },
+  { title: "JML ITEM", key: "JumlahItem", width: "75px", align: "center" },
+  { title: "BERJALAN", key: "JumlahBerjalan", width: "80px", align: "center" },
+  {
+    title: "PERLU RESCHEDULE",
+    key: "JumlahPerluReschedule",
+    width: "125px",
+    align: "center",
+  },
+  { title: "TOTAL PESAN", key: "TotalPesan", width: "95px", align: "end" },
+  { title: "TARGET MINGGU", key: "TotalRencana", width: "110px", align: "end" },
+  {
+    title: "JADI AWAL",
+    key: "TotalQtyJadiAwal",
+    width: "90px",
+    align: "end",
+  },
+  {
+    title: "SELESAI MINGGU",
+    key: "TotalSelesaiMinggu",
+    width: "115px",
+    align: "end",
+  },
+  { title: "TOTAL JADI", key: "TotalQtyJadi", width: "90px", align: "end" },
+  { title: "TOTAL SISA", key: "TotalSisa", width: "90px", align: "end" },
+  { title: "CAPAIAN", key: "PersenCapaian", width: "95px", align: "center" },
+];
 
 const headers = computed<KolomHeader[]>(() => {
   const isDc = tab.value === "DC";
   const lama = sub.value === "SO_LAMA";
+  const selesai = sub.value === "SELESAI";
   const h: KolomHeader[] = [
     { title: "NOMOR", key: "Nomor", width: "150px" },
-    { title: "AKSI", key: "Aksi", width: "150px", align: "center" },
+    { title: "AKSI", key: "Aksi", width: "210px", align: "center" },
     { title: "NAMA", key: "Nama", width: "220px" },
   ];
   if (isDc) {
@@ -270,10 +278,24 @@ const headers = computed<KolomHeader[]>(() => {
       align: "center",
     });
   }
-  h.push(
-    { title: "TGL SO", key: "Tanggal", width: "90px", align: "center" },
-    { title: "DATELINE", key: "Dateline", width: "90px", align: "center" },
-  );
+  h.push({ title: "TGL SO", key: "Tanggal", width: "90px", align: "center" });
+  if (lama) {
+    h.push({ title: "TGL SPK", key: "TglSpk", width: "90px", align: "center" });
+  }
+  h.push({
+    title: "DATELINE",
+    key: "Dateline",
+    width: "90px",
+    align: "center",
+  });
+  if (selesai) {
+    h.push({
+      title: "TGL CLOSED",
+      key: "TglClosedSpk",
+      width: "95px",
+      align: "center",
+    });
+  }
   if (!lama) {
     h.push(
       {
@@ -341,6 +363,12 @@ const headers = computed<KolomHeader[]>(() => {
         align: "center",
       },
       {
+        title: "ALASAN KONSELING",
+        key: "KnsAlasan",
+        width: "130px",
+        align: "center",
+      },
+      {
         title: "TGL CLOSE",
         key: "KnsTglClose",
         width: "90px",
@@ -355,6 +383,8 @@ const headers = computed<KolomHeader[]>(() => {
 let reqSeq = 0;
 const fetchData = async () => {
   const seq = ++reqSeq;
+  const monPlanning = isMonPlanning.value;
+  const expandedKeys = new Set(expandedGroups.value.map((g) => g.PjwNomor));
   isLoading.value = true;
   selected.value = [];
   try {
@@ -363,16 +393,34 @@ const fetchData = async () => {
       sub: sub.value,
       startDate: startDate.value,
       endDate: endDate.value,
+      ...(monPlanning
+        ? { page: planningPage.value, limit: planningLimit.value }
+        : {}),
     });
-    if (seq !== reqSeq) return; // respons basi dari pilihan sebelumnya
+    if (seq !== reqSeq) return;
     const d = res.data.data;
     hari.value = d.Hari;
     counts.value = d.Counts;
     pareto.value = d.Pareto;
     rows.value = d.Rows.map(toView);
+    if (monPlanning) {
+      const nextGroups = (d.Groups ?? []).map(toGroupView);
+      groups.value = nextGroups;
+      totalGroups.value = d.TotalGroups ?? nextGroups.length;
+      expandedGroups.value = expandedKeys.size
+        ? nextGroups.filter((g) => expandedKeys.has(g.PjwNomor))
+        : [];
+    } else {
+      groups.value = [];
+      totalGroups.value = 0;
+      expandedGroups.value = [];
+    }
   } catch (e) {
     if (seq !== reqSeq) return;
     rows.value = [];
+    groups.value = [];
+    totalGroups.value = 0;
+    expandedGroups.value = [];
     const msg = (e as { response?: { data?: { message?: string } } }).response
       ?.data?.message;
     toast.error(msg || "Gagal memuat data Komitmen Kirim Kaosan");
@@ -382,14 +430,34 @@ const fetchData = async () => {
 };
 
 let timer: ReturnType<typeof setTimeout> | null = null;
-watch([tab, sub, startDate, endDate], () => {
-  mingguFilter.value = "";
+const scheduleFetch = (delay = 0) => {
   if (timer) clearTimeout(timer);
-  timer = setTimeout(fetchData, 300);
+  timer = setTimeout(fetchData, delay);
+};
+
+watch([tab, sub, startDate, endDate], () => {
+  planningPage.value = 1;
+  expandedGroups.value = [];
+  scheduleFetch(300);
 });
+
+const onPlanningPageChange = (p: number) => {
+  if (p === planningPage.value) return;
+  planningPage.value = p;
+  expandedGroups.value = [];
+  scheduleFetch(0);
+};
+
+const onPlanningLimitChange = (l: number) => {
+  planningLimit.value = l;
+  planningPage.value = 1;
+  expandedGroups.value = [];
+  scheduleFetch(0);
+};
+
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer);
-  reqSeq++; // abaikan respons yang masih di jalan
+  reqSeq++;
 });
 
 const rowPropsFn = (data: RowCtx) => {
@@ -400,14 +468,19 @@ const rowPropsFn = (data: RowCtx) => {
   return {};
 };
 
-const fmt = (n: number | string | null | undefined) =>
-  (Number(n) || 0).toLocaleString("id-ID");
-const fmtTgl = (v: string | null | undefined) => (v ? formatTanggal(v) : "-");
-const fmtMinggu = (a?: string, b?: string) =>
-  a ? `${formatTanggal(a)} – ${formatTanggal(b ?? a)}` : "-";
+const detailRowClass = (r: KaosanRowView) => {
+  if (r.Status === "KONSELING") return "row-konseling";
+  if (r.Pareto) return "row-pareto";
+  if (r.Closed) return "text-grey-darken-1";
+  return "";
+};
 
-// Tombol aksi hanya tampil bila secara status masih bisa diubah.
-// Aturan akhir tetap di backend (otorisasi bagian, Konseling, selesai).
+const planningRowPropsFn = (data: GroupRowCtx) => {
+  const g = "raw" in data.item ? data.item.raw : data.item;
+  if (g.JumlahPerluReschedule > 0) return { class: "row-reschedule" };
+  return {};
+};
+
 const bisaUbah = (r: KaosanRow) =>
   !r.Closed &&
   r.Status !== "SELESAI" &&
@@ -436,6 +509,33 @@ const setelahSimpan = (res: KaosanTanggalResult) => {
   fetchData();
 };
 
+const bukaCloseSpk = (r: KaosanRowView) => {
+  rowCloseSpk.value = r;
+  closeAlasan.value = "";
+  dialogCloseSpk.value = true;
+};
+
+const konfirmasiCloseSpk = async () => {
+  if (!rowCloseSpk.value || closeAlasan.value.length > MAKS_ALASAN_CLOSE)
+    return;
+  isClosingSpk.value = true;
+  try {
+    await penjadwalanPpicService.closeKaosanSpkLama({
+      nomor: rowCloseSpk.value.Nomor,
+      alasan: closeAlasan.value.trim() || undefined,
+    });
+    toast.success(`SPK ${rowCloseSpk.value.Nomor} berhasil di-close.`);
+    dialogCloseSpk.value = false;
+    fetchData();
+  } catch (e) {
+    const msg = (e as { response?: { data?: { message?: string } } }).response
+      ?.data?.message;
+    toast.error(msg || "Gagal meng-close SPK lama.");
+  } finally {
+    isClosingSpk.value = false;
+  }
+};
+
 const dialogCatatan = ref(false);
 const rowCatatan = ref<KaosanRowView | null>(null);
 const bukaCatatan = (r: KaosanRowView) => {
@@ -443,12 +543,14 @@ const bukaCatatan = (r: KaosanRowView) => {
   dialogCatatan.value = true;
 };
 
-// ── Export Excel: isi grid yang sedang tampil ──
+// ── Export Excel ──
 const isExporting = ref(false);
 
 const KOLOM_TANGGAL = new Set([
   "Tanggal",
+  "TglSpk",
   "Dateline",
+  "TglClosedSpk",
   "TglPlanning",
   "TglReschedule",
   "KnsTglMasuk",
@@ -456,9 +558,13 @@ const KOLOM_TANGGAL = new Set([
 ]);
 const KOLOM_ANGKA = new Set([
   "QtyPesan",
+  "QtyJadiAwal",
   "QtyJadi",
   "SisaKurang",
   "Rencana",
+  "QtySelesaiMinggu",
+  "PersenCapaian",
+  "HeaderPersenCapaian",
   "StokRiilDc",
   "KnsQtyJadi",
   "KnsUmurSo",
@@ -474,6 +580,7 @@ const nilaiExport = (r: KaosanRowView, key: string): string | number => {
   if (key === "Pareto") return r.Pareto ? "PARETO" : "";
   if (key === "StatusProgres") return PROGRES_LABEL[r.StatusProgres];
   if (key === "Status") return STATUS_LABEL[r.Status];
+  if (key === "KnsAlasan") return r.KnsAlasan;
   const v: unknown = r[key as keyof KaosanRowView];
   if (KOLOM_TANGGAL.has(key))
     return typeof v === "string" && v ? formatTanggal(v) : "";
@@ -496,30 +603,178 @@ const kolomExport = computed<ExcelColumn[]>(() => {
     if (h.align === "end") kol.align = "right";
     if (KOLOM_ANGKA.has(h.key)) kol.numFmt = "#,##0";
     cols.push(kol);
-    // Sumber (SO / SPK) tampil sebagai chip di grid; di Excel jadi kolom sendiri
     if (h.key === "Nomor")
       cols.push({ header: "SUMBER", key: "Sumber", width: 9, align: "center" });
   }
   return cols;
 });
 
-const onExport = async () => {
-  const data = tampil.value;
-  if (!data.length) {
-    toast.warning("Tidak ada data untuk diekspor.");
-    return;
+const kolomExportPlanning = computed<ExcelColumn[]>(() => {
+  const isDc = tab.value === "DC";
+  const cols: ExcelColumn[] = [
+    { header: "HEADER MINGGU", key: "HeaderNomor", width: 24 },
+    {
+      header: "PERIODE",
+      key: "HeaderPeriode",
+      width: 24,
+      align: "center",
+    },
+    {
+      header: "CAPAIAN MINGGU (%)",
+      key: "HeaderPersenCapaian",
+      width: 16,
+      align: "right",
+      numFmt: "0.0",
+    },
+    { header: "NOMOR", key: "Nomor", width: 22 },
+    { header: "SUMBER", key: "Sumber", width: 9, align: "center" },
+    { header: "NAMA", key: "Nama", width: 30 },
+  ];
+  if (isDc) {
+    cols.push(
+      { header: "WARNA", key: "Warna", width: 16 },
+      { header: "BAHAN KAIN", key: "BahanKain", width: 18 },
+    );
   }
+  cols.push(
+    { header: "TGL SO", key: "Tanggal", width: 13, align: "center" },
+    { header: "DATELINE", key: "Dateline", width: 13, align: "center" },
+    { header: "TGL PLANNING", key: "TglPlanning", width: 14, align: "center" },
+    {
+      header: "TGL RESCHEDULE",
+      key: "TglReschedule",
+      width: 15,
+      align: "center",
+    },
+    {
+      header: "QTY PESAN",
+      key: "QtyPesan",
+      width: 12,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "QTY JADI AWAL",
+      key: "QtyJadiAwal",
+      width: 13,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "QTY JADI",
+      key: "QtyJadi",
+      width: 12,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "SISA",
+      key: "SisaKurang",
+      width: 10,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "RENCANA",
+      key: "Rencana",
+      width: 12,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "SELESAI MINGGU",
+      key: "QtySelesaiMinggu",
+      width: 14,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "CAPAIAN (%)",
+      key: "PersenCapaian",
+      width: 12,
+      align: "right",
+      numFmt: "0.0",
+    },
+  );
+  if (isDc) {
+    cols.push(
+      {
+        header: "STOK RIIL DC",
+        key: "StokRiilDc",
+        width: 14,
+        align: "right",
+        numFmt: "#,##0",
+      },
+      { header: "PARETO", key: "Pareto", width: 10, align: "center" },
+    );
+  }
+  cols.push(
+    { header: "PROGRES", key: "StatusProgres", width: 13, align: "center" },
+    { header: "STATUS", key: "Status", width: 16, align: "center" },
+  );
+  return cols;
+});
+
+const onExport = async () => {
   isExporting.value = true;
   try {
+    const label = SUB_TAB.find((s) => s.key === sub.value)?.label ?? sub.value;
+    const namaFile = `Komitmen_Kirim_Kaosan_${tab.value}_${sub.value}_${hari.value || toLocalDate(now)}.xlsx`;
+
+    if (isMonPlanning.value) {
+      let sumberGroups = groups.value;
+      if (totalGroups.value > groups.value.length) {
+        const resAll = await penjadwalanPpicService.getKaosanBrowse({
+          tab: tab.value,
+          sub: sub.value,
+          startDate: startDate.value,
+          endDate: endDate.value,
+        });
+        sumberGroups = (resAll.data.data.Groups ?? []).map(toGroupView);
+      }
+      const filtered = filterGroups(sumberGroups, cari.value);
+      if (!filtered.length) {
+        toast.warning("Tidak ada data untuk diekspor.");
+        return;
+      }
+      const kolom = kolomExportPlanning.value;
+      const exportRows: Record<string, string | number>[] = [];
+      for (const g of filtered) {
+        for (const r of g.Items) {
+          const o: Record<string, string | number> = {};
+          for (const k of kolom) {
+            if (k.key === "HeaderNomor") o[k.key] = g.PjwNomor;
+            else if (k.key === "HeaderPeriode") o[k.key] = g.Periode;
+            else if (k.key === "HeaderPersenCapaian")
+              o[k.key] = Number(g.PersenCapaian) || 0;
+            else o[k.key] = nilaiExport(r, k.key);
+          }
+          exportRows.push(o);
+        }
+      }
+      await exportExcelSingle(
+        namaFile,
+        `${tab.value} - ${label}`,
+        kolom,
+        exportRows,
+      );
+      toast.success("Berhasil export Komitmen Kirim Kaosan.");
+      return;
+    }
+
+    const data = tampil.value;
+    if (!data.length) {
+      toast.warning("Tidak ada data untuk diekspor.");
+      return;
+    }
     const kolom = kolomExport.value;
     const exportRows = data.map((r) => {
       const o: Record<string, string | number> = {};
       for (const k of kolom) o[k.key] = nilaiExport(r, k.key);
       return o;
     });
-    const label = SUB_TAB.find((s) => s.key === sub.value)?.label ?? sub.value;
     await exportExcelSingle(
-      `Komitmen_Kirim_Kaosan_${tab.value}_${sub.value}_${hari.value || toLocalDate(now)}.xlsx`,
+      namaFile,
       `${tab.value} - ${label}`,
       kolom,
       exportRows,
@@ -538,21 +793,33 @@ fetchData();
 
 <template>
   <BaseBrowse
+    :key="browseStorageId"
     class="kk-browse"
     title="Komitmen Kirim Kaosan"
     menu-id="176"
+    :storage-id="browseStorageId"
     :icon="IconCalendarWeek"
-    :headers="headers"
-    :items="tampil"
+    :headers="isMonPlanning ? planningHeaders : headers"
+    :items="isMonPlanning ? tampilGroups : tampil"
     :is-loading="isLoading"
     v-model:selected="selected"
+    :expanded="expandedGroups"
+    @update:expanded="expandedGroups = $event"
+    :show-expand="isMonPlanning"
+    :manual-pagination="isMonPlanning"
+    :total-items="isMonPlanning ? totalGroups : undefined"
+    :page="isMonPlanning ? planningPage : undefined"
+    :items-per-page="isMonPlanning ? planningLimit : 50"
+    :per-page-options="isMonPlanning ? [5, 10, 20, 50] : [25, 50, 100, 200]"
     :can-insert="false"
     :can-edit="false"
     :can-delete="false"
     :can-export="false"
-    item-value="Nomor"
-    :row-props-fn="rowPropsFn"
+    :item-value="isMonPlanning ? 'PjwNomor' : 'Nomor'"
+    :row-props-fn="isMonPlanning ? planningRowPropsFn : rowPropsFn"
     @refresh="fetchData"
+    @update:page="onPlanningPageChange"
+    @update:items-per-page="onPlanningLimitChange"
   >
     <template #filter-left>
       <div class="kk-filter">
@@ -594,7 +861,11 @@ fetchData();
             v-model="cari"
             type="text"
             class="f-search"
-            placeholder="Cari nomor / nama / warna / bahan..."
+            :placeholder="
+              isMonPlanning
+                ? 'Cari minggu / nomor / nama (halaman ini)...'
+                : 'Cari nomor / nama / warna / bahan...'
+            "
           />
           <span v-if="hari" class="f-note">Hari ini: {{ fmtTgl(hari) }}</span>
         </div>
@@ -609,55 +880,6 @@ fetchData();
           >
             {{ s.label }}
             <span class="cnt">{{ counts[s.key] }}</span>
-          </button>
-        </div>
-
-        <div
-          v-if="isMonProduksi && ringkasMinggu.length"
-          class="kk-row minggu-bar"
-        >
-          <span class="f-label">Minggu:</span>
-          <button
-            type="button"
-            class="minggu-item"
-            :class="{ active: !mingguFilter }"
-            @click="mingguFilter = ''"
-          >
-            <div class="minggu-judul">Semua minggu</div>
-            <div class="minggu-sub">
-              <span>{{ fmt(hasilCari.length) }} SO</span>
-            </div>
-          </button>
-          <button
-            v-for="w in ringkasMinggu"
-            :key="w.kunci"
-            type="button"
-            class="minggu-item"
-            :class="{ active: mingguFilter === w.kunci }"
-            @click="mingguFilter = mingguFilter === w.kunci ? '' : w.kunci"
-          >
-            <div class="minggu-judul">{{ w.judul }}</div>
-            <div class="minggu-sub">
-              <span>{{ fmt(w.jumlah) }} SO</span>
-              <span>Pesan {{ fmt(w.pesan) }}</span>
-              <span>Jadi {{ fmt(w.jadi) }}</span>
-              <span :class="{ 'text-red fw': w.sisa > 0 }"
-                >Sisa {{ fmt(w.sisa) }}</span
-              >
-              <b
-                >{{
-                  w.persen.toLocaleString("id-ID", {
-                    maximumFractionDigits: 1,
-                  })
-                }}%</b
-              >
-            </div>
-            <div class="minggu-progres">
-              <div
-                class="minggu-progres-isi"
-                :style="{ width: Math.min(w.persen, 100) + '%' }"
-              />
-            </div>
           </button>
         </div>
 
@@ -703,6 +925,282 @@ fetchData();
       </v-btn>
     </template>
 
+    <!-- ── Slot Header Mode MONITORING_PLANNING ── -->
+    <template #item.PjwNomor="{ item }">
+      <span class="mono">{{ item.PjwNomor }}</span>
+    </template>
+    <template #item.Periode="{ item }">{{ item.Periode }}</template>
+    <template #item.JumlahBerjalan="{ item }">
+      <span class="text-info fw">{{ fmt(item.JumlahBerjalan) }}</span>
+    </template>
+    <template #item.JumlahPerluReschedule="{ item }">
+      <span
+        :class="{ 'text-warning fw': Number(item.JumlahPerluReschedule) > 0 }"
+      >
+        {{ fmt(item.JumlahPerluReschedule) }}
+      </span>
+    </template>
+    <template #item.TotalPesan="{ item }">{{ fmt(item.TotalPesan) }}</template>
+    <template #item.TotalRencana="{ item }">
+      <span
+        title="Total target seluruh item planned di header minggu ini (termasuk yang sudah selesai/close)"
+      >
+        {{ fmt(item.TotalRencana) }}
+      </span>
+    </template>
+    <template #item.TotalQtyJadiAwal="{ item }">
+      {{ fmt(item.TotalQtyJadiAwal) }}
+    </template>
+    <template #item.TotalSelesaiMinggu="{ item }">
+      <span
+        title="Realisasi selesai minggu ini terhadap target seluruh item planned di header minggu ini"
+      >
+        {{ fmt(item.TotalSelesaiMinggu) }}
+      </span>
+    </template>
+    <template #item.TotalQtyJadi="{ item }">
+      {{ fmt(item.TotalQtyJadi) }}
+    </template>
+    <template #item.TotalSisa="{ item }">
+      <span :class="{ 'text-red fw': Number(item.TotalSisa) > 0 }">
+        {{ fmt(item.TotalSisa) }}
+      </span>
+    </template>
+    <template #item.PersenCapaian="{ item }">
+      <v-chip
+        size="x-small"
+        variant="flat"
+        class="font-weight-bold"
+        :color="warnaPersen(Number(item.PersenCapaian) || 0)"
+        title="Persentase capaian seluruh item planned di header minggu ini"
+      >
+        {{ fmtPersen(item.PersenCapaian) }}
+      </v-chip>
+    </template>
+
+    <!-- ── Detail Expand Mode MONITORING_PLANNING ── -->
+    <template v-if="isMonPlanning" #detail="{ item }">
+      <div class="expand-wrap">
+        <div class="dt-scroll">
+          <table class="dt dt-planning">
+            <thead>
+              <tr>
+                <th>Nomor</th>
+                <th class="tc">Aksi</th>
+                <th>Nama</th>
+                <th v-if="tab === 'DC'">Warna</th>
+                <th v-if="tab === 'DC'">Bahan Kain</th>
+                <th class="tc">Tgl SO</th>
+                <th class="tc">Dateline</th>
+                <th class="tc">Tgl Planning</th>
+                <th class="tc">Tgl Reschedule</th>
+                <th class="tr">Qty Pesan</th>
+                <th class="tr">Qty Jadi Awal</th>
+                <th class="tr">Qty Jadi</th>
+                <th class="tr">Sisa</th>
+                <th class="tr">Rencana</th>
+                <th class="tr">Selesai Minggu</th>
+                <th class="tc">Capaian</th>
+                <th v-if="tab === 'DC'" class="tr">Stok Riil DC</th>
+                <th v-if="tab === 'DC'" class="tc">Pareto</th>
+                <th class="tc">Progres</th>
+                <th class="tc">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="r in item.Items"
+                :key="r.PjwdId ?? r.Nomor"
+                :class="detailRowClass(r)"
+              >
+                <td class="nw">
+                  <span class="mono">{{ r.Nomor }}</span>
+                  <v-chip
+                    v-if="r.Sumber === 'SPK'"
+                    size="x-small"
+                    variant="tonal"
+                    class="ml-1"
+                  >
+                    SPK
+                  </v-chip>
+                </td>
+                <td class="tc nw">
+                  <span class="aksi">
+                    <button
+                      v-if="bisaUbah(r)"
+                      type="button"
+                      class="btn-item"
+                      @click.stop="bukaDialog(r, 'PLANNING')"
+                    >
+                      {{ r.TglPlanning ? "Ubah Planning" : "Planning" }}
+                    </button>
+                    <button
+                      v-if="bisaReschedule(r)"
+                      type="button"
+                      class="btn-item"
+                      @click.stop="bukaDialog(r, 'RESCHEDULE')"
+                    >
+                      {{ r.TglReschedule ? "Ubah Resch." : "Reschedule" }}
+                    </button>
+                    <button
+                      v-if="r.Konseling"
+                      type="button"
+                      class="btn-item"
+                      @click.stop="bukaCatatan(r)"
+                    >
+                      Catatan ({{ r.KnsCatatan }})
+                    </button>
+                  </span>
+                </td>
+                <td class="nama-cell">{{ r.Nama }}</td>
+                <td v-if="tab === 'DC'">
+                  <span v-if="r.Warna">{{ r.Warna }}</span>
+                  <span v-else class="text-grey">-</span>
+                </td>
+                <td v-if="tab === 'DC'">
+                  <span v-if="r.BahanKain">{{ r.BahanKain }}</span>
+                  <span v-else class="text-grey">-</span>
+                </td>
+                <td class="tc nw">{{ fmtTgl(r.Tanggal) }}</td>
+                <td class="tc nw">{{ fmtTgl(r.Dateline) }}</td>
+                <td class="tc nw">{{ fmtTgl(r.TglPlanning) }}</td>
+                <td class="tc nw">{{ fmtTgl(r.TglReschedule) }}</td>
+                <td class="tr nw">{{ fmt(r.QtyPesan) }}</td>
+                <td class="tr nw">{{ fmt(r.QtyJadiAwal) }}</td>
+                <td class="tr nw">{{ fmt(r.QtyJadi) }}</td>
+                <td class="tr nw">
+                  <span :class="{ 'text-red fw': Number(r.SisaKurang) > 0 }">
+                    {{ fmt(r.SisaKurang) }}
+                  </span>
+                </td>
+                <td class="tr nw">{{ fmt(r.Rencana) }}</td>
+                <td class="tr nw">{{ fmt(r.QtySelesaiMinggu) }}</td>
+                <td class="tc nw">
+                  <v-chip
+                    size="x-small"
+                    variant="flat"
+                    :color="warnaPersen(Number(r.PersenCapaian) || 0)"
+                  >
+                    {{ fmtPersen(r.PersenCapaian) }}
+                  </v-chip>
+                </td>
+                <td v-if="tab === 'DC'" class="tr nw">
+                  <v-menu location="bottom end" :close-on-content-click="false">
+                    <template #activator="{ props: menuProps }">
+                      <button
+                        v-bind="menuProps"
+                        type="button"
+                        class="btn-item"
+                        :class="{ 'stok-nol': !r.StokRiilDc }"
+                      >
+                        {{ fmt(r.StokRiilDc) }}
+                        <span class="muted">
+                          · {{ r.ItemDc?.length ?? 0 }} item
+                        </span>
+                      </button>
+                    </template>
+                    <v-card class="pa-2" elevation="6" min-width="560">
+                      <div class="pop-title">
+                        Rincian stok riil KDC — {{ r.Nomor }}
+                      </div>
+                      <div class="dt-scroll">
+                        <table class="dt">
+                          <thead>
+                            <tr>
+                              <th>Kode</th>
+                              <th>Ukuran</th>
+                              <th>Warna</th>
+                              <th>Bahan Kain</th>
+                              <th class="tr">Order</th>
+                              <th class="tr">Stok</th>
+                              <th class="tr">Beredar</th>
+                              <th class="tr">Riil</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr
+                              v-for="it in r.ItemDc"
+                              :key="it.kode + '|' + it.ukuran"
+                            >
+                              <td class="mono">
+                                {{ it.kode }}
+                                <v-chip
+                                  v-if="it.pareto"
+                                  size="x-small"
+                                  color="amber-darken-2"
+                                  variant="flat"
+                                  class="ml-1"
+                                >
+                                  P
+                                </v-chip>
+                              </td>
+                              <td>{{ it.ukuran }}</td>
+                              <td>{{ it.warna || "-" }}</td>
+                              <td>{{ it.bahan || "-" }}</td>
+                              <td class="tr">{{ fmt(it.qtyOrder) }}</td>
+                              <td class="tr">{{ fmt(it.stok) }}</td>
+                              <td class="tr">{{ fmt(it.beredar) }}</td>
+                              <td
+                                class="tr fw"
+                                :class="{ 'text-red': it.riil < it.qtyOrder }"
+                              >
+                                {{ fmt(it.riil) }}
+                              </td>
+                            </tr>
+                            <tr v-if="!r.ItemDc?.length">
+                              <td colspan="8" class="empty-row">
+                                Tidak ada item.
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </v-card>
+                  </v-menu>
+                </td>
+                <td v-if="tab === 'DC'" class="tc nw">
+                  <v-chip
+                    v-if="r.Pareto"
+                    size="x-small"
+                    color="amber-darken-2"
+                    variant="flat"
+                    class="font-weight-bold"
+                  >
+                    PARETO
+                  </v-chip>
+                </td>
+                <td class="tc nw">
+                  <v-chip
+                    size="x-small"
+                    variant="flat"
+                    :color="PROGRES_WARNA[r.StatusProgres as KaosanProgres]"
+                  >
+                    {{ PROGRES_LABEL[r.StatusProgres as KaosanProgres] }}
+                  </v-chip>
+                </td>
+                <td class="tc nw">
+                  <v-chip
+                    size="x-small"
+                    variant="flat"
+                    class="font-weight-bold"
+                    :color="STATUS_WARNA[r.Status as KaosanStatus]"
+                  >
+                    {{ STATUS_LABEL[r.Status as KaosanStatus] }}
+                  </v-chip>
+                </td>
+              </tr>
+              <tr v-if="!item.Items?.length">
+                <td :colspan="tab === 'DC' ? 20 : 16" class="empty-row">
+                  Tidak ada item pada header minggu ini.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+
+    <!-- ── Slot Mode Tabel Flat (sub-tab lain) ── -->
     <template #item.Nomor="{ item }">
       <span class="mono">{{ item.Nomor }}</span>
       <v-chip
@@ -723,13 +1221,14 @@ fetchData();
       <span v-else class="text-grey">-</span>
     </template>
     <template #item.PjwTgl1="{ item }">
-      <div v-if="isMonProduksi && nomorKk(item)" class="mono">
-        {{ nomorKk(item) }}
-      </div>
       <div>{{ fmtMinggu(item.PjwTgl1, item.PjwTgl2) }}</div>
     </template>
     <template #item.Tanggal="{ item }">{{ fmtTgl(item.Tanggal) }}</template>
+    <template #item.TglSpk="{ item }">{{ fmtTgl(item.TglSpk) }}</template>
     <template #item.Dateline="{ item }">{{ fmtTgl(item.Dateline) }}</template>
+    <template #item.TglClosedSpk="{ item }">
+      {{ fmtTgl(item.TglClosedSpk) }}
+    </template>
     <template #item.TglPlanning="{ item }">
       {{ fmtTgl(item.TglPlanning) }}
     </template>
@@ -846,9 +1345,9 @@ fetchData();
       {{ fmtTgl(item.KnsTglMasuk) }}
     </template>
     <template #item.KnsQtyJadi="{ item }">{{ fmt(item.KnsQtyJadi) }}</template>
-    <template #item.KnsUmurSo="{ item }"
-      >{{ item.KnsUmurSo ?? "-" }} hr</template
-    >
+    <template #item.KnsUmurSo="{ item }">
+      {{ item.KnsUmurSo ?? "-" }} hr
+    </template>
     <template #item.KnsUmur="{ item }">{{ item.KnsUmur ?? "-" }} hr</template>
     <template #item.KnsStatus="{ item }">
       <v-chip
@@ -860,13 +1359,17 @@ fetchData();
         {{ item.KnsStatus }}
       </v-chip>
     </template>
+    <template #item.KnsAlasan="{ item }">
+      <span v-if="item.KnsAlasan">{{ item.KnsAlasan }}</span>
+      <span v-else class="text-grey">-</span>
+    </template>
     <template #item.KnsTglClose="{ item }">
       {{ fmtTgl(item.KnsTglClose) }}
     </template>
     <template #item.KnsCatatan="{ item }">
-      <span :class="{ 'text-grey': !item.KnsCatatan }">{{
-        item.KnsCatatan
-      }}</span>
+      <span :class="{ 'text-grey': !item.KnsCatatan }">
+        {{ item.KnsCatatan }}
+      </span>
     </template>
 
     <template #item.Aksi="{ item }">
@@ -875,27 +1378,35 @@ fetchData();
           v-if="bisaUbah(item)"
           type="button"
           class="btn-item"
-          @click="bukaDialog(item, 'PLANNING')"
+          @click.stop="bukaDialog(item, 'PLANNING')"
         >
           {{ item.TglPlanning ? "Ubah Planning" : "Planning" }}
+        </button>
+        <button
+          v-if="item.BisaAjukanClose"
+          type="button"
+          class="btn-item btn-close-spk"
+          @click.stop="bukaCloseSpk(item)"
+        >
+          Close SPK
         </button>
         <button
           v-if="bisaReschedule(item)"
           type="button"
           class="btn-item"
-          @click="bukaDialog(item, 'RESCHEDULE')"
+          @click.stop="bukaDialog(item, 'RESCHEDULE')"
         >
           {{ item.TglReschedule ? "Ubah Resch." : "Reschedule" }}
         </button>
+        <button
+          v-if="item.Konseling"
+          type="button"
+          class="btn-item"
+          @click.stop="bukaCatatan(item)"
+        >
+          Catatan ({{ item.KnsCatatan }})
+        </button>
       </span>
-      <button
-        v-if="item.Konseling"
-        type="button"
-        class="btn-item"
-        @click.stop="bukaCatatan(item)"
-      >
-        Catatan ({{ item.KnsCatatan }})
-      </button>
     </template>
   </BaseBrowse>
 
@@ -910,6 +1421,84 @@ fetchData();
     :row="rowCatatan"
     @saved="fetchData"
   />
+
+  <!-- Dialog Close SPK Lama 2025 (sisa < 50 pcs) -->
+  <v-dialog v-model="dialogCloseSpk" max-width="460" persistent>
+    <v-card class="rounded-lg">
+      <v-card-title
+        class="bg-blue-grey-darken-2 text-white pa-3 d-flex align-center justify-space-between"
+        style="font-size: 14px; font-weight: 600"
+      >
+        <span class="d-flex align-center ga-2">
+          <IconLock :size="16" />
+          Konfirmasi Close SPK Lama
+        </span>
+        <v-btn
+          icon
+          size="x-small"
+          variant="text"
+          color="white"
+          @click="dialogCloseSpk = false"
+        >
+          <IconX :size="16" />
+        </v-btn>
+      </v-card-title>
+      <v-card-text class="pa-4">
+        <div v-if="rowCloseSpk" class="cs-ringkas">
+          <div>
+            SPK: <b class="mono">{{ rowCloseSpk.Nomor }}</b>
+          </div>
+          <div>{{ rowCloseSpk.Nama }}</div>
+          <div class="cs-grid">
+            <span
+              >Tgl SPK: <b>{{ fmtTgl(rowCloseSpk.TglSpk) }}</b></span
+            >
+            <span
+              >Pesan: <b>{{ fmt(rowCloseSpk.QtyPesan) }}</b></span
+            >
+            <span
+              >Jadi: <b>{{ fmt(rowCloseSpk.QtyJadi) }}</b></span
+            >
+            <span>
+              Sisa:
+              <b class="text-red">{{ fmt(rowCloseSpk.SisaKurang) }}</b> pcs
+            </span>
+          </div>
+        </div>
+        <div class="cs-field">
+          <label class="f-label">Alasan Close (opsional)</label>
+          <textarea
+            v-model="closeAlasan"
+            class="cs-area"
+            rows="3"
+            :maxlength="MAKS_ALASAN_CLOSE"
+            placeholder="Tulis alasan close SPK lama..."
+          />
+          <div class="cs-counter">
+            {{ closeAlasan.length }} / {{ MAKS_ALASAN_CLOSE }}
+          </div>
+        </div>
+      </v-card-text>
+      <v-card-actions class="pa-3 border-t bg-grey-lighten-4">
+        <v-btn
+          variant="text"
+          :disabled="isClosingSpk"
+          @click="dialogCloseSpk = false"
+        >
+          Batal
+        </v-btn>
+        <v-spacer />
+        <v-btn
+          color="blue-grey-darken-2"
+          variant="elevated"
+          :loading="isClosingSpk"
+          @click="konfirmasiCloseSpk"
+        >
+          Ya, Close SPK
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
@@ -954,7 +1543,7 @@ fetchData();
 }
 .f-search {
   height: 26px;
-  width: 260px;
+  width: 280px;
   border: 1px solid #ccc;
   border-radius: 4px;
   padding: 0 8px;
@@ -1045,6 +1634,12 @@ fetchData();
 .tr {
   text-align: right !important;
 }
+.tc {
+  text-align: center !important;
+}
+.nw {
+  white-space: nowrap !important;
+}
 .btn-item {
   padding: 1px 8px;
   border: 1px solid #90caf9;
@@ -1054,6 +1649,7 @@ fetchData();
   font-size: 11px;
   line-height: 18px;
   cursor: pointer;
+  white-space: nowrap;
 }
 .btn-item:hover {
   background: #e3f2fd;
@@ -1061,6 +1657,13 @@ fetchData();
 .btn-item.stok-nol {
   border-color: #ef9a9a;
   color: #c62828;
+}
+.btn-item.btn-close-spk {
+  border-color: #78909c;
+  color: #37474f;
+}
+.btn-item.btn-close-spk:hover {
+  background: #eceff1;
 }
 .aksi {
   display: inline-flex;
@@ -1077,8 +1680,13 @@ fetchData();
   color: #424242;
   margin-bottom: 4px;
 }
+.expand-wrap {
+  padding: 6px 6px 6px 40px;
+  background: #eceff1;
+  min-width: 0;
+}
 .dt-scroll {
-  max-height: 320px;
+  max-height: 340px;
   overflow: auto;
 }
 .dt {
@@ -1090,6 +1698,7 @@ fetchData();
 .dt thead th {
   position: sticky;
   top: 0;
+  z-index: 2;
   padding: 5px 8px;
   font-weight: 700;
   font-size: 10px;
@@ -1108,70 +1717,95 @@ fetchData();
   font-style: italic;
   padding: 12px;
 }
-/* ── Monitoring Produksi: strip ringkasan & pita per minggu ── */
-.minggu-bar {
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-  gap: 6px;
+/* Override aturan !important dari BaseBrowse agar tabel nested di #detail tidak terpotong */
+.kk-browse :deep(.base-table .dt.dt-planning) {
+  table-layout: auto !important;
+  width: 100% !important;
+  min-width: max-content !important;
 }
-.minggu-bar .f-label {
-  align-self: center;
+.kk-browse :deep(.base-table .dt.dt-planning thead th) {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 2 !important;
+  background-color: #ffeb3b !important;
+  color: #212121 !important;
+  height: auto !important;
+  padding: 5px 8px !important;
+  overflow: visible !important;
 }
-.minggu-item {
-  flex: 0 1 auto;
-  min-width: 190px;
-  padding: 3px 8px;
-  border: 1px solid #bdbdbd;
-  border-left: 3px solid #1565c0;
-  border-radius: 4px;
-  background: white;
-  font-size: 11px;
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
+.kk-browse :deep(.base-table .dt.dt-planning tbody tr) {
+  height: auto !important;
+  max-height: none !important;
 }
-.minggu-item:hover {
-  background: #e3f2fd;
+.kk-browse :deep(.base-table .dt.dt-planning tbody td) {
+  height: auto !important;
+  max-height: none !important;
+  max-width: none !important;
+  padding: 4px 8px !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap !important;
 }
-.minggu-item.active {
-  background: #e3f2fd;
-  border-color: #1565c0;
-  box-shadow: inset 0 0 0 1px #1565c0;
+.kk-browse :deep(.base-table .dt.dt-planning tbody td:first-child) {
+  width: auto !important;
+  min-width: 150px !important;
+  max-width: none !important;
+  padding: 4px 8px !important;
 }
-.minggu-judul {
-  font-weight: 700;
-  color: #0d47a1;
-  white-space: nowrap;
+.kk-browse :deep(.base-table .dt.dt-planning tbody td.nama-cell) {
+  min-width: 200px !important;
+  max-width: 260px !important;
+  white-space: normal !important;
+  word-break: break-word !important;
 }
-.minggu-sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: 10px;
-  color: #616161;
-}
-.minggu-progres {
-  height: 4px;
-  margin-top: 2px;
-  border-radius: 2px;
-  background: #e0e0e0;
-  overflow: hidden;
-}
-.minggu-progres-isi {
-  height: 100%;
-  background: #43a047;
-}
-.kk-browse :deep(tr.minggu-b > td) {
-  background: #f1f6fc;
-}
-.kk-browse :deep(tr.minggu-awal > td) {
-  border-top: 2px solid #1565c0 !important;
-}
-.kk-browse :deep(tr.row-konseling > td) {
-  background: #ffebee;
-}
-.kk-browse :deep(tr.row-pareto > td) {
+.kk-browse :deep(tr.row-reschedule > td) {
   background: #fff8e1;
+}
+.kk-browse :deep(tr.row-konseling > td),
+.kk-browse :deep(.base-table .dt.dt-planning tbody tr.row-konseling > td) {
+  background: #ffebee !important;
+}
+.kk-browse :deep(tr.row-pareto > td),
+.kk-browse :deep(.base-table .dt.dt-planning tbody tr.row-pareto > td) {
+  background: #fff8e1 !important;
+}
+.cs-ringkas {
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: #f5f5f5;
+  font-size: 11px;
+  color: #212121;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+.cs-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  color: #424242;
+}
+.cs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cs-area {
+  width: 100%;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 11px;
+  outline: none;
+  resize: vertical;
+  background: white;
+}
+.cs-area:focus {
+  border-color: #1976d2;
+}
+.cs-counter {
+  text-align: right;
+  font-size: 10px;
+  color: #757575;
 }
 </style>
