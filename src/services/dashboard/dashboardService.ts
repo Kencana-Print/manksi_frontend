@@ -111,6 +111,18 @@ export const dashboardService = {
   getPiutangOverdue: (limit = 20, offset = 0) =>
     api.get("/dashboard/piutang-overdue", { params: { limit, offset } }),
   getPenerimaanSummary: () => api.get("/dashboard/penerimaan-summary"),
+  getRekapInvoiceBulanan: (bulan?: number, tahun?: number) =>
+    api.get("/dashboard/rekap-invoice-bulanan", {
+      params: { bulan, tahun },
+    }),
+  getRekapSpkBelumInvoice: (bulan?: number, tahun?: number) =>
+    api.get("/dashboard/rekap-spk-belum-invoice", {
+      params: { bulan, tahun },
+    }),
+  getTotalInvoiceKeseluruhan: (tahun?: number) =>
+    api.get("/dashboard/total-invoice-keseluruhan", {
+      params: { tahun },
+    }),
   getGudangBahanDashboard: () => api.get("/dashboard/gudang-bahan-dashboard"),
   getGudangBahanBuffer: (limit = 20, offset = 0) =>
     api.get("/dashboard/gudang-bahan-buffer", { params: { limit, offset } }),
