@@ -80,6 +80,8 @@ export interface KaosanRow {
   PersenCapaian?: number;
   AlasanKonseling?: string | null;
   BisaAjukanClose?: boolean;
+  AsalStoreKode?: string | null;
+  AsalStoreNama?: string | null;
 }
 export interface KaosanPareto {
   kode: string;

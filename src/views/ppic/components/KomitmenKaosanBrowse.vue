@@ -193,9 +193,15 @@ const toGroupView = (g: KaosanPlanningGroup): KaosanPlanningGroupView => ({
 });
 
 const cocokCariRow = (r: KaosanRowView, q: string) =>
-  [r.Nomor, r.Nama, r.SpkRef ?? "", r.Warna, r.BahanKain].some((v) =>
-    v.toLowerCase().includes(q),
-  );
+  [
+    r.Nomor,
+    r.Nama,
+    r.SpkRef ?? "",
+    r.Warna,
+    r.BahanKain,
+    r.AsalStoreKode ?? "",
+    r.AsalStoreNama ?? "",
+  ].some((v) => v.toLowerCase().includes(q));
 
 const filterGroups = (list: KaosanPlanningGroupView[], rawQ: string) => {
   const q = rawQ.trim().toLowerCase();
@@ -270,6 +276,8 @@ const headers = computed<KolomHeader[]>(() => {
       { title: "WARNA", key: "Warna", width: "120px" },
       { title: "BAHAN KAIN", key: "BahanKain", width: "130px" },
     );
+  } else {
+    h.push({ title: "ASAL STORE", key: "AsalStoreNama", width: "150px" });
   }
   if (!lama) {
     h.push({
@@ -582,6 +590,7 @@ const nilaiExport = (r: KaosanRowView, key: string): string | number => {
   if (key === "StatusProgres") return PROGRES_LABEL[r.StatusProgres];
   if (key === "Status") return STATUS_LABEL[r.Status];
   if (key === "KnsAlasan") return r.KnsAlasan;
+  if (key === "AsalStoreNama") return r.AsalStoreNama || r.AsalStoreKode || "";
   const v: unknown = r[key as keyof KaosanRowView];
   if (KOLOM_TANGGAL.has(key))
     return typeof v === "string" && v ? formatTanggal(v) : "";
@@ -636,6 +645,9 @@ const kolomExportPlanning = computed<ExcelColumn[]>(() => {
       { header: "WARNA", key: "Warna", width: 16 },
       { header: "BAHAN KAIN", key: "BahanKain", width: 18 },
     );
+  }
+  if (!isDc) {
+    cols.push({ header: "ASAL STORE", key: "AsalStoreNama", width: 22 });
   }
   cols.push(
     { header: "TGL SO", key: "Tanggal", width: 13, align: "center" },
@@ -998,6 +1010,7 @@ fetchData();
                 <th>Nomor</th>
                 <th class="tc">Aksi</th>
                 <th>Nama</th>
+                <th v-if="tab === 'RETAIL'">Asal Store</th>
                 <th v-if="tab === 'DC'">Warna</th>
                 <th v-if="tab === 'DC'">Bahan Kain</th>
                 <th class="tc">Tgl SO</th>
@@ -1063,6 +1076,12 @@ fetchData();
                   </span>
                 </td>
                 <td class="nama-cell">{{ r.Nama }}</td>
+                <td v-if="tab === 'RETAIL'" :title="r.AsalStoreKode || ''">
+                  <span v-if="r.AsalStoreNama || r.AsalStoreKode">
+                    {{ r.AsalStoreNama || r.AsalStoreKode }}
+                  </span>
+                  <span v-else class="text-grey">-</span>
+                </td>
                 <td v-if="tab === 'DC'">
                   <span v-if="r.Warna">{{ r.Warna }}</span>
                   <span v-else class="text-grey">-</span>
@@ -1200,7 +1219,7 @@ fetchData();
                 </td>
               </tr>
               <tr v-if="!item.Items?.length">
-                <td :colspan="tab === 'DC' ? 20 : 16" class="empty-row">
+                <td :colspan="tab === 'DC' ? 20 : 17" class="empty-row">
                   Tidak ada item pada header minggu ini.
                 </td>
               </tr>
@@ -1228,6 +1247,15 @@ fetchData();
     </template>
     <template #item.BahanKain="{ item }">
       <span v-if="item.BahanKain">{{ item.BahanKain }}</span>
+      <span v-else class="text-grey">-</span>
+    </template>
+    <template #item.AsalStoreNama="{ item }">
+      <span
+        v-if="item.AsalStoreNama || item.AsalStoreKode"
+        :title="item.AsalStoreKode || ''"
+      >
+        {{ item.AsalStoreNama || item.AsalStoreKode }}
+      </span>
       <span v-else class="text-grey">-</span>
     </template>
     <template #item.PjwTgl1="{ item }">
