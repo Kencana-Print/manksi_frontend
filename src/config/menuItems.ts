@@ -118,6 +118,7 @@ import {
   IconShieldLock,
   IconBoxMultiple,
   IconScan,
+  IconBug,
 } from "@tabler/icons-vue";
 import { useMemoInternal } from "@/composables/useMemoInternal";
 
@@ -2592,6 +2593,12 @@ export const createMenuItems = (): NavItem[] => {
           to: "/tools/notulensi-meeting",
           icon: IconNotes,
           menuId: 1328,
+        },
+        {
+          title: "Pengajuan Sistem",
+          to: "/tools/pengajuan-sistem",
+          icon: IconBug,
+          menuId: 1333,
         },
       ],
     },

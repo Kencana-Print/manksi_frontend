@@ -22,7 +22,8 @@ export type KaosanStatus =
   | "BERJALAN"
   | "PERLU_RESCHEDULE"
   | "KONSELING"
-  | "SO_LAMA";
+  | "SO_LAMA"
+  | "DI_RESCHEDULE";
 export type KaosanProgres = "BELUM_MULAI" | "SEBAGIAN" | "SELESAI";
 export type KaosanCounts = Record<KaosanSub, number>;
 
@@ -82,6 +83,12 @@ export interface KaosanRow {
   BisaAjukanClose?: boolean;
   AsalStoreKode?: string | null;
   AsalStoreNama?: string | null;
+  RowKey: string;
+  IsRescheduleKeluar?: boolean;
+  HeaderTujuan?: string | null;
+  PjwTgl1Tujuan?: string | null;
+  PjwTgl2Tujuan?: string | null;
+  AlasanReschedule?: string | null;
 }
 export interface KaosanPareto {
   kode: string;
@@ -103,6 +110,7 @@ export interface KaosanPlanningGroup {
   TotalSisa: number;
   PersenCapaian: number;
   JumlahSelesai: number;
+  JumlahDiReschedule: number;
   Items: KaosanRow[];
 }
 export type KaosanCatatanJenis = "AUDITOR" | "PRODUKSI";

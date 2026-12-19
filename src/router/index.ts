@@ -9257,6 +9257,41 @@ const router = createRouter({
       component: () => import("@/views/tools/NotulensiMeetingPrintView.vue"),
       meta: { requiresAuth: true, layout: "BlankLayout" },
     },
+    {
+      path: "/tools/pengajuan-sistem",
+      name: "PengajuanSistem",
+      component: () => import("@/views/tools/PengajuanSistemView.vue"),
+      meta: {
+        title: "Pengajuan Update & Komplain Sistem",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "1333",
+      },
+    },
+    {
+      path: "/tools/pengajuan-sistem/create",
+      name: "PengajuanSistemCreate",
+      component: () => import("@/views/tools/PengajuanSistemFormView.vue"),
+      meta: {
+        title: "Buat Pengajuan Sistem",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "1333",
+        browseRoute: "PengajuanSistem",
+      },
+    },
+    {
+      path: "/tools/pengajuan-sistem/edit/:nomor",
+      name: "PengajuanSistemEdit",
+      component: () => import("@/views/tools/PengajuanSistemFormView.vue"),
+      meta: {
+        title: "Detail / Edit Pengajuan Sistem",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "1333",
+        browseRoute: "PengajuanSistem",
+      },
+    },
 
     // ── Error Pages ───────────────────────────────────────────────────
     {

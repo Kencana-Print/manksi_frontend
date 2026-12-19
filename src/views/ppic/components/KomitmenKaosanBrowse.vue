@@ -86,6 +86,7 @@ const STATUS_LABEL: Record<KaosanStatus, string> = {
   PERLU_RESCHEDULE: "Perlu Reschedule",
   KONSELING: "Konseling",
   SO_LAMA: "SO Lama",
+  DI_RESCHEDULE: "Di-Reschedule",
 };
 const STATUS_WARNA: Record<KaosanStatus, string> = {
   SELESAI: "success",
@@ -94,6 +95,7 @@ const STATUS_WARNA: Record<KaosanStatus, string> = {
   PERLU_RESCHEDULE: "warning",
   KONSELING: "error",
   SO_LAMA: "blue-grey",
+  DI_RESCHEDULE: "deep-purple",
 };
 const PROGRES_LABEL: Record<KaosanProgres, string> = {
   BELUM_MULAI: "Belum Mulai",
@@ -243,6 +245,12 @@ const planningHeaders: KolomHeader[] = [
     align: "center",
   },
   { title: "SELESAI", key: "JumlahSelesai", width: "75px", align: "center" },
+  {
+    title: "DI-RESCH.",
+    key: "JumlahDiReschedule",
+    width: "85px",
+    align: "center",
+  },
   { title: "TOTAL PESAN", key: "TotalPesan", width: "95px", align: "end" },
   { title: "TARGET MINGGU", key: "TotalRencana", width: "110px", align: "end" },
   {
@@ -474,6 +482,7 @@ const rowPropsFn = (data: RowCtx) => {
   if (r.Status === "KONSELING") return { class: "row-konseling" };
   if (r.Pareto) return { class: "row-pareto" };
   if (r.Closed) return { class: "text-grey-darken-1" };
+  if (r.Status === "DI_RESCHEDULE") return { class: "row-di-reschedule" };
   return {};
 };
 
@@ -481,6 +490,7 @@ const detailRowClass = (r: KaosanRowView) => {
   if (r.Status === "KONSELING") return "row-konseling";
   if (r.Pareto) return "row-pareto";
   if (r.Closed) return "text-grey-darken-1";
+  if (r.Status === "DI_RESCHEDULE") return "row-di-reschedule";
   return "";
 };
 
@@ -492,6 +502,8 @@ const planningRowPropsFn = (data: GroupRowCtx) => {
 
 const bisaUbah = (r: KaosanRow) =>
   !r.Closed &&
+  !r.IsRescheduleKeluar &&
+  r.Status !== "DI_RESCHEDULE" &&
   r.Status !== "SELESAI" &&
   r.Status !== "KONSELING" &&
   !r.AdaKonseling;
@@ -591,6 +603,10 @@ const nilaiExport = (r: KaosanRowView, key: string): string | number => {
   if (key === "Status") return STATUS_LABEL[r.Status];
   if (key === "KnsAlasan") return r.KnsAlasan;
   if (key === "AsalStoreNama") return r.AsalStoreNama || r.AsalStoreKode || "";
+  if (key === "PindahKe")
+    return r.IsRescheduleKeluar && r.PjwTgl1Tujuan
+      ? `${r.HeaderTujuan ? r.HeaderTujuan + " | " : ""}${fmtMinggu(r.PjwTgl1Tujuan, r.PjwTgl2Tujuan ?? undefined)}`
+      : "";
   const v: unknown = r[key as keyof KaosanRowView];
   if (KOLOM_TANGGAL.has(key))
     return typeof v === "string" && v ? formatTanggal(v) : "";
@@ -724,6 +740,8 @@ const kolomExportPlanning = computed<ExcelColumn[]>(() => {
   cols.push(
     { header: "PROGRES", key: "StatusProgres", width: 13, align: "center" },
     { header: "STATUS", key: "Status", width: 16, align: "center" },
+    { header: "PINDAH KE", key: "PindahKe", width: 24, align: "center" },
+    { header: "ALASAN RESCHEDULE", key: "AlasanReschedule", width: 26 },
   );
   return cols;
 });
@@ -828,7 +846,7 @@ fetchData();
     :can-edit="false"
     :can-delete="false"
     :can-export="false"
-    :item-value="isMonPlanning ? 'PjwNomor' : 'Nomor'"
+    :item-value="isMonPlanning ? 'PjwNomor' : 'RowKey'"
     :row-props-fn="isMonPlanning ? planningRowPropsFn : rowPropsFn"
     @refresh="fetchData"
     @update:page="onPlanningPageChange"
@@ -871,8 +889,8 @@ fetchData();
             Periode tidak berlaku di sub-tab ini
           </span>
           <span v-else-if="isMonPlanning" class="f-note">
-            Periode memfilter SO Selesai (Berjalan &amp; Perlu Reschedule tetap
-            tampil)
+            Periode memfilter SO Selesai & Di-Reschedule (Berjalan & Perlu
+            Reschedule tetap tampil)
           </span>
           <input
             v-model="cari"
@@ -965,7 +983,7 @@ fetchData();
     <template #item.TotalPesan="{ item }">{{ fmt(item.TotalPesan) }}</template>
     <template #item.TotalRencana="{ item }">
       <span
-        title="Total target seluruh item planned di header minggu ini (termasuk yang sudah selesai/close)"
+        title="Total target seluruh item planned di header minggu ini (termasuk yang sudah selesai/close & di-reschedule)"
       >
         {{ fmt(item.TotalRencana) }}
       </span>
@@ -975,7 +993,7 @@ fetchData();
     </template>
     <template #item.TotalSelesaiMinggu="{ item }">
       <span
-        title="Realisasi selesai minggu ini terhadap target seluruh item planned di header minggu ini"
+        title="Realisasi selesai minggu ini terhadap target seluruh item planned di header minggu ini (termasuk yang sudah selesai/close & di-reschedule)"
       >
         {{ fmt(item.TotalSelesaiMinggu) }}
       </span>
@@ -994,10 +1012,17 @@ fetchData();
         variant="flat"
         class="font-weight-bold"
         :color="warnaPersen(Number(item.PersenCapaian) || 0)"
-        title="Persentase capaian seluruh item planned di header minggu ini"
+        title="Persentase capaian seluruh item planned di header minggu ini (termasuk yang sudah selesai/close & di-reschedule)"
       >
         {{ fmtPersen(item.PersenCapaian) }}
       </v-chip>
+    </template>
+    <template #item.JumlahDiReschedule="{ item }">
+      <span
+        :class="{ 'text-deep-purple fw': Number(item.JumlahDiReschedule) > 0 }"
+      >
+        {{ fmt(item.JumlahDiReschedule) }}
+      </span>
     </template>
 
     <!-- ── Detail Expand Mode MONITORING_PLANNING ── -->
@@ -1033,7 +1058,7 @@ fetchData();
             <tbody>
               <tr
                 v-for="r in item.Items"
-                :key="r.PjwdId ?? r.Nomor"
+                :key="r.RowKey"
                 :class="detailRowClass(r)"
               >
                 <td class="nw">
@@ -1213,9 +1238,23 @@ fetchData();
                     variant="flat"
                     class="font-weight-bold"
                     :color="STATUS_WARNA[r.Status as KaosanStatus]"
+                    :title="
+                      r.IsRescheduleKeluar
+                        ? `Pindah ke ${r.HeaderTujuan || '-'} (${fmtMinggu(r.PjwTgl1Tujuan ?? undefined, r.PjwTgl2Tujuan ?? undefined)})${r.AlasanReschedule ? ' — ' + r.AlasanReschedule : ''}`
+                        : ''
+                    "
                   >
                     {{ STATUS_LABEL[r.Status as KaosanStatus] }}
                   </v-chip>
+                  <div
+                    v-if="r.IsRescheduleKeluar && r.PjwTgl1Tujuan"
+                    class="muted"
+                  >
+                    →
+                    {{
+                      fmtMinggu(r.PjwTgl1Tujuan, r.PjwTgl2Tujuan ?? undefined)
+                    }}
+                  </div>
                 </td>
               </tr>
               <tr v-if="!item.Items?.length">
@@ -1374,9 +1413,17 @@ fetchData();
         variant="flat"
         class="font-weight-bold"
         :color="STATUS_WARNA[item.Status as KaosanStatus]"
+        :title="
+          item.IsRescheduleKeluar
+            ? `Pindah ke ${item.HeaderTujuan || '-'} (${fmtMinggu(item.PjwTgl1Tujuan ?? undefined, item.PjwTgl2Tujuan ?? undefined)})${item.AlasanReschedule ? ' — ' + item.AlasanReschedule : ''}`
+            : ''
+        "
       >
         {{ STATUS_LABEL[item.Status as KaosanStatus] }}
       </v-chip>
+      <div v-if="item.IsRescheduleKeluar && item.PjwTgl1Tujuan" class="muted">
+        → {{ fmtMinggu(item.PjwTgl1Tujuan, item.PjwTgl2Tujuan ?? undefined) }}
+      </div>
     </template>
 
     <template #item.KnsTglMasuk="{ item }">
@@ -1845,5 +1892,9 @@ fetchData();
   text-align: right;
   font-size: 10px;
   color: #757575;
+}
+.kk-browse :deep(tr.row-di-reschedule > td),
+.kk-browse :deep(.base-table .dt.dt-planning tbody tr.row-di-reschedule > td) {
+  background: #f3e5f5 !important;
 }
 </style>
