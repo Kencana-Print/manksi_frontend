@@ -47,35 +47,27 @@ const totals = computed(() => {
     (acc, r) => {
       acc.sawal_q += Number(r.stok_awal_q || 0);
       acc.sawal_m += Number(r.stok_awal_m || 0);
-      acc.sawal_nom += Number(r.stok_awal_nominal || 0);
       acc.terima_q += Number(r.terima_q || 0);
       acc.terima_m += Number(r.terima_m || 0);
-      acc.terima_nom += Number(r.terima_nominal || 0);
       acc.keluar_q += Number(r.keluar_q || 0);
       acc.keluar_m += Number(r.keluar_m || 0);
-      acc.keluar_nom += Number(r.keluar_nominal || 0);
       acc.retur_q += Number(r.retur_q || 0);
       acc.retur_m += Number(r.retur_m || 0);
       acc.sakhir_q += Number(r.stok_akhir_q || 0);
       acc.sakhir_m += Number(r.stok_akhir_m || 0);
-      acc.sakhir_nom += Number(r.stok_akhir_nominal || 0);
       return acc;
     },
     {
       sawal_q: 0,
       sawal_m: 0,
-      sawal_nom: 0,
       terima_q: 0,
       terima_m: 0,
-      terima_nom: 0,
       keluar_q: 0,
       keluar_m: 0,
-      keluar_nom: 0,
       retur_q: 0,
       retur_m: 0,
       sakhir_q: 0,
       sakhir_m: 0,
-      sakhir_nom: 0,
     },
   );
 });
@@ -203,11 +195,11 @@ onMounted(async () => {
             <th rowspan="2">Type</th>
             <th rowspan="2">Status</th>
             <th colspan="3">Spesifikasi</th>
-            <th colspan="3">Stok Awal</th>
-            <th colspan="3">Terima</th>
-            <th colspan="3">Keluar</th>
+            <th colspan="2">Stok Awal</th>
+            <th colspan="2">Terima</th>
+            <th colspan="2">Keluar</th>
             <th colspan="2">Retur</th>
-            <th colspan="3">Stok Akhir</th>
+            <th colspan="2">Stok Akhir</th>
           </tr>
           <tr>
             <th>P</th>
@@ -215,18 +207,14 @@ onMounted(async () => {
             <th>M2/R</th>
             <th>Roll</th>
             <th>M2</th>
-            <th>Nominal (Rp)</th>
-            <th>Roll</th>
-            <th>M2</th>
-            <th>Nominal (Rp)</th>
-            <th>Roll</th>
-            <th>M2</th>
-            <th>Nominal (Rp)</th>
             <th>Roll</th>
             <th>M2</th>
             <th>Roll</th>
             <th>M2</th>
-            <th>Nominal (Rp)</th>
+            <th>Roll</th>
+            <th>M2</th>
+            <th>Roll</th>
+            <th>M2</th>
           </tr>
         </thead>
         <tbody>
@@ -242,18 +230,14 @@ onMounted(async () => {
             <td class="text-right">{{ fmtNum(r.m2, 2) }}</td>
             <td class="text-center font-bold">{{ fmtNum(r.stok_awal_q) }}</td>
             <td class="text-right">{{ fmtNum(r.stok_awal_m, 2) }}</td>
-            <td class="text-right">{{ fmtNum(r.stok_awal_nominal) }}</td>
             <td class="text-center">{{ fmtNum(r.terima_q) }}</td>
             <td class="text-right">{{ fmtNum(r.terima_m, 2) }}</td>
-            <td class="text-right">{{ fmtNum(r.terima_nominal) }}</td>
             <td class="text-center">{{ fmtNum(r.keluar_q) }}</td>
             <td class="text-right">{{ fmtNum(r.keluar_m, 2) }}</td>
-            <td class="text-right">{{ fmtNum(r.keluar_nominal) }}</td>
             <td class="text-center">{{ fmtNum(r.retur_q) }}</td>
             <td class="text-right">{{ fmtNum(r.retur_m, 2) }}</td>
             <td class="text-center font-bold bg-highlight">{{ fmtNum(r.stok_akhir_q) }}</td>
             <td class="text-right font-bold bg-highlight">{{ fmtNum(r.stok_akhir_m, 2) }}</td>
-            <td class="text-right font-bold bg-highlight">{{ fmtNum(r.stok_akhir_nominal) }}</td>
           </tr>
         </tbody>
         <tfoot>
@@ -261,18 +245,14 @@ onMounted(async () => {
             <td colspan="9" class="text-right font-bold">TOTAL:</td>
             <td class="text-center font-bold">{{ fmtNum(totals.sawal_q) }}</td>
             <td class="text-right font-bold">{{ fmtNum(totals.sawal_m, 2) }}</td>
-            <td class="text-right font-bold">{{ fmtNum(totals.sawal_nom) }}</td>
             <td class="text-center font-bold">{{ fmtNum(totals.terima_q) }}</td>
             <td class="text-right font-bold">{{ fmtNum(totals.terima_m, 2) }}</td>
-            <td class="text-right font-bold">{{ fmtNum(totals.terima_nom) }}</td>
             <td class="text-center font-bold">{{ fmtNum(totals.keluar_q) }}</td>
             <td class="text-right font-bold">{{ fmtNum(totals.keluar_m, 2) }}</td>
-            <td class="text-right font-bold">{{ fmtNum(totals.keluar_nom) }}</td>
             <td class="text-center font-bold">{{ fmtNum(totals.retur_q) }}</td>
             <td class="text-right font-bold">{{ fmtNum(totals.retur_m, 2) }}</td>
             <td class="text-center font-bold bg-highlight">{{ fmtNum(totals.sakhir_q) }}</td>
             <td class="text-right font-bold bg-highlight">{{ fmtNum(totals.sakhir_m, 2) }}</td>
-            <td class="text-right font-bold bg-highlight">{{ fmtNum(totals.sakhir_nom) }}</td>
           </tr>
         </tfoot>
       </table>

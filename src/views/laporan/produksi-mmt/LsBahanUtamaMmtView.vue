@@ -8,6 +8,7 @@ import type {
 } from "@/components/laporan/laporanTypes";
 import { useBrowse } from "@/composables/useBrowse";
 import { formatTanggal } from "@/utils/dateFormat";
+import { exportLsBahanUtamaMmt } from "@/utils/exportLsBahanUtamaMmt";
 import { IconPrinter, IconLayersSubtract, IconSearch } from "@tabler/icons-vue";
 import GudangLookupView from "@/modal/GudangLookupView.vue";
 import {
@@ -148,6 +149,9 @@ const muatData = async (): Promise<LsBahanUtamaRow[]> => {
 
     periodeTampil.value = { awal: dtAwal, akhir: dtAkhir };
 
+    // Angka dibulatkan 4 desimal; "+ 0" membuang -0 (sisa floating point tampil "-0")
+    const n = (v: unknown) => Math.round((Number(v) || 0) * 10000) / 10000 + 0;
+
     // Normalisasi data
     const data = raw.map((r: any) => {
         const statusBrg = String(
@@ -167,24 +171,19 @@ const muatData = async (): Promise<LsBahanUtamaRow[]> => {
             type_barang: String(
                 r.type_barang ?? r.type ?? r.Type ?? r.tipe ?? "",
             ).trim(),
-            Panjang: Number(r.Panjang || 0),
-            Lebar: Number(r.Lebar || 0),
-            m2: Number(r.m2 || 0),
-            stok_awal_q: Number(r.stok_awal_q || 0),
-            stok_awal_m: Number(r.stok_awal_m || 0),
-            stok_awal_nominal: Number(r.stok_awal_nominal || 0),
-            terima_q: Number(r.terima_q || 0),
-            terima_m: Number(r.terima_m || 0),
-            terima_nominal: Number(r.terima_nominal || 0),
-            keluar_q: Number(r.keluar_q || 0),
-            keluar_m: Number(r.keluar_m || 0),
-            keluar_nominal: Number(r.keluar_nominal || 0),
-            retur_q: Number(r.retur_q || 0),
-            retur_m: Number(r.retur_m || 0),
-            retur_nominal: Number(r.retur_nominal || 0),
-            stok_akhir_q: Number(r.stok_akhir_q || 0),
-            stok_akhir_m: Number(r.stok_akhir_m || 0),
-            stok_akhir_nominal: Number(r.stok_akhir_nominal || 0),
+            Panjang: n(r.Panjang),
+            Lebar: n(r.Lebar),
+            m2: n(r.m2),
+            stok_awal_q: n(r.stok_awal_q),
+            stok_awal_m: n(r.stok_awal_m),
+            terima_q: n(r.terima_q),
+            terima_m: n(r.terima_m),
+            keluar_q: n(r.keluar_q),
+            keluar_m: n(r.keluar_m),
+            retur_q: n(r.retur_q),
+            retur_m: n(r.retur_m),
+            stok_akhir_q: n(r.stok_akhir_q),
+            stok_akhir_m: n(r.stok_akhir_m),
         };
     });
 
@@ -254,14 +253,6 @@ const kolom: LaporanKolom[] = [
         tipe: "number",
         total: true,
     },
-    {
-        key: "stok_awal_nominal",
-        title: "Nominal (Rp)",
-        group: "Stok Awal",
-        width: 115,
-        tipe: "currency",
-        total: true,
-    },
 
     // Terima
     {
@@ -280,14 +271,6 @@ const kolom: LaporanKolom[] = [
         tipe: "number",
         total: true,
     },
-    {
-        key: "terima_nominal",
-        title: "Nominal (Rp)",
-        group: "Terima",
-        width: 115,
-        tipe: "currency",
-        total: true,
-    },
 
     // Keluar
     {
@@ -304,14 +287,6 @@ const kolom: LaporanKolom[] = [
         group: "Keluar",
         width: 85,
         tipe: "number",
-        total: true,
-    },
-    {
-        key: "keluar_nominal",
-        title: "Nominal (Rp)",
-        group: "Keluar",
-        width: 115,
-        tipe: "currency",
         total: true,
     },
 
@@ -350,14 +325,6 @@ const kolom: LaporanKolom[] = [
         tipe: "number",
         total: true,
     },
-    {
-        key: "stok_akhir_nominal",
-        title: "Nominal (Rp)",
-        group: "Stok Akhir",
-        width: 115,
-        tipe: "currency",
-        total: true,
-    },
 ];
 
 const tableRef = ref<LaporanTableApi<LsBahanUtamaRow> | null>(null);
@@ -382,17 +349,27 @@ const judulLaporan = computed(() => {
     return "LS Bahan Utama";
 });
 
-const onExport = () => {
+const onExport = async () => {
     const { awal, akhir } = periodeTampil.value;
-    return tableRef.value?.exportToExcel({
-        fileName: `LS_Bahan_Utama_${awal}_sd_${akhir}`,
-        sheetName: "LS_Bahan_Utama",
-        judul: "LAPORAN STOK BAHAN UTAMA (MMT)",
-        periode:
-            awal && akhir
-                ? `Periode: ${formatTanggal(awal)} s.d ${formatTanggal(akhir)}`
-                : undefined,
-    });
+    // Baris yang sedang tampil (ikut pencarian dan urutan kolom)
+    const baris = tableRef.value?.getFilteredItems?.() ?? items.value ?? [];
+    if (!baris.length) {
+        toast.warning("Tidak ada data untuk diexport.");
+        return;
+    }
+    const { gdgKode, gdgNama } = filterState.value;
+    try {
+        await exportLsBahanUtamaMmt(
+            baris,
+            awal,
+            akhir,
+            `${gdgNama} (${gdgKode})`,
+        );
+        toast.success("Berhasil export data.");
+    } catch (e) {
+        console.error(e);
+        toast.error("Terjadi kesalahan saat export.");
+    }
 };
 </script>
 
