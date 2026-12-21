@@ -64,10 +64,22 @@ export const voucherPembayaranFormService = {
       params: { kode, statusPpn, type, supKode },
     });
   },
-  searchNota(type: string, supKode: string, search: string) {
+  searchNota(
+    type: string,
+    supKode: string,
+    search: string,
+    statusPpn?: boolean,
+  ) {
     return api.get<{ success: boolean; data: NotaOption[] }>(
       "/piutang/voucher-pembayaran-form/nota-search",
-      { params: { type, supKode, search } },
+      {
+        params: {
+          type,
+          supKode,
+          search,
+          statusPpn: statusPpn === undefined ? undefined : statusPpn ? 1 : 0,
+        },
+      },
     );
   },
   getNotaItems(type: string, nomor: string) {

@@ -65,8 +65,6 @@ export interface MonitoringLmkpMmtRow {
   [key: string]: any;
 }
 
-export type LaporanLmkpMmtRow = MonitoringLmkpMmtRow;
-
 export interface LmkpSummary {
   outputPerHari: number;
   totalWaitingList: number;
@@ -78,6 +76,9 @@ export const monitoringLmkpMmtService = {
     jenisIndex: string | number;
     startDate: string;
     endDate: string;
+    workshop?: string;
+    divisi?: string;
+    status?: string;
   }) {
     const res = await api.get<{
       status: string;
@@ -95,4 +96,3 @@ export const monitoringLmkpMmtService = {
   },
 };
 
-export const laporanLmkpMmtService = monitoringLmkpMmtService;

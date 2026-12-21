@@ -132,7 +132,12 @@ const loadData = async ({ ids = [] as (string | number)[], mklNomor = "" }) => {
   isLoading.value = true;
   errorMessage.value = "";
   try {
-    const res = await sjHasilMakloonService.getCreateData(ids, mklNomor);
+    // Workaround: kalau ada IDs, fetch per item untuk hindari aggregate backend
+    const usePerItem = ids.length > 0;
+    const res = usePerItem
+      ? await sjHasilMakloonService.getCreateDataPerItem(ids, mklNomor)
+      : await sjHasilMakloonService.getCreateData(ids, mklNomor);
+
     const { header, items } = res.data?.data ?? res.data;
 
     if (!header || !items || !items.length) {

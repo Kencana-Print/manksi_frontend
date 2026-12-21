@@ -14,6 +14,7 @@ const props = defineProps<{
   type: string;
   supKode: string;
   usedNomor: string[];
+  statusPpn?: boolean; // status PPN voucher; daftar nota BPJ disaring sesuai ini
 }>();
 const emit = defineEmits<{
   (e: "update:modelValue", value: boolean): void;
@@ -109,6 +110,7 @@ const muatDaftar = async () => {
       props.type,
       props.supKode,
       search.value,
+      props.type === "BPJ" ? props.statusPpn : undefined,
     );
     options.value = res.data.data || [];
   } catch {

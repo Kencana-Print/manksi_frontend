@@ -15,12 +15,33 @@ import {
     IconPrinter,
 } from "@tabler/icons-vue";
 import api from "@/services/api";
+import { useAuthStore } from "@/stores/authStore";
 
 import SpkLookupModal from "@/modal/SpkLookupModal.vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 
 const route = useRoute();
 const router = useRouter();
+const authStore = useAuthStore();
+
+// Cabang PO Jasa MMT: HQ/FINANCE bebas memilih; user cabang P05/MMT (grup MMT) memilih
+// di P05/P02/MT1; cabang lain hanya cabangnya sendiri. Server menegakkan aturan yang sama.
+const CABANG_MMT = ["P05", "MT1"];
+const userCabNorm = computed(() => {
+    const c = (authStore.user?.cabang || "").trim().toUpperCase();
+    return c === "MMT" ? "P05" : c;
+});
+const isHQ = computed(() => {
+    if (String(authStore.user?.bagian || "").toUpperCase() === "FINANCE")
+        return true;
+    const c = userCabNorm.value;
+    return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
+});
+const cabangBoleh = computed(() => {
+    if (isHQ.value) return CABANG_MMT;
+    if (userCabNorm.value === "P05") return ["P05", "P02", "MT1"];
+    return CABANG_MMT.includes(userCabNorm.value) ? [userCabNorm.value] : [];
+});
 
 type Satuan = "M2" | "PCS" | "TITIK";
 
@@ -43,6 +64,7 @@ interface PoJasaForm {
     nomor: string;
     tanggal: string;
     cab: string;
+    gdgAsal: string;
     supKode: string;
     supNama: string;
     supAlamat: string;
@@ -60,11 +82,12 @@ interface PoJasaForm {
 const API_URL = "/mmt/po-jasa-mmt";
 
 // Jenis pekerjaan mengikuti Excel "Laporan Tarif Mitra Finishing".
-const JENIS_KERJA: { jenis: string; satuan: Satuan }[] = [
-    { jenis: "SEAMING", satuan: "M2" },
-    { jenis: "LIPAT/GULUNG", satuan: "M2" },
-    { jenis: "PACKING", satuan: "M2" },
-    { jenis: "MATA AYAM", satuan: "TITIK" },
+// tarifDefault = isian awal tarif @ (Rp) pada PO baru; tetap bisa diubah manual.
+const JENIS_KERJA: { jenis: string; satuan: Satuan; tarifDefault: number }[] = [
+    { jenis: "SEAMING", satuan: "M2", tarifDefault: 75 },
+    { jenis: "LIPAT/GULUNG", satuan: "M2", tarifDefault: 50 },
+    { jenis: "PACKING", satuan: "M2", tarifDefault: 75 },
+    { jenis: "MATA AYAM", satuan: "TITIK", tarifDefault: 40 },
 ];
 const SATUAN_OPSI: { value: Satuan; label: string }[] = [
     { value: "M2", label: "/m²" },
@@ -82,7 +105,7 @@ const newKerja = (): KerjaRow[] =>
         jenis: j.jenis,
         satuan: j.satuan,
         titik: 0,
-        tarif: 0,
+        tarif: j.tarifDefault,
         output: 0,
     }));
 
@@ -90,6 +113,7 @@ const initialData: PoJasaForm = {
     nomor: "AUTO",
     tanggal: todayStr(),
     cab: "P05",
+    gdgAsal: "",
     supKode: "",
     supNama: "",
     supAlamat: "",
@@ -108,6 +132,26 @@ const initialData: PoJasaForm = {
 const xminta5 = ref<"WAIT" | "ACC" | "TOLAK" | "">("");
 const xurut5 = ref(0);
 const zCloseDate = ref<string | null>(null);
+
+// Cabang awal PO baru: cabang user bila boleh, selain itu pilihan pertama yang boleh
+if (!cabangBoleh.value.includes(initialData.cab)) {
+    initialData.cab = cabangBoleh.value.includes(userCabNorm.value)
+        ? userCabNorm.value
+        : (cabangBoleh.value[0] ?? initialData.cab);
+}
+
+// Gudang asal: daftar gudang terkait MMT dari master gudang (server)
+const gudangAsalList = ref<{ Kode: string; Nama: string }[]>([]);
+const gudangAsalAktif = ref(false);
+const loadGudangAsal = async () => {
+    try {
+        const res = await api.get(`${API_URL}/gudang-asal`);
+        gudangAsalList.value = res.data?.items || [];
+        gudangAsalAktif.value = !!res.data?.aktif;
+    } catch {
+        gudangAsalList.value = [];
+    }
+};
 
 const isSpkModalVisible = ref(false);
 const isSupplierModalVisible = ref(false);
@@ -245,6 +289,7 @@ const {
             nomor: h.poe_nomor,
             tanggal: tgl(h.poe_tanggal),
             cab: h.poe_cab || "P05",
+            gdgAsal: h.poe_gdgp_kode || "",
             supKode: h.poe_sup || "",
             supNama: h.Sup_nama || "",
             supAlamat: h.sup_alamat || "",
@@ -268,7 +313,9 @@ const {
     },
     submitApi: async (d) => {
         if (!d.supKode.trim())
-            throw new Error("Mitra / vendor harus diisi terlebih dahulu.");
+            throw new Error(
+                "Mitra / vendor harus dipilih dari master (tombol cari).",
+            );
         if (!d.spkNomor.trim()) throw new Error("Nomor SPK harus diisi.");
         if (barisBermasalah.value.length > 0)
             throw new Error(
@@ -287,6 +334,7 @@ const {
             poe_nomor: isEdit && d.nomor !== "AUTO" ? d.nomor : null,
             poe_tanggal: d.tanggal,
             poe_cab: d.cab || "P05",
+            poe_gdgp_kode: d.gdgAsal || "",
             poe_sup: d.supKode,
             poe_spk_nomor: d.spkNomor,
             poe_ket: d.keterangan,
@@ -307,6 +355,15 @@ const openSpkLookup = () => {
     isSpkModalVisible.value = true;
 };
 
+// Output awal tiap item kerja = jumlah order SPK; tetap bisa diubah manual.
+const isiOutputDariOrder = () => {
+    const jml = Number(formData.value.jumlahSpk) || 0;
+    if (jml <= 0) return;
+    formData.value.kerja.forEach((k) => {
+        k.output = jml;
+    });
+};
+
 const handleSpkSelect = async (payload: any) => {
     if (!payload) return;
     const spk = payload.raw || payload.item || payload;
@@ -325,30 +382,24 @@ const handleSpkSelect = async (payload: any) => {
         formData.value.panjang = Number(s.Panjang) || 0;
         formData.value.lebar = Number(s.Lebar) || 0;
         formData.value.jumlahSpk = Number(s.Jumlah) || 0;
+        isiOutputDariOrder();
         const cab = String(s.Cabang || "")
             .trim()
             .toUpperCase();
-        if (cab) formData.value.cab = cab;
+        if (cab && cabangBoleh.value.includes(cab)) formData.value.cab = cab;
     } catch {
         formData.value.spkNomor = noSpk;
         formData.value.spkNama = spk.Nama || spk.nama || "";
         formData.value.panjang = Number(spk.Panjang || spk.panjang || 0);
         formData.value.lebar = Number(spk.Lebar || spk.lebar || 0);
+        formData.value.jumlahSpk = Number(spk.Jumlah || spk.jumlah || 0);
+        isiOutputDariOrder();
     } finally {
         isSyncingSpk.value = false;
     }
 };
 
 // --- Handlers Mitra ---
-// Mitra teks bebas: kode = teks yang diketik, alamat/kota dikosongkan (tidak ada di master).
-const handleMitraInput = (e: Event) => {
-    const v = (e.target as HTMLInputElement).value;
-    formData.value.supNama = v;
-    formData.value.supKode = v.trim();
-    formData.value.supAlamat = "";
-    formData.value.supRekening = "";
-};
-
 const openSupplierSearch = () => {
     if (isFormReadOnly.value) return;
     isSupplierModalVisible.value = true;
@@ -387,6 +438,7 @@ const handleKeydown = (e: KeyboardEvent) => {
 
 onMounted(async () => {
     window.addEventListener("keydown", handleKeydown);
+    loadGudangAsal();
     try {
         const res = await api.get(`${API_URL}/date-close/PO JASA MMT`);
         zCloseDate.value =
@@ -486,11 +538,42 @@ onUnmounted(() => {
 
                     <div class="fr">
                         <label class="lbl">Cabang</label>
-                        <input
-                            :value="formData.cab"
-                            readonly
-                            class="inp ro flex-1"
-                        />
+                        <select
+                            v-model="formData.cab"
+                            class="inp flex-1"
+                            :disabled="isFormReadOnly"
+                        >
+                            <option
+                                v-for="c in cabangBoleh"
+                                :key="c"
+                                :value="c"
+                            >
+                                {{ c }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="fr">
+                        <label class="lbl">Gdg Asal</label>
+                        <select
+                            v-model="formData.gdgAsal"
+                            class="inp flex-1"
+                            :disabled="isFormReadOnly || !gudangAsalAktif"
+                            :title="
+                                gudangAsalAktif
+                                    ? ''
+                                    : 'Belum aktif: jalankan migrasi kolom poe_gdgp_kode'
+                            "
+                        >
+                            <option value="">- pilih gudang -</option>
+                            <option
+                                v-for="g in gudangAsalList"
+                                :key="g.Kode"
+                                :value="g.Kode"
+                            >
+                                {{ g.Kode }} — {{ g.Nama }}
+                            </option>
+                        </select>
                     </div>
                 </div>
 
@@ -503,16 +586,15 @@ onUnmounted(() => {
                         <div class="igrp flex-1">
                             <input
                                 :value="formData.supNama"
-                                class="inp"
-                                maxlength="30"
-                                placeholder="Ketik nama mitra atau cari..."
-                                :disabled="isFormReadOnly"
-                                @input="handleMitraInput"
+                                class="inp ro"
+                                readonly
+                                placeholder="Pilih mitra dari master"
+                                @click="openSupplierSearch"
                             />
                             <button
                                 type="button"
                                 class="blkp"
-                                title="Cari dari master supplier"
+                                title="Cari mitra dari master supplier"
                                 :disabled="isFormReadOnly"
                                 @click="openSupplierSearch"
                             >
@@ -587,11 +669,11 @@ onUnmounted(() => {
                     </div>
 
                     <div class="fr">
-                        <label class="lbl">Jumlah SPK</label>
+                        <label class="lbl">Jumlah Order</label>
                         <input
                             :value="fmt(formData.jumlahSpk)"
                             readonly
-                            class="inp ro tr flex-1"
+                            class="inp ro flex-1"
                         />
                     </div>
                 </div>
@@ -629,13 +711,9 @@ onUnmounted(() => {
                                 <th style="width: 92px" class="tc">Satuan</th>
                                 <th style="width: 75px" class="tr">Titik</th>
                                 <th style="width: 85px" class="tr">Luas/Jml</th>
-                                <th style="width: 100px" class="tr">
-                                    Tarif @ (Rp)
-                                </th>
+                                <th style="width: 100px" class="tr">Tarif @</th>
                                 <th style="width: 100px" class="tr">Output</th>
-                                <th style="width: 120px" class="tr">
-                                    Upah (Rp)
-                                </th>
+                                <th style="width: 120px" class="tr">Upah</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -671,13 +749,16 @@ onUnmounted(() => {
                                     {{ fmtBasis(k) }}
                                 </td>
                                 <td class="p0">
-                                    <input
-                                        type="number"
-                                        v-model.number="k.tarif"
-                                        min="0"
-                                        class="ci tr"
-                                        :disabled="isFormReadOnly"
-                                    />
+                                    <div class="rp-wrap">
+                                        <span class="rp-pre">Rp</span>
+                                        <input
+                                            type="number"
+                                            v-model.number="k.tarif"
+                                            min="0"
+                                            class="ci tr rp-inp"
+                                            :disabled="isFormReadOnly"
+                                        />
+                                    </div>
                                 </td>
                                 <td class="p0">
                                     <input
@@ -688,7 +769,12 @@ onUnmounted(() => {
                                         :disabled="isFormReadOnly"
                                     />
                                 </td>
-                                <td class="tr ro fw">{{ fmt(upahOf(k)) }}</td>
+                                <td class="ro fw">
+                                    <div class="rp-txt">
+                                        <span class="rp-lbl">Rp</span>
+                                        <span>{{ fmt(upahOf(k)) }}</span>
+                                    </div>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -991,9 +1077,6 @@ onUnmounted(() => {
     background: #f8f9fa !important;
     color: #495057 !important;
 }
-.tr {
-    text-align: right;
-}
 .fw {
     font-weight: 600;
 }
@@ -1158,6 +1241,32 @@ onUnmounted(() => {
     font-size: 11px;
     background: transparent;
     box-sizing: border-box;
+}
+
+/* Awalan "Rp" di dalam sel (bukan di header) */
+.rp-wrap {
+    position: relative;
+}
+.rp-pre {
+    position: absolute;
+    left: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    color: #777;
+    pointer-events: none;
+}
+.rp-inp {
+    padding-left: 24px;
+}
+.rp-txt {
+    display: flex;
+    justify-content: space-between;
+}
+.rp-lbl {
+    font-size: 10px;
+    color: #777;
+    font-weight: 400;
 }
 
 .cell-warn {
