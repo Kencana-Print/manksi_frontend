@@ -32,6 +32,7 @@ export interface NotaOption {
   NamaSpk?: string;
   SupKode?: string;
   Sisa?: number;
+  Cab?: string;
 }
 
 export interface NotaItemKolom {

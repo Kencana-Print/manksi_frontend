@@ -99,7 +99,11 @@ const router = useRouter();
 const route = useRoute();
 const tabsStore = useTabsStore();
 const toast = useToast();
-const userCab = computed(() => authStore.user?.cabang || "");
+// Cabang "MMT" sama dengan P05
+const userCab = computed(() => {
+  const c = (authStore.user?.cabang || "").toUpperCase();
+  return c === "MMT" ? "P05" : c;
+});
 const isEditModeManual = computed(() => !!route.params.nomor);
 
 // ── Helpers ────────────────────────────────────────────────────────────

@@ -45,6 +45,7 @@ const config = computed(
 );
 const punyaDetail = computed(() => TIPE_DENGAN_DETAIL.includes(props.type));
 const tipeSpk = computed(() => TIPE_SPK.includes(props.type));
+const tampilCab = computed(() => props.type === "BPJ");
 const tampilNamaSpk = computed(() => ["POE", "POJ"].includes(props.type));
 // PO/BPB MMT: tampilkan sisa yang masih bisa divoucherkan
 const tampilSisa = computed(() => TIPE_SPK.includes(props.type));
@@ -56,7 +57,8 @@ const jumlahKolom = computed(
     (punyaDetail.value ? 1 : 0) +
     (props.type === "BPG" ? 1 : 0) +
     (tampilNamaSpk.value ? 1 : 0) +
-    (tampilSisa.value ? 1 : 0),
+    (tampilSisa.value ? 1 : 0) +
+    (tampilCab.value ? 1 : 0),
 );
 
 const search = ref("");
@@ -221,6 +223,7 @@ watch(
                 <th v-if="punyaDetail" style="width: 32px"></th>
                 <th style="width: 150px">Nomor</th>
                 <th style="width: 100px">Tanggal</th>
+                <th v-if="tampilCab" style="width: 60px">Cab</th>
                 <th v-if="type === 'BPG'" style="width: 90px">Jenis</th>
                 <th v-if="!tipeSpk">Keterangan</th>
                 <th v-if="tipeSpk">SPK</th>
@@ -263,6 +266,7 @@ watch(
                   </td>
                   <td>{{ n.Nomor }}</td>
                   <td>{{ n.Tanggal }}</td>
+                  <td v-if="tampilCab">{{ n.Cab }}</td>
                   <td v-if="type === 'BPG'">{{ n.Jenis }}</td>
                   <td v-if="!tipeSpk">{{ n.Keterangan }}</td>
                   <td v-if="tipeSpk">{{ n.Spk }}</td>

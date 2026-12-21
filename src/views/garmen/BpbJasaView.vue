@@ -29,13 +29,14 @@ const todayLocal = () => {
 const tglAwal = ref(todayLocal());
 const tglAkhir = ref(todayLocal());
 const getDefaultCab = () => {
-  const c = authStore.user?.cabang || "";
+  const c = (authStore.user?.cabang || "").toUpperCase();
   if (!c || c.startsWith("HO") || c === "ALL") return "ALL";
-  return c;
+  // Cabang "MMT" sama dengan P05
+  return c === "MMT" ? "P05" : c;
 };
 const filterCab = ref(getDefaultCab());
 
-const cabOptions = ["ALL", "P01", "P04"];
+const cabOptions = ["ALL", "P01", "P04", "P05"];
 
 // ── Browse ─────────────────────────────────────────────────────────────
 const {

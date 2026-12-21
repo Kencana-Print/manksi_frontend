@@ -451,6 +451,17 @@ const colFilterSearch = ref<Record<string, string>>(
   saved?.colFilterSearch ?? {},
 );
 
+// Nilai sel untuk filter kolom. Tanggal ISO dari server ("2026-11-22T17:00:00.000Z")
+// ditampilkan sebagai YYYY-MM-DD (tanggal lokal, sama dengan yang tampil di grid).
+const ISO_DT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const filterVal = (v: unknown): string => {
+  const s = String(v ?? "");
+  if (!ISO_DT.test(s)) return s;
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return s;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 // Semua nilai unik per kolom — dari props.items (bukan filteredItems,
 // agar list tidak berubah saat filter lain aktif)
 const uniqueValuesPerCol = computed(() => {
@@ -460,7 +471,7 @@ const uniqueValuesPerCol = computed(() => {
     if (!key || key === "data-table-expand") continue;
     const vals = new Set<string>();
     for (const item of props.items) {
-      vals.add(String(item[key] ?? ""));
+      vals.add(filterVal(item[key]));
     }
     result[key] = Array.from(vals).sort((a, b) =>
       a.localeCompare(b, "id", { numeric: true }),
@@ -711,7 +722,7 @@ const filteredItems = computed(() => {
   for (const [key, allowed] of Object.entries(columnFilters.value)) {
     const total = uniqueValuesPerCol.value[key]?.length ?? 0;
     if (!allowed || allowed.size >= total) continue; // semua tampil, skip
-    result = result.filter((item) => allowed.has(String(item[key] ?? "")));
+    result = result.filter((item) => allowed.has(filterVal(item[key])));
   }
 
   return result;
