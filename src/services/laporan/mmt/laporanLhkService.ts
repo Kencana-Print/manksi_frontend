@@ -70,6 +70,11 @@ export const laporanLhkService = {
   }) {
     return api.get<{ success: boolean; data: any[] }>("/mmt/laporan-lhk/export", { params });
   },
+  getLacakSpk(spkNomor: string, jenis: string) {
+    return api.get<{ success: boolean; data: any }>("/mmt/laporan-lhk/lacak-spk", {
+      params: { spkNomor, jenis },
+    });
+  },
   getLhkBySpk(spkNomor: string) {
     return api.get<{ success: boolean; data: LhkBySpkResponse }>("/mmt/laporan-lhk/by-spk", {
       params: { spkNomor },
