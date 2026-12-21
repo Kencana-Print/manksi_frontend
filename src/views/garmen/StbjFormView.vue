@@ -758,14 +758,14 @@ const validateSave = () => {
     toast.warning("Jumlah belum diisi.");
     return;
   }
-  const lewatLipat = validDtl.find(
+  const lewatLipat = validDtl.filter(
     (r) => r.Batas != null && Number(r.Jumlah) > r.Batas,
   );
-  if (lewatLipat) {
+  if (lewatLipat.length > 0) {
+    const [pertama] = lewatLipat;
     toast.warning(
-      `SPK ${lewatLipat.SpkNomor}: jumlah ${lewatLipat.Jumlah} melebihi sisa LHK Lipat (${lewatLipat.Batas}).`,
+      `${lewatLipat.length} baris melebihi sisa LHK Lipat (mis. ${pertama.SpkNomor}: ${pertama.Jumlah} > ${pertama.Batas}).`,
     );
-    return;
   }
 
   const jumlahMelebihi = validDtl.filter(

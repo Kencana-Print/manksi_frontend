@@ -972,7 +972,7 @@ const cuttingTotalTarget = computed(() =>
 );
 
 const statusBahanClass = (s: string) => {
-  if (s === "Ready") return "sb-ready";
+  if (s === "Ready" || s === "Sudah realisasi") return "sb-ready";
   if (s === "PO") return "sb-po";
   if (s === "MKB belum dibuat") return "sb-none";
   return "sb-warn";

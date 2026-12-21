@@ -94,8 +94,8 @@ const headers = [
   { title: "Nomor", key: "Nomor", width: "140px", fixed: true },
   { title: "Tanggal", key: "Tanggal", width: "100px", align: "center" },
   { title: "Divisi", key: "Divisi", width: "90px" },
-  { title: "No. SPK", key: "SPK", width: "150px" },
-  { title: "Nama SPK", key: "NamaSpk", width: "300px" },
+  { title: "No. SO", key: "SO", width: "150px" },
+  { title: "Nama SO", key: "NamaSO", width: "300px" },
   { title: "Qty SPK", key: "JumlahSPK", width: "80px", align: "right" },
   { title: "Status SPK", key: "StatusSpk", width: "90px", align: "center" },
   { title: "Status MKA", key: "StatusMka", width: "90px", align: "center" },
@@ -207,8 +207,8 @@ const onExportHeader = async () => {
           numFmt: "dd/mm/yyyy",
         },
         { header: "Divisi", key: "Divisi", width: 12 },
-        { header: "No. SPK", key: "SPK", width: 18 },
-        { header: "Nama SPK", key: "NamaSpk", width: 40 },
+        { header: "No. SO", key: "SO", width: 18 },
+        { header: "Nama SO", key: "NamaSO", width: 40 },
         {
           header: "Qty SPK",
           key: "JumlahSPK",
@@ -262,10 +262,10 @@ const onExportDetail = async () => {
 
       const masterCells = {
         Nomor: item.Nomor,
-        Tanggal: toExcelDate(item.Tanggal), // ⬅ DIUBAH dari new Date(item.Tanggal)
+        Tanggal: toExcelDate(item.Tanggal),
         Divisi: item.Divisi,
-        SPK: item.SPK,
-        NamaSpk: item.NamaSpk,
+        SO: item.SO,
+        NamaSO: item.NamaSO,
         StatusSpk: item.StatusSpk || "-",
         StatusMka: item.StatusMka || "-",
       };
@@ -311,8 +311,8 @@ const onExportDetail = async () => {
           numFmt: "dd/mm/yyyy",
         }, // ⬅ BARU
         { header: "Divisi", key: "Divisi", width: 12 },
-        { header: "No. SPK", key: "SPK", width: 18 },
-        { header: "Nama SPK", key: "NamaSpk", width: 30 },
+        { header: "No. SO", key: "SO", width: 18 },
+        { header: "Nama SO", key: "NamaSO", width: 30 },
         { header: "Status SPK", key: "StatusSpk", width: 12, align: "center" },
         { header: "Status MKA", key: "StatusMka", width: 12, align: "center" },
         { header: "Kode", key: "Kode", width: 14 },

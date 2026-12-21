@@ -118,6 +118,7 @@ import {
   IconShieldLock,
   IconBoxMultiple,
   IconScan,
+  IconBug,
 } from "@tabler/icons-vue";
 import { useMemoInternal } from "@/composables/useMemoInternal";
 
@@ -2091,6 +2092,11 @@ export const createMenuItems = (): NavItem[] => {
                   icon: IconPrinter,
                 },
                 {
+                  title: "Monitoring Pemakaian Obat",
+                  to: "/laporan/produksi-spanduk/monitoring-pemakaian-obat",
+                  icon: IconFlask,
+                },
+                {
                   title: "Monitoring Hasil Proof",
                   to: "/laporan/produksi-spanduk/monitoring-hasil-proof",
                   icon: IconPalette,
@@ -2587,6 +2593,12 @@ export const createMenuItems = (): NavItem[] => {
           to: "/tools/notulensi-meeting",
           icon: IconNotes,
           menuId: 1328,
+        },
+        {
+          title: "Pengajuan Sistem",
+          to: "/tools/pengajuan-sistem",
+          icon: IconBug,
+          menuId: 1333,
         },
       ],
     },

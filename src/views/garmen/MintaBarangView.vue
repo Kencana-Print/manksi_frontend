@@ -186,9 +186,17 @@ const onAdd = async () => {
   }
 };
 
+// Cabang yang boleh mengubah permintaan milik cabang lain
+const CABANG_UBAH_LINTAS = ["P04"];
+
 const onEdit = (item: any) => {
   const myCab = (authStore.userCabang || "").toUpperCase();
-  if (item.Cab !== myCab && myCab !== "ALL" && !myCab.startsWith("HO")) {
+  if (
+    item.Cab !== myCab &&
+    myCab !== "ALL" &&
+    !myCab.startsWith("HO") &&
+    !CABANG_UBAH_LINTAS.includes(myCab)
+  ) {
     return toast.error(
       `Bukan cabang anda. (Data: ${item.Cab}, Anda: ${myCab})`,
     );

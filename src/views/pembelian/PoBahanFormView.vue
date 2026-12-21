@@ -268,7 +268,7 @@ const showPpnCol = computed(() => isLainLain.value && canLihatBeli.value);
 // ── Mode harga ──
 // PO baru Greige/Bahan/Spanduk: input harga include PPN. PO lama (flag 0) dan
 // PO Celup: input harga DPP seperti sebelumnya.
-const MODE_INCLUDE = [1, 3, 5];
+const MODE_INCLUDE = [1, 2, 3, 5];
 const modeInc = computed(() =>
   isEditMode.value
     ? Number(formData.value.header.po_harga_inc) === 1
@@ -597,31 +597,38 @@ const setPoGreige = async (v: any) => {
     formData.value.header.po_ppn = Number(d.header.po_ppn) || 0;
 
     // Auto-fill items
-    formData.value.items = d.items.map((it: any) => ({
-      kode: it.kode,
-      nama: it.nama,
-      namaext: it.namaext,
-      satuan: it.satuan,
-      gramasiAwal: it.gramasia || "",
-      gramasi: it.gramasi || "",
-      setting: it.setting || "",
-      jenis: it.jenis || "",
-      roll: 0,
-      jumlah: it.sisa_jumlah,
-      harga: it.harga,
-      satuanExt: "",
-      qtyExt: 0,
-      hargaExt: 0,
-      faktorExt: 0,
-      faktorManual: false,
-      diskon: it.diskon || 0,
-      spk: it.spk || "",
-      mkb: it.mkb || "",
-      mppb: it.mppb || "",
-      tglMppb: it.tglmppb || "",
-      jmlMppb: Number(it.jmlmppb) || 0,
-      mbb: "",
-    }));
+    formData.value.items = d.items.map((it: any) => {
+      const row = {
+        kode: it.kode,
+        nama: it.nama,
+        namaext: it.namaext,
+        satuan: it.satuan,
+        gramasiAwal: it.gramasia || "",
+        gramasi: it.gramasi || "",
+        setting: it.setting || "",
+        jenis: it.jenis || "",
+        roll: 0,
+        jumlah: it.sisa_jumlah,
+        harga: 0,
+        hargaInc: 0,
+        hargaMaster: 0,
+        hargaManual: false,
+        satuanExt: "",
+        qtyExt: 0,
+        hargaExt: 0,
+        faktorExt: 0,
+        faktorManual: false,
+        diskon: it.diskon || 0,
+        spk: it.spk || "",
+        mkb: it.mkb || "",
+        mppb: it.mppb || "",
+        tglMppb: it.tglmppb || "",
+        jmlMppb: Number(it.jmlmppb) || 0,
+        mbb: "",
+      };
+      isiHarga(row, Number(it.harga) || 0);
+      return row;
+    });
 
     toast.success("Berhasil memuat sisa detail PO Greige.");
   } catch (e: any) {

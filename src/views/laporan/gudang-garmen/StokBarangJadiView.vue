@@ -79,7 +79,10 @@ const onExport = async () => {
   isExporting.value = true;
   try {
     const res = await stokBarangJadiService.getExportData(filters.value.gudang);
-    const rows = res.data.data || [];
+    const rows = (res.data.data || []).map((r: Record<string, unknown>) => ({
+      ...r,
+      Tanggal: formatTanggal(r.Tanggal as string | null),
+    }));
     if (!rows.length) {
       toast.warning("Tidak ada data untuk diexport.");
       return;
@@ -87,6 +90,7 @@ const onExport = async () => {
     const columns: ExcelColumn[] = [
       { header: "Gudang", key: "Gudang", width: 20 },
       { header: "Kode", key: "Kode", width: 18 },
+      { header: "Tanggal", key: "Tanggal", width: 12 },
       { header: "Nama", key: "Nama", width: 34 },
       { header: "Ukuran", key: "Ukuran", width: 12 },
       { header: "Kain", key: "Kain", width: 18 },

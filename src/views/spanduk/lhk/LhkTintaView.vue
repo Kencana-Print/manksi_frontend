@@ -22,6 +22,7 @@ interface ExportDetailRow {
   Nama_Pabrik: string;
   Jml_SPK: number | null;
   Jml_Bahan: number | null;
+  Nomor_SPK: string;
   Kode_Bahan: string;
   Nama_Bahan: string;
   Qty: number;
@@ -166,6 +167,7 @@ const kolomDetail: ExcelColumn[] = [
     align: "right",
     numFmt: INT,
   },
+  { header: "SPK/MAP", key: "Nomor_SPK", width: 20 },
   { header: "Kode Obat", key: "Kode_Bahan", width: 12 },
   { header: "Nama Obat", key: "Nama_Bahan", width: 36 },
   {
@@ -300,6 +302,7 @@ const exportDetail = async () => {
         Nama_Pabrik: pertama ? (item.Nama_Pabrik ?? "") : "",
         Jml_SPK: pertama ? Number(item.Jml_SPK) || 0 : null,
         Jml_Bahan: pertama ? Number(item.Jml_Bahan) || 0 : null,
+        Nomor_SPK: r.Nomor_SPK ?? "",
         Kode_Bahan: r.Kode_Bahan,
         Nama_Bahan: r.Nama_Bahan ?? "",
         Qty: Number(r.Qty) || 0,
@@ -399,6 +402,7 @@ const numFmt = (v: number | null) =>
           <table class="detail-table">
             <thead>
               <tr>
+                <th width="150">SPK/MAP</th>
                 <th width="80">Kode</th>
                 <th>Obat</th>
                 <th width="110" class="tr">Qty</th>
@@ -406,14 +410,18 @@ const numFmt = (v: number | null) =>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in detailDari(item)" :key="r.Kode_Bahan">
+              <tr
+                v-for="r in detailDari(item)"
+                :key="`${r.Nomor_SPK}|${r.Kode_Bahan}`"
+              >
+                <td>{{ r.Nomor_SPK }}</td>
                 <td>{{ r.Kode_Bahan }}</td>
                 <td class="font-weight-bold">{{ r.Nama_Bahan }}</td>
                 <td class="tr">{{ numFmt(r.Qty) }}</td>
                 <td>{{ r.Satuan ?? "" }}</td>
               </tr>
               <tr v-if="detailDari(item).length === 0">
-                <td colspan="4" class="text-center text-grey py-3 font-italic">
+                <td colspan="5" class="text-center text-grey py-3 font-italic">
                   Detail LHK Tinta tidak ditemukan.
                 </td>
               </tr>

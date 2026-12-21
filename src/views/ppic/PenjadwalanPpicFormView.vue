@@ -86,6 +86,8 @@ interface DetailRow {
   KesepakatanBd: BdItem[];
   SpkRef?: string | null; // undefined = belum diketahui
   JenisOrder?: string | null; // undefined = belum diketahui
+  StatusBahan?: string;
+  EstimasiKedatangan?: string;
 }
 
 interface BdItem {
@@ -318,6 +320,15 @@ const visibleDetail = computed(() =>
 const tampilPanjangLebar = computed(() =>
   ["P02", "P05"].includes(header.pjw_cab),
 );
+const tampilStatusBahan = computed(() =>
+  ["P01", "P04"].includes(header.pjw_cab),
+);
+const statusBahanClass = (s?: string) => {
+  if (s === "Ready" || s === "Sudah realisasi") return "sb-ready";
+  if (s === "PO") return "sb-po";
+  if (s === "MKB belum dibuat") return "sb-none";
+  return "sb-warn";
+};
 
 const kapasitas = ref<KapasitasInfo | null>(null);
 
@@ -390,6 +401,8 @@ const mapDetailRow = (r: any): DetailRow => ({
     : [],
   SpkRef: r.SpkRef ?? null,
   JenisOrder: r.JenisOrder ?? null,
+  StatusBahan: r.StatusBahan ?? "",
+  EstimasiKedatangan: r.EstimasiKedatangan ?? "",
 });
 
 const loadExisting = async (nomor: string) => {
@@ -1896,6 +1909,12 @@ const bukaPreviewSpk = (nomor: string) => {
             <tr>
               <th style="width: 90px">Tanggal</th>
               <th>Nomor / Nama SO</th>
+              <th v-if="tampilStatusBahan" style="width: 120px" class="tc">
+                Status Bahan
+              </th>
+              <th v-if="tampilStatusBahan" style="width: 100px" class="tc">
+                Est. Kedatangan
+              </th>
               <th v-if="tampilPanjangLebar" style="width: 70px" class="tr">
                 Panjang
               </th>
@@ -1963,6 +1982,22 @@ const bukaPreviewSpk = (nomor: string) => {
                   }"
                   >{{ d.Sumber }}</span
                 >
+              </td>
+              <td v-if="tampilStatusBahan" class="tc">
+                <span
+                  v-if="d.StatusBahan"
+                  class="sb-badge"
+                  :class="statusBahanClass(d.StatusBahan)"
+                  >{{ d.StatusBahan }}</span
+                >
+                <span v-else class="text-grey">-</span>
+              </td>
+              <td v-if="tampilStatusBahan" class="tc">
+                {{
+                  d.EstimasiKedatangan
+                    ? formatTanggal(d.EstimasiKedatangan)
+                    : "-"
+                }}
               </td>
               <td v-if="tampilPanjangLebar" class="tr">{{ fmt(d.Panjang) }}</td>
               <td v-if="tampilPanjangLebar" class="tr">{{ fmt(d.Lebar) }}</td>
@@ -2218,7 +2253,14 @@ const bukaPreviewSpk = (nomor: string) => {
               </td>
             </tr>
             <tr v-if="!detail.length">
-              <td :colspan="tampilPanjangLebar ? 14 : 12" class="pjw-empty">
+              <td
+                :colspan="
+                  12 +
+                  (tampilPanjangLebar ? 2 : 0) +
+                  (tampilStatusBahan ? 2 : 0)
+                "
+                class="pjw-empty"
+              >
                 Belum ada SO/MAP/Pra Order. Klik tombol Tarik atau tambahkan
                 manual di atas.
               </td>
@@ -2227,7 +2269,9 @@ const bukaPreviewSpk = (nomor: string) => {
           <tfoot>
             <tr class="pjw-footer-row">
               <td
-                :colspan="tampilPanjangLebar ? 7 : 5"
+                :colspan="
+                  (tampilPanjangLebar ? 7 : 5) + (tampilStatusBahan ? 2 : 0)
+                "
                 class="pjw-footer-label"
               >
                 Total Rencana{{ activeFormTab === "MAP" ? " (Sampel)" : "" }}
@@ -3155,6 +3199,11 @@ const bukaPreviewSpk = (nomor: string) => {
 .spk-link:hover {
   color: #0d47a1;
 }
+/* Baris NECESSARY berlatar merah: link putih supaya terbaca */
+.row-necessary .spk-link,
+.row-necessary .spk-link:hover {
+  color: #fff;
+}
 .pjw-kap-chip {
   margin-left: auto;
   display: inline-flex;
@@ -3229,5 +3278,28 @@ const bukaPreviewSpk = (nomor: string) => {
 .pjw-kap-warn {
   margin-top: 6px;
   color: #b86500;
+}
+.sb-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sb-ready {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.sb-po {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+.sb-warn {
+  background: #fff8e1;
+  color: #b26a00;
+}
+.sb-none {
+  background: #f5f5f5;
+  color: #757575;
 }
 </style>

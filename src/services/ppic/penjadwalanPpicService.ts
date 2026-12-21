@@ -12,7 +12,7 @@ export type KaosanSub =
   | "SEMUA"
   | "BELUM_PLANNING"
   | "PERLU_RESCHEDULE"
-  | "MONITORING_PRODUKSI"
+  | "MONITORING_PLANNING"
   | "MONITORING_KONSELING"
   | "SELESAI"
   | "SO_LAMA";
@@ -22,7 +22,8 @@ export type KaosanStatus =
   | "BERJALAN"
   | "PERLU_RESCHEDULE"
   | "KONSELING"
-  | "SO_LAMA";
+  | "SO_LAMA"
+  | "DI_RESCHEDULE";
 export type KaosanProgres = "BELUM_MULAI" | "SEBAGIAN" | "SELESAI";
 export type KaosanCounts = Record<KaosanSub, number>;
 
@@ -73,11 +74,44 @@ export interface KaosanRow {
   ItemDc?: KaosanItemDc[];
   StokRiilDc?: number;
   Pareto?: boolean;
+  TglSpk?: string | null;
+  TglClosedSpk?: string | null;
+  QtyJadiAwal?: number;
+  QtySelesaiMinggu?: number;
+  PersenCapaian?: number;
+  AlasanKonseling?: string | null;
+  BisaAjukanClose?: boolean;
+  AsalStoreKode?: string | null;
+  AsalStoreNama?: string | null;
+  RowKey: string;
+  IsRescheduleKeluar?: boolean;
+  HeaderTujuan?: string | null;
+  PjwTgl1Tujuan?: string | null;
+  PjwTgl2Tujuan?: string | null;
+  AlasanReschedule?: string | null;
 }
 export interface KaosanPareto {
   kode: string;
   nama: string;
   qty: number;
+}
+export interface KaosanPlanningGroup {
+  PjwNomor: string;
+  PjwTgl1: string;
+  PjwTgl2: string;
+  JumlahItem: number;
+  JumlahBerjalan: number;
+  JumlahPerluReschedule: number;
+  TotalPesan: number;
+  TotalRencana: number;
+  TotalQtyJadiAwal: number;
+  TotalSelesaiMinggu: number;
+  TotalQtyJadi: number;
+  TotalSisa: number;
+  PersenCapaian: number;
+  JumlahSelesai: number;
+  JumlahDiReschedule: number;
+  Items: KaosanRow[];
 }
 export type KaosanCatatanJenis = "AUDITOR" | "PRODUKSI";
 export interface KaosanCatatan {
@@ -90,6 +124,8 @@ export interface KaosanCatatan {
 }
 export interface KaosanBrowseResult {
   Hari: string;
+  Groups?: KaosanPlanningGroup[];
+  TotalGroups?: number;
   Counts: KaosanCounts;
   Pareto: KaosanPareto[];
   Rows: KaosanRow[];
@@ -154,6 +190,8 @@ export const penjadwalanPpicService = {
     sub: KaosanSub;
     startDate: string;
     endDate: string;
+    page?: number;
+    limit?: number;
   }) {
     return api.get<{ data: KaosanBrowseResult }>("/ppic/penjadwalan/kaosan", {
       params,
@@ -370,4 +408,8 @@ export const penjadwalanPpicService = {
     api.post<{
       data: { id: number; nomor: string; jenis: KaosanCatatanJenis };
     }>("/ppic/penjadwalan-form/kaosan/konseling/catatan", payload),
+  closeKaosanSpkLama: (payload: { nomor: string; alasan?: string }) =>
+    api.post<{
+      data: { nomor: string; tglClosed: string; sisa: number; user: string };
+    }>("/ppic/penjadwalan-form/kaosan/close-spk-lama", payload),
 };

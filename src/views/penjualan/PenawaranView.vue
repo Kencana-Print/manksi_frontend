@@ -466,14 +466,12 @@ const totalStatusGrid = computed(() => {
           type="date"
           v-model="filterState.startDate"
           class="date-inp"
-          @change="fetchData"
         />
         <span class="filter-sep">s/d</span>
         <input
           type="date"
           v-model="filterState.endDate"
           class="date-inp"
-          @change="fetchData"
         />
       </div>
       <div class="filter-divider" />

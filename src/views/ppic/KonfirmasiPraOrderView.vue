@@ -52,6 +52,20 @@ const statusFilter = computed({
     filterState.value = { ...filterState.value, statusFilter: v };
   },
 });
+const workshopKode = computed({
+  get: () => filterState.value.workshopKode ?? "ALL",
+  set: (v) => {
+    filterState.value = { ...filterState.value, workshopKode: v };
+  },
+});
+const workshopOptions = [
+  { Kode: "ALL", Nama: "SEMUA" },
+  { Kode: "P01", Nama: "P01" },
+  { Kode: "P02", Nama: "P02" },
+  { Kode: "P04", Nama: "P04" },
+  { Kode: "P05", Nama: "P05" },
+  { Kode: "KOSONG", Nama: "Belum diisi" },
+];
 
 watch(filterState, () => fetchData(), { deep: true });
 
@@ -80,6 +94,7 @@ const { items, isLoading, selected, fetchData } = useBrowse({
       endDate: endDate.value,
       divisi: divisiKode.value,
       status: statusFilter.value,
+      workshop: workshopKode.value,
     });
     return res.data.data;
   },
@@ -88,6 +103,7 @@ const { items, isLoading, selected, fetchData } = useBrowse({
 const headers = [
   { title: "NOMOR", key: "Nomor", width: "150px" },
   { title: "DIVISI", key: "Divisi", width: "110px" },
+  { title: "WORKSHOP", key: "Workshop", width: "100px", align: "center" },
   { title: "TANGGAL", key: "Tanggal", width: "100px", align: "center" },
   { title: "CUSTOMER", key: "Customer", width: "180px" },
   { title: "SALES", key: "Sales", width: "130px" },
@@ -421,6 +437,23 @@ const statusBahanSpanduk = computed(() => {
       </div>
 
       <div class="filter-divider" />
+
+      <div class="filter-group">
+        <span class="filter-label">Workshop</span>
+        <select
+          :value="workshopKode"
+          class="filter-select"
+          @change="workshopKode = ($event.target as HTMLSelectElement).value"
+        >
+          <option
+            v-for="opt in workshopOptions"
+            :key="opt.Kode"
+            :value="opt.Kode"
+          >
+            {{ opt.Nama }}
+          </option>
+        </select>
+      </div>
 
       <div class="filter-group">
         <span class="filter-label">Status</span>

@@ -427,6 +427,9 @@ const PANEL_META: Record<string, { label: string; tab: string }> = {
   InkasoBatal: { label: "Proyeksi inkaso batal", tab: "marketing" },
   Overdue: { label: "Invoice jatuh tempo", tab: "finance" },
   SpkTagih: { label: "SPK terkirim belum ditagih", tab: "finance" },
+  RekapInv: { label: "Rekap invoice bulanan", tab: "finance" },
+  RekapSpkBlmInv: { label: "Rekap SPK belum invoice", tab: "finance" },
+  TotalInvKeseluruhan: { label: "Total invoice keseluruhan", tab: "finance" },
   Msp: { label: "MAP/SPK belum ada permintaan bahan", tab: "gudang-bahan" },
   Pbr: { label: "Permintaan bahan belum direalisasi", tab: "gudang-bahan" },
   Pbd: { label: "PO bahan belum datang", tab: "gudang-bahan" },
@@ -2479,6 +2482,382 @@ const targetDetailSubtotal = computed(() => {
   ];
 });
 
+interface RekapInvoiceTotals {
+  qty: number;
+  nominal: number;
+  dpp: number;
+  ppn: number;
+  jumlahInvoice: number;
+}
+
+interface RekapInvoiceItem {
+  NoInvoice: string;
+  Customer: string;
+  Spk: string;
+  Divisi: string;
+  TglInv: string;
+  Qty: number;
+  Nominal: number;
+  Dpp: number;
+  Ppn: number;
+  TglKirim: string;
+  Status: "LUNAS" | "SEBAGIAN" | "BELUM LUNAS" | "-" | string;
+}
+
+interface RekapInvoiceDivisi {
+  divisi: string;
+  items: RekapInvoiceItem[];
+  subtotal: RekapInvoiceTotals;
+}
+
+interface RekapInvoicePerusahaan {
+  perusahaan: string;
+  divisiList: RekapInvoiceDivisi[];
+  total: RekapInvoiceTotals;
+}
+
+interface RekapInvoiceResponse {
+  bulan: number;
+  tahun: number;
+  perPerusahaan: RekapInvoicePerusahaan[];
+}
+
+interface RekapExcelRow {
+  keterangan: string;
+  jmlInv: number;
+  totalDppPpn: number;
+  dpp: number;
+  ppn: number;
+  nonPpn: number;
+}
+
+interface RekapExcelTable {
+  kode: string;
+  nama: string;
+  rows: RekapExcelRow[];
+  total: RekapExcelRow;
+}
+
+const REKAP_PERUSH_ORDER = ["KP", "MD", "JA"];
+const REKAP_PERUSH_LABEL: Record<string, string> = {
+  KP: "KENCANA",
+  MD: "MADANI",
+  JA: "JAYA",
+};
+
+const riNow = new Date();
+const riCurrentYear = riNow.getFullYear();
+const riCurrentMonth = riNow.getMonth() + 1;
+
+const rekapInvoiceBulan = ref<number>(riCurrentMonth);
+const rekapInvoiceTahun = ref<number>(riCurrentYear);
+const rekapInvoiceData = ref<RekapInvoiceResponse | null | undefined>(undefined);
+// undefined = belum load, null = user tidak punya akses (PIUTANG_ALLOWED)
+const rekapInvoiceLoading = ref(false);
+const rekapInvoiceError = ref<string | null>(null);
+const rekapInvoiceCache = new Map<string, RekapInvoiceResponse | null>();
+
+const rekapInvoiceYearOptions = computed(() =>
+  Array.from({ length: 4 }, (_, i) => riCurrentYear - i),
+);
+
+const rekapInvoiceMonthChips = computed(() => {
+  const maxBulan =
+    rekapInvoiceTahun.value === riCurrentYear ? riCurrentMonth : 12;
+  return Array.from({ length: maxBulan }, (_, idx) => ({
+    bulan: idx + 1,
+    // Sesuaikan jika BULAN_LABEL di file bertipe 1-based / Record<number, string>
+    label: BULAN_LABEL[idx] ?? String(idx + 1),
+  }));
+});
+
+const rekapExcelTables = computed<RekapExcelTable[]>(() => {
+  const list = [...(rekapInvoiceData.value?.perPerusahaan ?? [])];
+  list.sort((a, b) => {
+    const ia = REKAP_PERUSH_ORDER.indexOf(a.perusahaan);
+    const ib = REKAP_PERUSH_ORDER.indexOf(b.perusahaan);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  return list.map((p) => {
+    const rows: RekapExcelRow[] = p.divisiList.map((d) => {
+      let totalDppPpn = 0;
+      let dpp = 0;
+      let ppn = 0;
+      let nonPpn = 0;
+
+      // Pisahkan invoice ber-PPN dan NON PPN karena subtotal.dpp backend masih menggabung keduanya
+      for (const item of d.items) {
+        if (item.Ppn > 0) {
+          totalDppPpn += item.Nominal;
+          dpp += item.Dpp;
+          ppn += item.Ppn;
+        } else {
+          nonPpn += item.Nominal;
+        }
+      }
+
+      return {
+        keterangan: d.divisi,
+        jmlInv: d.subtotal.jumlahInvoice,
+        totalDppPpn,
+        dpp,
+        ppn,
+        nonPpn,
+      };
+    });
+
+    const total = rows.reduce<RekapExcelRow>(
+      (acc, r) => ({
+        keterangan: "TOTAL",
+        jmlInv: acc.jmlInv + r.jmlInv,
+        totalDppPpn: acc.totalDppPpn + r.totalDppPpn,
+        dpp: acc.dpp + r.dpp,
+        ppn: acc.ppn + r.ppn,
+        nonPpn: acc.nonPpn + r.nonPpn,
+      }),
+      {
+        keterangan: "TOTAL",
+        jmlInv: 0,
+        totalDppPpn: 0,
+        dpp: 0,
+        ppn: 0,
+        nonPpn: 0,
+      },
+    );
+
+    return {
+      kode: p.perusahaan,
+      nama: REKAP_PERUSH_LABEL[p.perusahaan] ?? p.perusahaan,
+      rows,
+      total,
+    };
+  });
+});
+
+
+
+const loadRekapInvoiceBulanan = async (
+  bulan = rekapInvoiceBulan.value,
+  tahun = rekapInvoiceTahun.value,
+  force = false,
+) => {
+  const cacheKey = `${tahun}-${bulan}`;
+  if (!force && rekapInvoiceCache.has(cacheKey)) {
+    const cached = rekapInvoiceCache.get(cacheKey) ?? null;
+    rekapInvoiceData.value = cached;
+    rekapInvoiceError.value = null;
+    return cached;
+  }
+
+  rekapInvoiceLoading.value = true;
+  rekapInvoiceError.value = null;
+  try {
+    const res = await dashboardService.getRekapInvoiceBulanan(bulan, tahun);
+    const payload = (res.data?.data ?? null) as RekapInvoiceResponse | null;
+    rekapInvoiceCache.set(cacheKey, payload);
+    rekapInvoiceData.value = payload;
+    return payload;
+  } catch (err) {
+    rekapInvoiceError.value = "Gagal memuat rekap invoice bulanan.";
+    throw err;
+  } finally {
+    rekapInvoiceLoading.value = false;
+  }
+};
+
+const selectRekapInvoiceBulan = (bulan: number) => {
+  if (rekapInvoiceBulan.value === bulan && rekapInvoiceData.value !== undefined) {
+    return;
+  }
+  rekapInvoiceBulan.value = bulan;
+  loadRekapInvoiceBulanan(bulan, rekapInvoiceTahun.value).catch(() => {});
+};
+
+const onChangeRekapInvoiceTahun = (tahun: number) => {
+  if (!tahun) return;
+  rekapInvoiceTahun.value = tahun;
+  const maxBulan = tahun === riCurrentYear ? riCurrentMonth : 12;
+  if (rekapInvoiceBulan.value > maxBulan) {
+    rekapInvoiceBulan.value = maxBulan;
+  }
+  loadRekapInvoiceBulanan(rekapInvoiceBulan.value, rekapInvoiceTahun.value).catch(
+    () => {},
+  );
+};
+
+const fmtRiCell = (val: number) => {
+  const rounded = Math.round(Number(val) || 0);
+  return rounded ? new Intl.NumberFormat("id-ID").format(rounded) : "-";
+};
+
+interface RekapSpkCell {
+  jmlSpk: number;
+  nominal: number;
+}
+
+interface RekapSpkRow {
+  divisi: string;
+  perPerusahaan: Record<string, RekapSpkCell>;
+}
+
+interface RekapSpkBelumInvoiceResponse {
+  bulan: number;
+  tahun: number;
+  perusahaanList: string[];
+  rows: RekapSpkRow[];
+  totalPerPerusahaan: Record<string, RekapSpkCell>;
+  grandTotal: RekapSpkCell;
+}
+
+const rekapSpkBulan = ref<number>(riCurrentMonth);
+const rekapSpkTahun = ref<number>(riCurrentYear);
+const rekapSpkData = ref<RekapSpkBelumInvoiceResponse | null | undefined>(
+  undefined,
+);
+const rekapSpkLoading = ref(false);
+const rekapSpkError = ref<string | null>(null);
+const rekapSpkCache = new Map<string, RekapSpkBelumInvoiceResponse | null>();
+
+const rekapSpkMonthChips = computed(() => {
+  const maxBulan = rekapSpkTahun.value === riCurrentYear ? riCurrentMonth : 12;
+  return Array.from({ length: maxBulan }, (_, idx) => ({
+    bulan: idx + 1,
+    label: BULAN_LABEL[idx] ?? String(idx + 1),
+  }));
+});
+
+const rekapSpkPerushCols = computed(() => {
+  const list = [...(rekapSpkData.value?.perusahaanList ?? REKAP_PERUSH_ORDER)];
+  list.sort((a, b) => {
+    const ia = REKAP_PERUSH_ORDER.indexOf(a);
+    const ib = REKAP_PERUSH_ORDER.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+  return list.map((kode) => ({
+    kode,
+    nama: REKAP_PERUSH_LABEL[kode] ?? kode,
+    cls: `rs-p-${kode.toLowerCase()}`,
+  }));
+});
+
+const loadRekapSpkBelumInvoice = async (
+  bulan = rekapSpkBulan.value,
+  tahun = rekapSpkTahun.value,
+  force = false,
+) => {
+  const cacheKey = `${tahun}-${bulan}`;
+  if (!force && rekapSpkCache.has(cacheKey)) {
+    const cached = rekapSpkCache.get(cacheKey) ?? null;
+    rekapSpkData.value = cached;
+    rekapSpkError.value = null;
+    return cached;
+  }
+
+  rekapSpkLoading.value = true;
+  rekapSpkError.value = null;
+  try {
+    const res = await dashboardService.getRekapSpkBelumInvoice(bulan, tahun);
+    const payload = (res.data?.data ?? null) as RekapSpkBelumInvoiceResponse | null;
+    rekapSpkCache.set(cacheKey, payload);
+    rekapSpkData.value = payload;
+    return payload;
+  } catch (err) {
+    rekapSpkError.value = "Gagal memuat rekap SPK belum invoice.";
+    throw err;
+  } finally {
+    rekapSpkLoading.value = false;
+  }
+};
+
+const selectRekapSpkBulan = (bulan: number) => {
+  if (rekapSpkBulan.value === bulan && rekapSpkData.value !== undefined) return;
+  rekapSpkBulan.value = bulan;
+  loadRekapSpkBelumInvoice(bulan, rekapSpkTahun.value).catch(() => {});
+};
+
+const onChangeRekapSpkTahun = (tahun: number) => {
+  if (!tahun) return;
+  rekapSpkTahun.value = tahun;
+  const maxBulan = tahun === riCurrentYear ? riCurrentMonth : 12;
+  if (rekapSpkBulan.value > maxBulan) {
+    rekapSpkBulan.value = maxBulan;
+  }
+  loadRekapSpkBelumInvoice(rekapSpkBulan.value, rekapSpkTahun.value).catch(
+    () => {},
+  );
+};
+
+interface TotalInvoiceMonth {
+  bulan: number;
+  tahun: number;
+  periode: string;
+  label: string;
+  jmlInvoice: number;
+  totalDpp: number;
+  totalPpn: number;
+  totalNonPpn: number;
+  totalTagihan: number;
+  selisih: number | null;
+  statusSelisih: "NAIK" | "TURUN" | "TETAP" | null;
+}
+
+interface TotalInvoiceKeseluruhanResponse {
+  tahun: number;
+  maxBulan: number;
+  months: TotalInvoiceMonth[];
+}
+
+const totalInvTahun = ref<number>(riCurrentYear);
+const totalInvData = ref<TotalInvoiceKeseluruhanResponse | null | undefined>(
+  undefined,
+);
+const totalInvLoading = ref(false);
+const totalInvError = ref<string | null>(null);
+const totalInvCache = new Map<number, TotalInvoiceKeseluruhanResponse | null>();
+
+const loadTotalInvoiceKeseluruhan = async (
+  tahun = totalInvTahun.value,
+  force = false,
+) => {
+  if (!force && totalInvCache.has(tahun)) {
+    const cached = totalInvCache.get(tahun) ?? null;
+    totalInvData.value = cached;
+    totalInvError.value = null;
+    return cached;
+  }
+
+  totalInvLoading.value = true;
+  totalInvError.value = null;
+  try {
+    const res = await dashboardService.getTotalInvoiceKeseluruhan(tahun);
+    const payload = (res.data?.data ??
+      null) as TotalInvoiceKeseluruhanResponse | null;
+    totalInvCache.set(tahun, payload);
+    totalInvData.value = payload;
+    return payload;
+  } catch (err) {
+    totalInvError.value = "Gagal memuat total invoice keseluruhan.";
+    throw err;
+  } finally {
+    totalInvLoading.value = false;
+  }
+};
+
+const onChangeTotalInvTahun = (tahun: number) => {
+  if (!tahun) return;
+  totalInvTahun.value = tahun;
+  loadTotalInvoiceKeseluruhan(tahun).catch(() => {});
+};
+
+const getTikSelisihClass = (
+  status: TotalInvoiceMonth["statusSelisih"],
+) => {
+  if (status === "TURUN") return "tik-selisih-turun";
+  if (status === "NAIK") return "tik-selisih-naik";
+  return "tik-selisih-netral";
+};
+
 // ── Dialog: Set Potensial (multi-select, 2 tab) ──
 const showSetPotensiDialog = ref(false);
 const potensiDialogTab = ref<"PENAWARAN" | "MAP">("PENAWARAN");
@@ -4274,9 +4653,15 @@ const loadFinanceData = async () => {
           spkTagihFilter.value.startDate,
           spkTagihFilter.value.endDate,
         ),
-        showSaldoLaci.value
+ showSaldoLaci.value
           ? dashboardService.getSaldoLaci()
           : Promise.resolve(null),
+        loadRekapInvoiceBulanan(
+          rekapInvoiceBulan.value,
+          rekapInvoiceTahun.value,
+        ),
+        loadRekapSpkBelumInvoice(rekapSpkBulan.value, rekapSpkTahun.value),
+        loadTotalInvoiceKeseluruhan(totalInvTahun.value),
       ]);
     ensureTargetCollectionLoaded();
     if (piutangRes.status === "fulfilled" && piutangRes.value?.data?.data) {
@@ -9456,6 +9841,396 @@ const sisaClass = (item: any) => {
             </div>
           </v-col>
         </v-row>
+
+        <div class="rekap-excel-grid mt-4">
+        <!-- Card 1: Rekap Invoice Bulanan  (sembunyi jika backend mengembalikan null / no access) -->
+<v-card
+  v-if="rekapInvoiceData !== null"
+  class="ri-card pa-3"
+  variant="outlined"
+>
+  <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-2">
+    <div class="text-subtitle-2 font-weight-bold">
+      REKAP INVOICE BULAN
+      {{ (BULAN_LABEL[rekapInvoiceBulan - 1] ?? "").toUpperCase() }}
+      {{ rekapInvoiceTahun }}
+    </div>
+    <v-select
+      :model-value="rekapInvoiceTahun"
+      :items="rekapInvoiceYearOptions"
+      density="compact"
+      variant="outlined"
+      hide-details
+      class="ri-year-select"
+      @update:model-value="onChangeRekapInvoiceTahun"
+    />
+  </div>
+
+<div class="tc-month-strip mb-3">
+    <button
+      v-for="m in rekapInvoiceMonthChips"
+      :key="m.bulan"
+      type="button"
+      class="tc-month-chip"
+      :class="{ active: m.bulan === rekapInvoiceBulan }"
+      @click="selectRekapInvoiceBulan(m.bulan)"
+    >
+      {{ m.label }}
+    </button>
+  </div>
+
+  <div
+    v-if="rekapInvoiceLoading"
+    class="pa-6 text-center text-caption text-medium-emphasis"
+  >
+    <v-progress-circular indeterminate size="20" width="2" class="mr-2" />
+    Memuat rekap invoice...
+  </div>
+
+  <div v-else-if="rekapInvoiceError" class="pa-4 text-center text-caption text-error">
+    {{ rekapInvoiceError }}
+  </div>
+
+  <div v-else class="ri-excel-stack">
+    <div
+      v-for="tbl in rekapExcelTables"
+      :key="tbl.kode"
+      class="ri-excel-wrap"
+    >
+      <table class="ri-excel-tbl">
+        <thead>
+          <tr>
+            <th colspan="6" class="ri-th-perush">{{ tbl.nama }}</th>
+          </tr>
+          <tr class="ri-th-cols">
+            <th class="ri-col-ket text-left">KETERANGAN</th>
+            <th class="ri-col-jml">JML INV</th>
+            <th class="ri-col-total-ppn">TOTAL DPP + PPN</th>
+            <th class="ri-col-dpp">DPP</th>
+            <th class="ri-col-ppn">PPN 11%</th>
+            <th class="ri-col-nonppn">NON PPN</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in tbl.rows" :key="row.keterangan">
+            <td class="ri-c-ket">{{ row.keterangan }}</td>
+            <td class="ri-c-jml">{{ row.jmlInv }}</td>
+            <td class="ri-c-total-ppn">{{ fmtRiCell(row.totalDppPpn) }}</td>
+            <td class="ri-c-dpp">{{ fmtRiCell(row.dpp) }}</td>
+            <td class="ri-c-ppn">{{ fmtRiCell(row.ppn) }}</td>
+            <td class="ri-c-nonppn">{{ fmtRiCell(row.nonPpn) }}</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr class="ri-row-total">
+            <td class="ri-c-ket">{{ tbl.total.keterangan }}</td>
+            <td class="ri-c-jml">{{ tbl.total.jmlInv }}</td>
+            <td class="ri-c-total-ppn">{{ fmtRiCell(tbl.total.totalDppPpn) }}</td>
+            <td class="ri-c-dpp">{{ fmtRiCell(tbl.total.dpp) }}</td>
+            <td class="ri-c-ppn">{{ fmtRiCell(tbl.total.ppn) }}</td>
+            <td class="ri-c-nonppn">{{ fmtRiCell(tbl.total.nonPpn) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</v-card>
+
+<!-- Card 2: Rekap Jumlah SPK Belum Invoice -->
+  <v-card
+    v-if="rekapSpkData !== null"
+    class="ri-card pa-3"
+    variant="outlined"
+  >
+    <div class="d-flex align-center justify-space-between ga-2 mb-2">
+      <div class="text-subtitle-2 font-weight-bold">
+        REKAP JUMLAH SPK YANG BELUM INVOICE
+        {{ (BULAN_LABEL[rekapSpkBulan - 1] ?? "").toUpperCase() }}
+        {{ rekapSpkTahun }}
+      </div>
+      <v-select
+        :model-value="rekapSpkTahun"
+        :items="rekapInvoiceYearOptions"
+        density="compact"
+        variant="outlined"
+        hide-details
+        class="ri-year-select"
+        @update:model-value="onChangeRekapSpkTahun"
+      />
+    </div>
+
+    <div class="tc-month-strip mb-3">
+      <button
+        v-for="m in rekapSpkMonthChips"
+        :key="m.bulan"
+        type="button"
+        class="tc-month-chip"
+        :class="{ active: m.bulan === rekapSpkBulan }"
+        @click="selectRekapSpkBulan(m.bulan)"
+      >
+        {{ m.label }}
+      </button>
+    </div>
+
+    <div
+      v-if="rekapSpkLoading"
+      class="pa-6 text-center text-caption text-medium-emphasis"
+    >
+      <v-progress-circular indeterminate size="20" width="2" class="mr-2" />
+      Memuat rekap SPK belum invoice...
+    </div>
+
+    <div v-else-if="rekapSpkError" class="pa-4 text-center text-caption text-error">
+      {{ rekapSpkError }}
+    </div>
+
+    <template v-else>
+      <div class="rs-excel-wrap">
+        <table class="rs-excel-tbl">
+          <thead>
+            <tr>
+              <th class="rs-corner"></th>
+              <th
+                v-for="p in rekapSpkPerushCols"
+                :key="p.kode"
+                colspan="2"
+                class="rs-th-perush"
+                :class="p.cls"
+              >
+                {{ p.nama }}
+              </th>
+            </tr>
+            <tr class="rs-th-cols">
+              <th class="rs-c-ket">KETERANGAN</th>
+              <template v-for="p in rekapSpkPerushCols" :key="`${p.kode}-sub`">
+                <th :class="p.cls">SPK BLM INV</th>
+                <th :class="p.cls">NOMINAL</th>
+              </template>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!rekapSpkData?.rows?.length">
+              <td
+                :colspan="1 + rekapSpkPerushCols.length * 2"
+                class="text-center py-3"
+              >
+                Tidak ada SPK belum invoice.
+              </td>
+            </tr>
+            <tr v-for="row in rekapSpkData?.rows ?? []" :key="row.divisi">
+              <td class="rs-c-ket">{{ row.divisi }}</td>
+              <template v-for="p in rekapSpkPerushCols" :key="`${row.divisi}-${p.kode}`">
+                <td class="rs-num" :class="p.cls">
+                  {{ fmtRiCell(row.perPerusahaan[p.kode]?.jmlSpk ?? 0) }}
+                </td>
+                <td class="rs-num" :class="p.cls">
+                  {{ fmtRiCell(row.perPerusahaan[p.kode]?.nominal ?? 0) }}
+                </td>
+              </template>
+            </tr>
+          </tbody>
+          <tfoot v-if="rekapSpkData">
+            <tr class="rs-row-total">
+              <td class="rs-c-ket"></td>
+              <template v-for="p in rekapSpkPerushCols" :key="`${p.kode}-tot`">
+                <td class="rs-num">
+                  {{ fmtRiCell(rekapSpkData.totalPerPerusahaan[p.kode]?.jmlSpk ?? 0) }}
+                </td>
+                <td class="rs-num">
+                  {{ fmtRiCell(rekapSpkData.totalPerPerusahaan[p.kode]?.nominal ?? 0) }}
+                </td>
+              </template>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div v-if="rekapSpkData" class="rs-summary-wrap mt-3">
+        <table class="rs-summary-tbl">
+          <thead>
+            <tr>
+              <th class="rs-summary-title">TOTAL SPK</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="rs-summary-val">
+                {{ fmtRiCell(rekapSpkData.grandTotal.jmlSpk) }}
+              </td>
+            </tr>
+            <tr>
+              <td class="rs-summary-val">
+                {{ fmtRiCell(rekapSpkData.grandTotal.nominal) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+  </v-card>
+</div>
+
+<!-- Card 3: Total Invoice Keseluruhan (Full Width) -->
+<v-card
+  v-if="totalInvData !== null"
+  class="ri-card mt-4 pa-3"
+  variant="outlined"
+>
+  <div class="d-flex align-center justify-space-between ga-2 mb-3">
+    <div class="text-subtitle-2 font-weight-bold">
+      TOTAL INVOICE KESELURUHAN {{ totalInvTahun }}
+    </div>
+    <v-select
+      :model-value="totalInvTahun"
+      :items="rekapInvoiceYearOptions"
+      density="compact"
+      variant="outlined"
+      hide-details
+      class="ri-year-select"
+      @update:model-value="onChangeTotalInvTahun"
+    />
+  </div>
+
+  <div
+    v-if="totalInvLoading"
+    class="pa-6 text-center text-caption text-medium-emphasis"
+  >
+    <v-progress-circular indeterminate size="20" width="2" class="mr-2" />
+    Memuat total invoice keseluruhan...
+  </div>
+
+  <div
+    v-else-if="totalInvError"
+    class="pa-4 text-center text-caption text-error"
+  >
+    {{ totalInvError }}
+  </div>
+
+  <div
+    v-else-if="!totalInvData?.months?.length"
+    class="pa-4 text-center text-caption text-medium-emphasis"
+  >
+    Tidak ada data invoice untuk tahun {{ totalInvTahun }}.
+  </div>
+
+  <div v-else class="tik-excel-wrap">
+    <table class="tik-excel-tbl">
+      <thead>
+        <tr>
+          <th rowspan="2" class="tik-th-ket">KETERANGAN</th>
+          <th :colspan="totalInvData.months.length" class="tik-th-title">
+            TOTAL KESELURUHAN
+          </th>
+        </tr>
+        <tr>
+          <th
+            v-for="(m, idx) in totalInvData.months"
+            :key="m.periode"
+            class="tik-th-bulan"
+            :class="idx % 2 === 0 ? 'tik-col-a' : 'tik-col-b'"
+          >
+            {{ m.label }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="tik-c-ket">JML INVOICE</td>
+          <td
+            v-for="(m, idx) in totalInvData.months"
+            :key="`${m.periode}-jml`"
+            class="tik-num"
+            :class="idx % 2 === 0 ? 'tik-col-a' : 'tik-col-b'"
+          >
+            {{ fmtRiCell(m.jmlInvoice) }}
+          </td>
+        </tr>
+        <tr>
+          <td class="tik-c-ket">TOTAL DPP</td>
+          <td
+            v-for="(m, idx) in totalInvData.months"
+            :key="`${m.periode}-dpp`"
+            class="tik-num"
+            :class="idx % 2 === 0 ? 'tik-col-a' : 'tik-col-b'"
+          >
+            {{ fmtRiCell(m.totalDpp) }}
+          </td>
+        </tr>
+        <tr>
+          <td class="tik-c-ket">TOTAL PPN</td>
+          <td
+            v-for="(m, idx) in totalInvData.months"
+            :key="`${m.periode}-ppn`"
+            class="tik-num"
+            :class="idx % 2 === 0 ? 'tik-col-a' : 'tik-col-b'"
+          >
+            {{ fmtRiCell(m.totalPpn) }}
+          </td>
+        </tr>
+        <tr>
+          <td class="tik-c-ket">TOTAL NON PPN</td>
+          <td
+            v-for="(m, idx) in totalInvData.months"
+            :key="`${m.periode}-nonppn`"
+            class="tik-num"
+            :class="idx % 2 === 0 ? 'tik-col-a' : 'tik-col-b'"
+          >
+            {{ fmtRiCell(m.totalNonPpn) }}
+          </td>
+        </tr>
+        <tr class="tik-row-spacer">
+          <td class="tik-c-ket"></td>
+          <td
+            v-for="(m, idx) in totalInvData.months"
+            :key="`${m.periode}-sp`"
+            :class="idx % 2 === 0 ? 'tik-col-a' : 'tik-col-b'"
+          ></td>
+        </tr>
+        <tr class="tik-row-total">
+          <td class="tik-c-ket">TOTAL TAGIHAN</td>
+          <td
+            v-for="(m, idx) in totalInvData.months"
+            :key="`${m.periode}-tot`"
+            class="tik-num"
+            :class="idx % 2 === 0 ? 'tik-col-a' : 'tik-col-b'"
+          >
+            {{ fmtRiCell(m.totalTagihan) }}
+          </td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr class="tik-row-selisih">
+          <td class="tik-selisih-lbl">SELISIH</td>
+          <td
+            v-for="m in totalInvData.months"
+            :key="`${m.periode}-sel`"
+            class="tik-selisih-val"
+            :class="getTikSelisihClass(m.statusSelisih)"
+          >
+            {{
+              m.selisih === null
+                ? "-"
+                : m.selisih === 0
+                  ? "0"
+                  : fmtRiCell(Math.abs(m.selisih))
+            }}
+          </td>
+        </tr>
+        <tr class="tik-row-selisih">
+          <td></td>
+          <td
+            v-for="m in totalInvData.months"
+            :key="`${m.periode}-sts`"
+            class="tik-selisih-status"
+            :class="getTikSelisihClass(m.statusSelisih)"
+          >
+            {{ m.statusSelisih ?? "" }}
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</v-card>
 
         <!-- ── Baris 3: Panel utama 3 kolom ── -->
         <v-row dense>
@@ -15990,6 +16765,344 @@ const sisaClass = (item: any) => {
   background: var(--dsh-good);
   border-color: var(--dsh-good);
   color: white;
+}
+.ri-year-select {
+  flex: 0 0 96px;
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+}
+
+.ri-excel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ri-excel-wrap {
+  overflow-x: auto;
+}
+
+.ri-excel-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  color: #000;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid #000;
+}
+
+.ri-excel-tbl th,
+.ri-excel-tbl td {
+  border: 1px solid #000;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+.ri-th-perush {
+  background: #ffff99;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.ri-th-cols th {
+  background: #ffffff;
+  font-weight: 700;
+  text-align: center;
+  border-top: 2px solid #000;
+  border-bottom: 2px solid #000;
+}
+
+.ri-th-cols .ri-col-ket {
+  background: #ffff99;
+}
+
+.ri-col-ket {
+  width: 18%;
+}
+.ri-col-jml {
+  width: 11%;
+}
+.ri-col-total-ppn {
+  width: 20%;
+}
+.ri-col-dpp {
+  width: 18%;
+}
+.ri-col-ppn {
+  width: 16%;
+}
+.ri-col-nonppn {
+  width: 17%;
+}
+
+.ri-c-ket {
+  background: #ffff99;
+  font-weight: 700;
+  text-align: left;
+}
+
+.ri-c-jml {
+  background: #e6b0aa;
+  text-align: right;
+}
+
+.ri-c-total-ppn {
+  background: #b2dae6;
+  text-align: right;
+}
+
+.ri-c-dpp {
+  background: #b7dc8c;
+  text-align: right;
+}
+
+.ri-c-ppn {
+  background: #e68445;
+  text-align: right;
+}
+
+.ri-c-nonppn {
+  background: #bfb5d6;
+  text-align: right;
+}
+
+.ri-row-total td {
+  font-weight: 700;
+  border-top: 2px solid #000;
+}
+
+.rekap-excel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 960px) {
+  .rekap-excel-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1400px) {
+  .rekap-excel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .rekap-excel-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rs-excel-wrap {
+  overflow-x: auto;
+}
+
+.rs-excel-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  color: #000;
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-excel-tbl th,
+.rs-excel-tbl td {
+  border: 1px solid #000;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+.rs-excel-tbl .rs-corner {
+  border: none;
+  background: transparent;
+}
+
+.rs-th-perush {
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.rs-th-cols th {
+  text-align: center;
+  font-weight: 700;
+  border-top: 2px solid #000;
+  border-bottom: 2px solid #000;
+}
+
+.rs-c-ket {
+  background: #ffff99;
+  font-weight: 700;
+  text-align: left;
+}
+
+.rs-num {
+  text-align: right;
+}
+
+.rs-p-kp {
+  background: #a9d08e;
+}
+
+.rs-p-md {
+  background: #e6b0aa;
+}
+
+.rs-p-ja {
+  background: #9bc2e6;
+}
+
+.rs-row-total td {
+  background: #ffff99;
+  font-weight: 700;
+  border-top: 2px solid #000;
+}
+
+.rs-summary-wrap {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.rs-summary-tbl {
+  border-collapse: collapse;
+  min-width: 140px;
+  font-size: 12px;
+  color: #000;
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-summary-title {
+  text-align: center;
+  font-weight: 700;
+  padding: 2px 10px 4px;
+  border: none;
+}
+
+.rs-summary-val {
+  background: #ffff99;
+  border: 1px solid #000;
+  font-weight: 700;
+  text-align: right;
+  padding: 3px 10px;
+}
+
+.tik-excel-wrap {
+  overflow-x: auto;
+}
+
+.tik-excel-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #000;
+  font-variant-numeric: tabular-nums;
+}
+
+.tik-excel-tbl thead th,
+.tik-excel-tbl tbody td {
+  border: 1px solid #000;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.tik-th-ket {
+  background: #ffffff;
+  font-weight: 700;
+  text-align: center;
+  min-width: 140px;
+  border-top: 2px solid #000;
+  border-left: 2px solid #000;
+  border-right: 2px solid #000;
+  border-bottom: 2px solid #000;
+}
+
+.tik-th-title {
+  background: #ffffff;
+  font-weight: 700;
+  text-align: center;
+  border-top: 2px solid #000;
+  border-right: 2px solid #000;
+  border-bottom: 2px solid #000;
+}
+
+.tik-th-bulan {
+  font-weight: 700;
+  text-align: center;
+  min-width: 120px;
+  border-bottom: 2px solid #000;
+}
+
+.tik-th-bulan:last-child,
+.tik-excel-tbl tbody td:last-child {
+  border-right: 2px solid #000;
+}
+
+.tik-c-ket {
+  background: #ffffff;
+  text-align: left;
+  border-left: 2px solid #000;
+  border-right: 2px solid #000;
+}
+
+.tik-num {
+  text-align: right;
+}
+
+.tik-col-a {
+  background: #f8cbad;
+}
+
+.tik-col-b {
+  background: #bdd7ee;
+}
+
+.tik-row-spacer td {
+  height: 18px;
+}
+
+.tik-row-total td {
+  font-weight: 700;
+  border-top: 2px solid #000;
+  border-bottom: 2px solid #000;
+}
+
+.tik-row-selisih td {
+  border: none;
+  background: transparent;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.tik-selisih-lbl {
+  text-align: left;
+  padding-top: 10px;
+}
+
+.tik-selisih-val {
+  text-align: right;
+  padding-top: 10px;
+}
+
+.tik-selisih-status {
+  text-align: right;
+  font-size: 11px;
+}
+
+.tik-selisih-naik {
+  color: #000;
+}
+
+.tik-selisih-turun {
+  color: #c62828;
+}
+
+.tik-selisih-netral {
+  color: #616161;
 }
 
 .potensi-src-row--selected {
