@@ -125,14 +125,14 @@ const sisaKurang = computed(() => {
     const totalPo = Number(formData.jmlPo) || 0;
     const sudah = Number(formData.sudahTerima) || 0;
     const baru = Number(formData.terimaBaru) || 0;
-    return (totalPo - (sudah + baru)).toFixed(2);
+    return String(Math.round((totalPo - (sudah + baru)) * 100) / 100);
 });
 
 const sisaFinishing = computed(() => {
     const totalPo = Number(formData.jmlPo) || 0;
     const sudah = Number(formData.sudahFinishing) || 0;
     const baru = Number(formData.terimaFinishing) || 0;
-    return (totalPo - (sudah + baru)).toFixed(2);
+    return String(Math.round((totalPo - (sudah + baru)) * 100) / 100);
 });
 
 const isFormValid = computed(() => {
@@ -140,11 +140,14 @@ const isFormValid = computed(() => {
 });
 
 // --- Methods ---
-const handlePoSelect = async (po: any) => {
+const handlePoSelect = async (po: any, sebelumBpb = "") => {
     isSaving.value = true;
     try {
+        // Saat ubah/lihat BPB: "sudah terima/finishing" hanya BPB PO ini yang nomornya lebih kecil,
+        // jadi sisa = posisi saat BPB itu dibuat (BPE terkecil ke terbesar)
         const response = await api.get(
             `/mmt/po-external-mmt/detail/${po.Nomor}`,
+            { params: sebelumBpb ? { sebelum: sebelumBpb } : undefined },
         );
         const d = response.data.data;
 
@@ -224,7 +227,7 @@ const loaddataall = async (nomor: string) => {
 
         // 🌟 Sinkronisasi Otomatis: Tarik data spesifikasi PO referensinya
         if (formData.nomorPo) {
-            await handlePoSelect({ Nomor: formData.nomorPo });
+            await handlePoSelect({ Nomor: formData.nomorPo }, formData.nomor);
         }
     } catch (error: any) {
         console.error("Error Load BPB:", error);
@@ -479,21 +482,18 @@ onMounted(() => {
                     <div class="pricing-fields">
                         <div class="pf">
                             <div class="pf-lbl">Total Qty PO</div>
-                            <input
-                                :value="formData.jmlPo"
-                                readonly
-                                class="inp ro tr fw"
-                                style="width: 100px"
-                            />
+                            <div class="pf-val" style="min-width: 100px">
+                                {{ formData.jmlPo }}
+                            </div>
                         </div>
                         <div class="pf">
                             <div class="pf-lbl">Sudah Terima</div>
-                            <input
-                                :value="formData.sudahTerima"
-                                readonly
-                                class="inp ro tr fw text-orange-darken-3"
-                                style="width: 100px"
-                            />
+                            <div
+                                class="pf-val text-orange-darken-3"
+                                style="min-width: 100px"
+                            >
+                                {{ formData.sudahTerima }}
+                            </div>
                         </div>
                         <div class="pf">
                             <div class="pf-lbl">
@@ -526,12 +526,12 @@ onMounted(() => {
                     <div class="pricing-fields">
                         <div class="pf">
                             <div class="pf-lbl">Sudah Finishing</div>
-                            <input
-                                :value="formData.sudahFinishing"
-                                readonly
-                                class="inp ro tr fw text-teal-darken-2"
-                                style="width: 110px"
-                            />
+                            <div
+                                class="pf-val text-teal-darken-2"
+                                style="min-width: 110px"
+                            >
+                                {{ formData.sudahFinishing }}
+                            </div>
                         </div>
                         <div class="pf">
                             <div class="pf-lbl">Finishing Baru</div>
@@ -677,6 +677,12 @@ onMounted(() => {
 .pf {
     display: flex;
     flex-direction: column;
+}
+/* Nilai hanya-baca ditampilkan sebagai teks (bukan kotak isian), seperti sistem MMT */
+.pf-val {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 24px;
 }
 
 /* ── Inputs ── */
