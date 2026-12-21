@@ -82,6 +82,7 @@ interface DetailRow {
   NomorPraOrder: string;
   KesepakatanBd?: { Tanggal: string; Qty: number }[];
   SpkRef?: string | null;
+  StatusBahan?: string;
 }
 interface RiwayatKirim {
   Nomor: string;
@@ -1003,6 +1004,9 @@ const buildDetailColumns = (cabang: string) => {
     { header: "Nomor", key: "NomorSo" },
     { header: "Nama", key: "Nama" },
   ];
+  if (showStatusBahan(cabang)) {
+    cols.push({ header: "Status Bahan", key: "StatusBahan", align: "center" });
+  }
   if (showPanjangLebar(cabang)) {
     cols.push(
       { header: "Panjang", key: "Panjang", align: "right", numFmt: "#,##0.00" },
@@ -1103,6 +1107,7 @@ const onExportDetail = async (tipe: "SO" | "MAP") => {
         Tanggal: formatTanggal(d.Tanggal),
         NomorSo: nomorTampil(d),
         Nama: d.Nama,
+        StatusBahan: d.StatusBahan || "",
         Panjang: Number(d.Panjang) || 0,
         Lebar: Number(d.Lebar) || 0,
         Pesan: Number(d.Pesan) || 0,
@@ -1218,6 +1223,13 @@ const teksBreakdown = (d: DetailRow) =>
     .map((b) => `${formatTanggal(b.Tanggal)}: ${fmt(b.Qty)}`)
     .join("; ");
 const showPanjangLebar = (cabang: string) => ["P02", "P05"].includes(cabang);
+const showStatusBahan = (cabang: string) => ["P01", "P04"].includes(cabang);
+const statusBahanClass = (s?: string) => {
+  if (s === "Ready" || s === "Sudah realisasi") return "sb-ready";
+  if (s === "PO") return "sb-po";
+  if (s === "MKB belum dibuat") return "sb-none";
+  return "sb-warn";
+};
 const nomorTampil = (d: DetailRow) =>
   d.Nomor || d.NomorMap || d.NomorMh || d.NomorPen || d.NomorPraOrder || "-";
 
@@ -1554,6 +1566,9 @@ checkUnnotifiedMap();
                 <tr>
                   <th>Tanggal</th>
                   <th class="nomor-nama-header">Nomor / Nama SO</th>
+                  <th v-if="showStatusBahan(item.Cabang)" class="tc">
+                    Status Bahan
+                  </th>
                   <th v-if="showPanjangLebar(item.Cabang)" class="tr">
                     Panjang
                   </th>
@@ -1593,6 +1608,15 @@ checkUnnotifiedMap();
                     <div v-if="d.KetRencana" class="ket-rencana-note">
                       📝 {{ d.KetRencana }}
                     </div>
+                  </td>
+                  <td v-if="showStatusBahan(item.Cabang)" class="tc">
+                    <span
+                      v-if="d.StatusBahan"
+                      class="sb-badge"
+                      :class="statusBahanClass(d.StatusBahan)"
+                      >{{ d.StatusBahan }}</span
+                    >
+                    <span v-else class="text-grey">-</span>
                   </td>
                   <td v-if="showPanjangLebar(item.Cabang)" class="tr">
                     {{ fmt(d.Panjang) }}
@@ -1664,7 +1688,11 @@ checkUnnotifiedMap();
                   "
                 >
                   <td
-                    :colspan="showPanjangLebar(item.Cabang) ? 14 : 12"
+                    :colspan="
+                      12 +
+                      (showPanjangLebar(item.Cabang) ? 2 : 0) +
+                      (showStatusBahan(item.Cabang) ? 1 : 0)
+                    "
                     class="empty-row"
                   >
                     <template v-if="globalSearch">
@@ -2758,5 +2786,28 @@ checkUnnotifiedMap();
 .adv-sel:focus {
   outline: none;
   border-color: #1976d2;
+}
+.sb-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sb-ready {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.sb-po {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+.sb-warn {
+  background: #fff8e1;
+  color: #b26a00;
+}
+.sb-none {
+  background: #f5f5f5;
+  color: #757575;
 }
 </style>
