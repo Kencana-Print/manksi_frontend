@@ -67,6 +67,17 @@ const bolehAset = computed(() =>
 // Jenis yang memakai kolom Spesifikasi dan Kegunaan [KONFIRMASI untuk ASET]
 const JENIS_RINCI = ["SPAREPART", "ATK/RTK", "ASET"];
 
+// Input Aset hanya bagian ini (melihat tetap mengikuti BAGIAN_ASET di atas);
+// samakan dengan BAGIAN_INPUT_ASET di backend.
+const BAGIAN_INPUT_ASET = ["GA", "EDP", "IT", "TEKNISI"];
+const bolehInputAset = (jenis: string): boolean =>
+  jenis !== "ASET" ||
+  BAGIAN_INPUT_ASET.includes((authStore.user?.bagian || "").toUpperCase());
+// FINANCE boleh membuka form ubah untuk mengisi realisasi, tapi tidak boleh membuat/mengubah header.
+const bolehBukaFormAset = (jenis: string): boolean =>
+  bolehInputAset(jenis) ||
+  (authStore.user?.bagian || "").toUpperCase() === "FINANCE";
+
 const getCabangDefault = () => {
   const bagian = (authStore.user?.bagian || "").toUpperCase();
   const exemptBagian = ["FINANCE", "AUDIT", "EDP", "DIREKSI"];
@@ -133,6 +144,8 @@ const headers = [
   { title: "Keterangan", key: "Keterangan", minWidth: "220px" },
   { title: "Minta Ke", key: "MintaKe", width: "90px", align: "center" },
   { title: "Priority", key: "Priority", width: "90px", align: "center" },
+  { title: "Buffer", key: "Buffer", width: "70px", align: "center" },
+  { title: "Permintaan Barang", key: "MintaBarang", width: "140px" },
   { title: "User", key: "Usr", width: "90px" },
   { title: "Bagian", key: "Bagian", width: "100px" },
   { title: "Cabang", key: "Cab", width: "70px", align: "center" },
@@ -201,12 +214,22 @@ const getNomorClass = (item: any) => {
 onMounted(() => fetchData());
 
 const onAdd = () => {
+  if (!bolehInputAset(filterState.value.jenis)) {
+    return toast.warning(
+      "Permintaan Pembelian Aset hanya bisa dibuat oleh bagian GA, EDP, IT, atau Teknisi.",
+    );
+  }
   router.push(
     `/garmen/barang/permintaan-pembelian/create/${encodeURIComponent(filterState.value.jenis)}`,
   );
 };
 
 const onEdit = (item: any) => {
+  if (!bolehBukaFormAset(item.Jenis)) {
+    return toast.warning(
+      "Permintaan Pembelian Aset hanya bisa diubah oleh bagian GA, EDP, IT, atau Teknisi.",
+    );
+  }
   if (item.Status !== "OPEN") {
     return toast.warning(`Data sudah ${item.Status}, tidak bisa diubah.`);
   }
@@ -649,6 +672,10 @@ const submitEstimasi = async () => {
 
     <template #item.Created="{ item }">
       {{ formatTanggalJam(item.Created) }}
+    </template>
+
+    <template #item.Buffer="{ item }">
+      {{ item.Buffer === "Y" ? "Ya" : "-" }}
     </template>
 
     <template #item.Status="{ item }">

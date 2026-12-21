@@ -16,6 +16,7 @@ import { permintaanPembelianFormService } from "@/services/garmen/permintaanPemb
 // Gunakan Search Modal yang sudah ada untuk pencarian barang
 import BarangGarmenSearchModal from "@/components/lookups/BarangGarmenSearchModal.vue";
 import CostCenterSearchModal from "@/components/lookups/CostCenterSearchModal.vue";
+import PermintaanBarangSearchModal from "@/components/lookups/PermintaanBarangSearchModal.vue";
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -34,6 +35,9 @@ const todayLocal = new Date().toLocaleDateString("sv-SE");
 // --- STATE MODAL & GRID ---
 const showBarangModal = ref(false);
 const activeGridIndex = ref(-1);
+const showMintaModal = ref(false);
+// Tautan Permintaan Barang saat dokumen dimuat (kosong = dokumen lama / baru)
+const mintaAwal = ref("");
 
 // Tujuan permintaan pembelian per cabang; selain itu default HO
 const MINTA_KE_DEFAULT: Record<string, string> = { P02: "P04" };
@@ -67,6 +71,8 @@ const defaultData = {
     mb_tujuan_turun: "P04",
     mb_priority: "URGENT",
     mb_ket: "",
+    mb_buffer: false,
+    mb_minta_nomor: "",
     status: "", // Untuk validasi
   },
   items: [barisKosong()] as any[],
@@ -104,6 +110,8 @@ const {
     activeTab.value = "transaksi";
     showPrintDialog.value = false;
     nomorToPrint.value = "";
+    showMintaModal.value = false;
+    mintaAwal.value = "";
     bersihkanPending();
   },
   fetchApi: async () => {
@@ -112,9 +120,12 @@ const {
     );
     const d = res.data.data;
     formJenis.value = d.header.mb_jenis;
+    mintaAwal.value = d.header.mb_minta_nomor || "";
     return {
       header: {
         ...d.header,
+        mb_buffer: d.header.mb_buffer === "Y",
+        mb_minta_nomor: d.header.mb_minta_nomor || "",
         mb_tanggal: d.header.mb_tanggal_fmt || todayLocal,
         status: d.header.mb_status || "",
         statusPin: d.statusPin || "",
@@ -140,6 +151,72 @@ const {
     showPrintDialog.value = true;
   },
 });
+
+// --- BUFFER & PERMINTAAN BARANG ---
+const onBufferChange = (): void => {
+  if (formData.value.header.mb_buffer) {
+    formData.value.header.mb_minta_nomor = "";
+  }
+};
+
+const onMintaSelected = async (item: { Nomor: string }) => {
+  try {
+    isLoading.value = true;
+    const res = await permintaanPembelianFormService.getItemMinta(
+      item.Nomor,
+      formJenis.value,
+    );
+    const list: {
+      kode: string;
+      nama: string;
+      satuan: string;
+      jumlah: number;
+    }[] = res.data.data || [];
+
+    // Tautan baru dipasang setelah barangnya berhasil dimuat
+    formData.value.header.mb_minta_nomor = item.Nomor;
+
+    // Baris yang sudah ada dibiarkan; hanya kode yang belum ada yang ditambahkan.
+    const terisi = formData.value.items.filter(
+      (d: any) => d.kode && d.kode.trim() !== "",
+    );
+    const sudahAda = new Set(terisi.map((d: any) => d.kode));
+    const baru = list.filter((b) => !sudahAda.has(b.kode));
+
+    if (!baru.length) {
+      toast.info("Semua barang Permintaan Barang sudah ada di detail.");
+      return;
+    }
+
+    formData.value.items = [
+      ...terisi,
+      ...baru.map((b) => ({
+        ...barisKosong(),
+        kode: b.kode,
+        nama: b.nama,
+        satuan: b.satuan,
+        jumlah: Number(b.jumlah) || 0,
+      })),
+      barisKosong(),
+    ];
+    toast.success(
+      `${baru.length} barang dari ${item.Nomor} ditambahkan ke detail.`,
+    );
+
+    await nextTick();
+    activeGridIndex.value = terisi.length;
+  } catch (e: any) {
+    toast.error(
+      e.response?.data?.message || "Gagal memuat barang Permintaan Barang.",
+    );
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const hapusMinta = (): void => {
+  formData.value.header.mb_minta_nomor = "";
+};
 
 // --- DYNAMIC COLUMNS (Meniru Delphi) ---
 const isDetailRinci = computed(() =>
@@ -346,6 +423,18 @@ const validateSave = () => {
 
   if (!formData.value.header.mb_tujuan_turun) {
     return toast.warning("Tujuan Penurunan Bahan harus dipilih.");
+  }
+
+  // Dokumen lama tanpa tautan boleh tetap kosong; backend yang memutuskan akhirnya.
+  const wajibMinta = !isEditMode.value || !!mintaAwal.value;
+  if (
+    wajibMinta &&
+    !formData.value.header.mb_buffer &&
+    !formData.value.header.mb_minta_nomor
+  ) {
+    return toast.warning(
+      "Jika bukan untuk buffer stock, Permintaan Barang harus dipanggil.",
+    );
   }
 
   // 2. Validasi PIN 5 (xminta5 di Delphi)
@@ -745,6 +834,48 @@ const onHapusGambarItem = async (): Promise<void> => {
           </select>
         </div>
 
+        <div class="fr mt-1">
+          <label class="lbl">Buffer</label>
+          <input
+            id="chk-buffer"
+            type="checkbox"
+            v-model="formData.header.mb_buffer"
+            @change="onBufferChange"
+          />
+          <label for="chk-buffer" class="chk-note">Stok buffer</label>
+        </div>
+        <div class="fr mt-1">
+          <label class="lbl">Permintaan Barang</label>
+          <input
+            :value="formData.header.mb_minta_nomor"
+            class="inp ro"
+            :placeholder="
+              formData.header.mb_buffer
+                ? 'Tidak perlu (buffer)'
+                : 'Pilih Permintaan Barang...'
+            "
+            readonly
+          />
+          <button
+            type="button"
+            class="hdr-btn"
+            title="Cari Permintaan Barang"
+            :disabled="formData.header.mb_buffer"
+            @click="showMintaModal = true"
+          >
+            <IconSearch :size="12" />
+          </button>
+          <button
+            type="button"
+            class="hdr-btn"
+            title="Kosongkan"
+            :disabled="!formData.header.mb_minta_nomor"
+            @click="hapusMinta"
+          >
+            <IconTrash :size="12" />
+          </button>
+        </div>
+
         <div class="fr mt-2" style="align-items: flex-start">
           <label class="lbl pt-1">Keterangan</label>
           <textarea
@@ -1090,6 +1221,12 @@ const onHapusGambarItem = async (): Promise<void> => {
 
   <CostCenterSearchModal v-model="showCcModal" @selected="onCcSelected" />
 
+  <PermintaanBarangSearchModal
+    v-model="showMintaModal"
+    :jenis="formJenis"
+    @selected="onMintaSelected"
+  />
+
   <!-- DIALOG KONFIRMASI CETAK -->
   <v-dialog v-model="showPrintDialog" max-width="400px" persistent>
     <v-card rounded="lg">
@@ -1336,5 +1473,27 @@ const onHapusGambarItem = async (): Promise<void> => {
   display: flex;
   gap: 8px;
   justify-content: center;
+}
+.chk-note {
+  font-size: 11px;
+  color: #555;
+  cursor: pointer;
+}
+.hdr-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  background: #e3f2fd;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1565c0;
+}
+.hdr-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 </style>

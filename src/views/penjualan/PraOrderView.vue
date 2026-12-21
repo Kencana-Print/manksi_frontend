@@ -49,6 +49,19 @@ const divisiKode = computed({
     filterState.value = { ...filterState.value, divisiKode: v };
   },
 });
+const workshopKode = computed({
+  get: () => filterState.value.workshopKode ?? "ALL",
+  set: (v) => {
+    filterState.value = { ...filterState.value, workshopKode: v };
+  },
+});
+const workshopOptions = [
+  { Kode: "ALL", Nama: "SEMUA" },
+  { Kode: "P01", Nama: "P01 - PADOKAN" },
+  { Kode: "P02", Nama: "P02 - KALIOSO" },
+  { Kode: "P04", Nama: "P04 - JERON" },
+  { Kode: "P05", Nama: "P05 - MMT" },
+];
 
 watch(
   filterState,
@@ -102,6 +115,7 @@ const {
       startDate: startDate.value,
       endDate: endDate.value,
       divisi: divisiKode.value,
+      workshop: workshopKode.value,
     });
     return res.data.data;
   },
@@ -111,6 +125,7 @@ const {
 const headers = [
   { title: "NOMOR", key: "Nomor", width: "150px" },
   { title: "DIVISI", key: "Divisi", width: "120px" },
+  { title: "WORKSHOP", key: "Workshop", width: "100px", align: "center" },
   { title: "TANGGAL", key: "Tanggal", width: "100px", align: "center" },
   { title: "CUSTOMER", key: "Customer", width: "180px" },
   { title: "SALES", key: "Sales", width: "130px" },
@@ -204,6 +219,7 @@ const onExport = () => {
   const columns: ExcelColumn[] = [
     { header: "NOMOR", key: "Nomor" },
     { header: "DIVISI", key: "Divisi" },
+    { header: "WORKSHOP", key: "Workshop", align: "center" },
     { header: "TANGGAL", key: "Tanggal", align: "center" },
     { header: "CUSTOMER", key: "Customer" },
     { header: "SALES", key: "Sales" },
@@ -413,6 +429,23 @@ const handleConvert = async () => {
         >
           <option
             v-for="opt in divisiOptions"
+            :key="opt.Kode"
+            :value="opt.Kode"
+          >
+            {{ opt.Nama }}
+          </option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Workshop</span>
+        <select
+          :value="workshopKode"
+          class="filter-select"
+          @change="workshopKode = ($event.target as HTMLSelectElement).value"
+        >
+          <option
+            v-for="opt in workshopOptions"
             :key="opt.Kode"
             :value="opt.Kode"
           >

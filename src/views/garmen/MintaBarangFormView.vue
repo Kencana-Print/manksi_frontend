@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch, nextTick } from "vue";
+import {
+  computed,
+  ref,
+  onMounted,
+  onBeforeUnmount,
+  watch,
+  nextTick,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { useTabsStore } from "@/stores/tabsStore";
@@ -143,22 +150,182 @@ const initialData = {
   ] as any[],
 };
 
-// [KONFIRMASI] daftar bagian harus sama dengan showFilterAset di GarmenBarangView
-const BAGIAN_ASET = [
-  "GA",
-  "FINANCE",
-  "AUDIT",
-  "DIREKSI",
-  "EDP",
-  "ADMIN",
-  "IT",
-  "TEKNISI",
-];
-const jenisOptions = computed(() => {
-  const bagian = (authStore.user?.bagian || "").toUpperCase();
-  const base = ["ACCESORIES", "OBAT", "SPAREPART", "ATK/RTK"];
-  return BAGIAN_ASET.includes(bagian) ? [...base, "ASET"] : base;
+// ASET boleh diminta semua bagian; realisasi dan pembelian dibatasi di backend.
+const jenisOptions = ["ACCESORIES", "OBAT", "SPAREPART", "ATK/RTK", "ASET"];
+
+// ---- GAMBAR (opsional, 1 gambar per baris barang) ----
+const activeTab = ref<"transaksi" | "gambar">("transaksi");
+const gambarRowIndex = ref(0);
+const gambarFileInputRef = ref<HTMLInputElement | null>(null);
+const gambarCacheBust = ref(Date.now());
+const isUploadingGambar = ref(false);
+const MAKS_GAMBAR = 1000000;
+
+// Gambar yang dipilih sebelum dokumen disimpan. Key = kode barang.
+const pendingGambar = ref<Record<string, { file: File; preview: string }>>({});
+
+const hapusPending = (kode: string): void => {
+  const p = pendingGambar.value[kode];
+  if (!p) return;
+  URL.revokeObjectURL(p.preview);
+  delete pendingGambar.value[kode];
+};
+
+const bersihkanPending = (): void => {
+  Object.values(pendingGambar.value).forEach((p) =>
+    URL.revokeObjectURL(p.preview),
+  );
+  pendingGambar.value = {};
+};
+
+onBeforeUnmount(bersihkanPending);
+
+const activeItem = computed(
+  () => formData.value.details[gambarRowIndex.value] || null,
+);
+
+const pendingAktif = computed(() => {
+  const kode = activeItem.value?.kode;
+  return kode ? pendingGambar.value[kode] || null : null;
 });
+
+const punyaGambar = computed(
+  (): boolean => !!pendingAktif.value || activeItem.value?.foto === "YA",
+);
+
+const gambarUrl = computed((): string => {
+  if (pendingAktif.value) return pendingAktif.value.preview;
+  const nomor = formData.value.nomor;
+  const kode = activeItem.value?.kode;
+  if (!nomor || !kode) return "";
+  return `/images/permintaan-barang/${nomor}_${encodeURIComponent(kode)}.jpg?t=${gambarCacheBust.value}`;
+});
+
+const pesanError = (err: unknown, fallback: string): string => {
+  const msg =
+    err && typeof err === "object" && "response" in err
+      ? (err as { response?: { data?: { message?: string } } }).response?.data
+          ?.message
+      : undefined;
+  return msg || fallback;
+};
+
+const uploadKeServer = async (
+  nomor: string,
+  kode: string,
+  file: File,
+): Promise<void> => {
+  const form = new FormData();
+  form.append("gambar", file);
+  await mintaBarangFormService.uploadGambar(nomor, kode, form);
+};
+
+// Dipanggil setelah simpan berhasil. Gambar milik baris yang kodenya sudah
+// diganti/dihapus dilewati (server menolak kode yang tidak ada di dokumen).
+const uploadPending = async (nomor: string): Promise<void> => {
+  const kodeAda = new Set(
+    formData.value.details.map((d: { kode?: string }) => d.kode),
+  );
+  const gagal: string[] = [];
+  isUploadingGambar.value = true;
+  try {
+    for (const [kode, p] of Object.entries(pendingGambar.value)) {
+      if (!kodeAda.has(kode)) continue;
+      try {
+        await uploadKeServer(nomor, kode, p.file);
+      } catch {
+        gagal.push(kode);
+      }
+    }
+  } finally {
+    isUploadingGambar.value = false;
+    bersihkanPending();
+    gambarCacheBust.value = Date.now();
+  }
+  if (gagal.length > 0) {
+    toast.warning(
+      `Dokumen tersimpan, tetapi gambar ${gagal.join(", ")} gagal diupload. Buka menu Ubah lalu upload ulang.`,
+    );
+  }
+};
+
+const triggerGambarUpload = (): void => {
+  if (!activeItem.value?.kode) {
+    toast.warning("Pilih baris barang terlebih dahulu.");
+    return;
+  }
+  gambarFileInputRef.value?.click();
+};
+
+const onGambarFileSelected = async (e: Event): Promise<void> => {
+  const resetInput = (): void => {
+    if (gambarFileInputRef.value) gambarFileInputRef.value.value = "";
+  };
+  const file = (e.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+
+  if (file.size > MAKS_GAMBAR) {
+    toast.error("Ukuran gambar tidak boleh > 1 Mb.");
+    resetInput();
+    return;
+  }
+  if (!file.type.startsWith("image/")) {
+    toast.error("File harus berupa gambar.");
+    resetInput();
+    return;
+  }
+
+  const nomor = formData.value.nomor;
+  const kode = activeItem.value?.kode;
+  if (!kode) {
+    resetInput();
+    return;
+  }
+
+  // Dokumen belum disimpan: tahan di browser, upload setelah simpan berhasil
+  if (!nomor) {
+    hapusPending(kode);
+    pendingGambar.value[kode] = { file, preview: URL.createObjectURL(file) };
+    toast.info("Gambar akan diupload otomatis setelah dokumen disimpan.");
+    resetInput();
+    return;
+  }
+
+  try {
+    isUploadingGambar.value = true;
+    await uploadKeServer(nomor, kode, file);
+    if (activeItem.value) activeItem.value.foto = "YA";
+    gambarCacheBust.value = Date.now();
+    toast.success("Gambar berhasil diupload");
+  } catch (err: unknown) {
+    toast.error(pesanError(err, "Gagal upload gambar"));
+  } finally {
+    isUploadingGambar.value = false;
+    resetInput();
+  }
+};
+
+const onHapusGambarItem = async (): Promise<void> => {
+  const nomor = formData.value.nomor;
+  const kode = activeItem.value?.kode;
+  if (!kode) return;
+
+  if (pendingAktif.value) {
+    hapusPending(kode);
+    return;
+  }
+  if (!nomor) return;
+  if (!confirm("Hapus gambar?")) return;
+
+  try {
+    await mintaBarangFormService.hapusGambar(nomor, kode);
+    if (activeItem.value) activeItem.value.foto = "";
+    gambarCacheBust.value = Date.now();
+    toast.success("Gambar berhasil dihapus");
+  } catch (err: unknown) {
+    toast.error(pesanError(err, "Gagal hapus gambar"));
+  }
+};
 
 const {
   formData,
@@ -184,6 +351,9 @@ const {
     showPrintDialog.value = false;
     savedNomor.value = "";
     detailFieldRefs.value = {};
+    bersihkanPending();
+    activeTab.value = "transaksi";
+    gambarRowIndex.value = 0;
     previousMintaKe.value = normalizeCabang(
       MINTA_KE_DEFAULT[authStore.userCabang || ""] ||
         (authStore.userCabang === "ALL"
@@ -253,9 +423,12 @@ const {
     };
     return await mintaBarangFormService.saveData(finalPayload);
   },
-  onSuccess: (res: any) => {
+  onSuccess: async (res: any) => {
     toast.success("Permintaan barang berhasil disimpan.");
     savedNomor.value = res?.data?.data?.nomor || formData.value.nomor;
+    if (Object.keys(pendingGambar.value).length > 0) {
+      await uploadPending(savedNomor.value);
+    }
     showPrintDialog.value = true;
   },
 });
@@ -836,7 +1009,26 @@ const numFormat = (val: any) =>
 </script>
 
 <template>
+  <div class="tab-bar">
+    <button
+      type="button"
+      class="tab-btn"
+      :class="{ active: activeTab === 'transaksi' }"
+      @click="activeTab = 'transaksi'"
+    >
+      Transaksi
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      :class="{ active: activeTab === 'gambar' }"
+      @click="activeTab = 'gambar'"
+    >
+      Gambar
+    </button>
+  </div>
   <BaseForm
+    v-show="activeTab === 'transaksi'"
     :title="formTitle"
     menuId="60"
     :icon="IconPackage"
@@ -1090,7 +1282,12 @@ const numFormat = (val: any) =>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item, index) in formData.details" :key="index">
+              <tr
+                v-for="(item, index) in formData.details"
+                :key="index"
+                @focusin="gambarRowIndex = Number(index)"
+                @click="gambarRowIndex = Number(index)"
+              >
                 <td class="text-center bg-grey-lighten-4">
                   {{ Number(index) + 1 }}
                 </td>
@@ -1175,6 +1372,57 @@ const numFormat = (val: any) =>
       </v-card>
     </template>
   </BaseForm>
+
+  <div v-show="activeTab === 'gambar'" class="gambar-tab-wrap">
+    <div v-if="!activeItem?.kode" class="gambar-kosong">
+      Pilih baris barang di tab Transaksi terlebih dahulu.
+    </div>
+    <template v-else>
+      <p class="gambar-judul">
+        Gambar untuk:
+        <strong>{{ activeItem.kode }} - {{ activeItem.nama }}</strong>
+      </p>
+      <div class="gambar-preview-box">
+        <img
+          v-if="punyaGambar"
+          :src="gambarUrl"
+          class="gambar-preview"
+          alt="Preview gambar"
+        />
+        <span v-else class="gambar-kosong">Belum ada gambar</span>
+      </div>
+      <p v-if="pendingAktif" class="gambar-info">
+        Gambar ini belum diupload. Akan diupload otomatis setelah dokumen
+        disimpan.
+      </p>
+      <div class="gambar-actions">
+        <input
+          ref="gambarFileInputRef"
+          type="file"
+          accept="image/*"
+          hidden
+          @change="onGambarFileSelected"
+        />
+        <v-btn
+          size="small"
+          color="primary"
+          :loading="isUploadingGambar"
+          @click="triggerGambarUpload"
+        >
+          Upload Gambar
+        </v-btn>
+        <v-btn
+          v-if="punyaGambar"
+          size="small"
+          color="error"
+          variant="outlined"
+          @click="onHapusGambarItem"
+        >
+          Hapus Gambar
+        </v-btn>
+      </div>
+    </template>
+  </div>
 
   <!-- Pemasangan Modals -->
   <GudangProduksiSearchModal
@@ -1532,5 +1780,68 @@ aside > *:last-child {
 }
 .cell-search-btn:hover {
   background: #bbdefb;
+}
+.tab-bar {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 0;
+  background: #f5f5f5;
+}
+.tab-btn {
+  padding: 6px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid #e0e0e0;
+  border-bottom: none;
+  background: #eee;
+  color: #666;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+}
+.tab-btn.active {
+  background: white;
+  color: #1565c0;
+  border-color: #1565c0;
+}
+.gambar-tab-wrap {
+  background: white;
+  border: 1px solid #e0e0e0;
+  padding: 16px;
+  min-height: 400px;
+  font-size: 11px;
+}
+.gambar-judul {
+  margin-bottom: 8px;
+}
+.gambar-kosong {
+  color: #9e9e9e;
+  text-align: center;
+  padding: 32px 0;
+}
+.gambar-preview-box {
+  width: 100%;
+  max-width: 500px;
+  min-height: 300px;
+  border: 1px solid #ccc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+  background: #fafafa;
+}
+.gambar-preview {
+  max-width: 100%;
+  max-height: 400px;
+  object-fit: contain;
+}
+.gambar-info {
+  text-align: center;
+  color: #f57c00;
+  margin-bottom: 8px;
+}
+.gambar-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
 }
 </style>

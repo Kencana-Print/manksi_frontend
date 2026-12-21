@@ -1069,19 +1069,13 @@ const onKodeBahan = async (row: DetailRow) => {
 const checkTerimaWarning = (row: DetailRow) => {
   const terima = terimaSblmMap.value[`${row.kode}_${row.size || ""}`];
   if (terima === undefined) return;
-  const totalInput =
-    (Number(row.jumlah) || 0) +
-    (Number(row.bslini) || 0) +
-    (Number(row.bskainsablon) || 0) +
-    (Number(row.bskain) || 0) +
-    (Number(row.gantibs) || 0);
-  const totalSemua = (Number(row.sudah) || 0) + totalInput;
-  if (totalSemua !== terima) {
-    const selisih = totalSemua - terima;
+  const totalSemua = (Number(row.sudah) || 0) + (Number(row.jumlah) || 0);
+  if (totalSemua > terima) {
     toast.warning(
       `${row.nama || row.kode}${row.size ? " (" + row.size + ")" : ""}: ` +
-        `total (${num(totalSemua)}) ${selisih > 0 ? "lebih" : "kurang"} ` +
-        `dari LHK sebelumnya (${num(terima)}), selisih ${num(Math.abs(selisih))}.`,
+        `total (${num(totalSemua)}) melebihi yang diterima dari proses ` +
+        `sebelumnya (${num(terima)}), selisih ${num(totalSemua - terima)}. ` +
+        `Simpan akan ditolak.`,
     );
   }
 };

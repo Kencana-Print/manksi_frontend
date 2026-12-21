@@ -14,6 +14,7 @@ import {
   IconCircleX,
   IconFileSpreadsheet,
   IconCheck,
+  IconPhoto,
 } from "@tabler/icons-vue";
 import { formatTanggal } from "@/utils/dateFormat";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
@@ -129,6 +130,7 @@ const baseHeaders = [
   { title: "Keterangan", key: "Keterangan", minWidth: "130px" },
   { title: "Status", key: "Status", width: "90px" },
   { title: "Alasan Close", key: "AlasanClose", minWidth: "120px" },
+  { title: "Permintaan Pembelian", key: "PermintaanBeli", minWidth: "150px" },
   { title: "Approve", key: "Approve", width: "80px", align: "center" },
   { title: "User", key: "Usr", width: "80px" },
   { title: "Bagian", key: "Bagian", width: "100px" },
@@ -315,6 +317,47 @@ const onPrint = () => {
     `/garmen/barang/permintaan/print/${encodeURIComponent(nomor)}`,
     "_blank",
   );
+};
+
+// --- LIHAT GAMBAR (read-only) ---
+interface GambarItem {
+  Kode: string;
+  Nama: string;
+}
+
+const gambarDialog = ref(false);
+const gambarNomor = ref("");
+const gambarItems = ref<GambarItem[]>([]);
+const gambarFailed = ref<Record<string, boolean>>({});
+const gambarCacheBust = ref(Date.now());
+const gambarZoom = ref("");
+const zoomDialog = ref(false);
+
+const gambarUrl = (nomor: string, kode: string): string =>
+  `/images/permintaan-barang/${encodeURIComponent(nomor)}_${encodeURIComponent(kode)}.jpg?t=${gambarCacheBust.value}`;
+
+const gambarAdaTampil = computed(() =>
+  gambarItems.value.some((d) => !gambarFailed.value[d.Kode]),
+);
+
+const onLihatGambar = (): void => {
+  if (!selected.value.length) return;
+  const item = selected.value[0];
+  gambarNomor.value = item.Nomor;
+  gambarItems.value = item.details || [];
+  gambarFailed.value = {};
+  gambarCacheBust.value = Date.now();
+  gambarDialog.value = true;
+};
+
+// Barang yang tidak punya file gambar (404) disembunyikan
+const onGambarItemError = (kode: string): void => {
+  gambarFailed.value[kode] = true;
+};
+
+const openZoom = (kode: string): void => {
+  gambarZoom.value = gambarUrl(gambarNomor.value, kode);
+  zoomDialog.value = true;
 };
 
 // --- Aksi: Approve Realisasi (F7 di Delphi) ---
@@ -606,6 +649,19 @@ const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
           ><IconPrinter :size="15" :stroke-width="1.7"
         /></template>
         Cetak
+      </v-btn>
+
+      <v-btn
+        size="small"
+        color="indigo-darken-1"
+        class="ml-2"
+        :disabled="selected.length === 0"
+        @click="onLihatGambar"
+      >
+        <template #prepend
+          ><IconPhoto :size="15" :stroke-width="1.7"
+        /></template>
+        Lihat Gambar
       </v-btn>
 
       <v-btn
@@ -905,6 +961,52 @@ const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
       </div>
     </div>
   </v-dialog>
+
+  <!-- Dialog Lihat Gambar -->
+  <v-dialog v-model="gambarDialog" max-width="760px">
+    <div class="close-dlg">
+      <div class="close-dlg-header gbr-head">
+        <IconPhoto :size="14" color="white" class="mr-2" />
+        Gambar Barang - {{ gambarNomor }}
+        <button class="dlg-x" @click="gambarDialog = false">✕</button>
+      </div>
+      <div class="close-dlg-body gbr-body">
+        <div v-if="!gambarAdaTampil" class="gbr-kosong">
+          Tidak ada gambar pada permintaan ini.
+        </div>
+        <div class="gbr-grid">
+          <div
+            v-for="d in gambarItems"
+            v-show="!gambarFailed[d.Kode]"
+            :key="d.Kode"
+            class="gbr-card"
+            @click="openZoom(d.Kode)"
+          >
+            <img
+              :src="gambarUrl(gambarNomor, d.Kode)"
+              :alt="d.Nama"
+              loading="lazy"
+              @error="onGambarItemError(d.Kode)"
+            />
+            <div class="gbr-cap">
+              <b>{{ d.Kode }}</b
+              ><br />{{ d.Nama }}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="close-dlg-footer">
+        <button class="dlg-btn cancel" @click="gambarDialog = false">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </v-dialog>
+
+  <!-- Zoom gambar -->
+  <v-dialog v-model="zoomDialog" max-width="900px">
+    <img :src="gambarZoom" class="gbr-zoom" @click="zoomDialog = false" />
+  </v-dialog>
 </template>
 
 <style scoped>
@@ -1183,5 +1285,50 @@ const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
   width: 13px;
   height: 13px;
   margin: 0;
+}
+.gbr-head {
+  background: #3949ab;
+}
+.gbr-body {
+  max-height: 70vh;
+  overflow: auto;
+}
+.gbr-kosong {
+  text-align: center;
+  color: #9e9e9e;
+  padding: 24px 0;
+  font-size: 11px;
+}
+.gbr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+.gbr-card {
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: zoom-in;
+  background: #fafafa;
+}
+.gbr-card img {
+  width: 100%;
+  height: 140px;
+  object-fit: contain;
+  background: white;
+  display: block;
+}
+.gbr-cap {
+  padding: 4px 6px;
+  font-size: 10px;
+  line-height: 1.3;
+  border-top: 1px solid #eee;
+}
+.gbr-zoom {
+  width: 100%;
+  max-height: 90vh;
+  object-fit: contain;
+  background: white;
+  cursor: zoom-out;
 }
 </style>

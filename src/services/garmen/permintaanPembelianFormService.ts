@@ -24,6 +24,11 @@ export const permintaanPembelianFormService = {
       `/garmen/barang/permintaan-pembelian/barang/${encodeURIComponent(kode)}`,
       { params: { jenis, cabang, bagian } },
     ),
+  getItemMinta: (nomor: string, jenis: string) =>
+    api.get(
+      `/garmen/barang/permintaan-pembelian/form/minta/${encodeURIComponent(nomor)}/items`,
+      { params: { jenis } },
+    ),
   saveData(payload: any) {
     return api.post("/garmen/barang/permintaan-pembelian/form", payload);
   },

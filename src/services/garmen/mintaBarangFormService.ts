@@ -35,6 +35,20 @@ export const mintaBarangFormService = {
       },
     ),
 
+  uploadGambar(nomor: string, kode: string, formData: FormData) {
+    return api.post(
+      `/garmen/barang/permintaan/form/gambar/${encodeURIComponent(nomor)}/${encodeURIComponent(kode)}`,
+      formData,
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+  },
+
+  hapusGambar(nomor: string, kode: string) {
+    return api.delete(
+      `/garmen/barang/permintaan/form/gambar/${encodeURIComponent(nomor)}/${encodeURIComponent(kode)}`,
+    );
+  },
+
   saveData(payload: any) {
     return api.post("/garmen/barang/permintaan/form", payload);
   },
