@@ -83,6 +83,7 @@ interface DetailRow {
   KesepakatanBd?: { Tanggal: string; Qty: number }[];
   SpkRef?: string | null;
   StatusBahan?: string;
+  EstimasiKedatangan?: string;
 }
 interface RiwayatKirim {
   Nomor: string;
@@ -1005,7 +1006,10 @@ const buildDetailColumns = (cabang: string) => {
     { header: "Nama", key: "Nama" },
   ];
   if (showStatusBahan(cabang)) {
-    cols.push({ header: "Status Bahan", key: "StatusBahan", align: "center" });
+    cols.push(
+      { header: "Status Bahan", key: "StatusBahan", align: "center" },
+      { header: "Est. Kedatangan", key: "EstimasiKedatangan", align: "center" },
+    );
   }
   if (showPanjangLebar(cabang)) {
     cols.push(
@@ -1108,6 +1112,9 @@ const onExportDetail = async (tipe: "SO" | "MAP") => {
         NomorSo: nomorTampil(d),
         Nama: d.Nama,
         StatusBahan: d.StatusBahan || "",
+        EstimasiKedatangan: d.EstimasiKedatangan
+          ? formatTanggal(d.EstimasiKedatangan)
+          : "",
         Panjang: Number(d.Panjang) || 0,
         Lebar: Number(d.Lebar) || 0,
         Pesan: Number(d.Pesan) || 0,
@@ -1569,6 +1576,9 @@ checkUnnotifiedMap();
                   <th v-if="showStatusBahan(item.Cabang)" class="tc">
                     Status Bahan
                   </th>
+                  <th v-if="showStatusBahan(item.Cabang)" class="tc">
+                    Est. Kedatangan
+                  </th>
                   <th v-if="showPanjangLebar(item.Cabang)" class="tr">
                     Panjang
                   </th>
@@ -1617,6 +1627,13 @@ checkUnnotifiedMap();
                       >{{ d.StatusBahan }}</span
                     >
                     <span v-else class="text-grey">-</span>
+                  </td>
+                  <td v-if="showStatusBahan(item.Cabang)" class="tc">
+                    {{
+                      d.EstimasiKedatangan
+                        ? formatTanggal(d.EstimasiKedatangan)
+                        : "-"
+                    }}
                   </td>
                   <td v-if="showPanjangLebar(item.Cabang)" class="tr">
                     {{ fmt(d.Panjang) }}
@@ -1691,7 +1708,7 @@ checkUnnotifiedMap();
                     :colspan="
                       12 +
                       (showPanjangLebar(item.Cabang) ? 2 : 0) +
-                      (showStatusBahan(item.Cabang) ? 1 : 0)
+                      (showStatusBahan(item.Cabang) ? 2 : 0)
                     "
                     class="empty-row"
                   >

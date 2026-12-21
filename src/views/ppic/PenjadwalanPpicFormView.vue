@@ -87,6 +87,7 @@ interface DetailRow {
   SpkRef?: string | null; // undefined = belum diketahui
   JenisOrder?: string | null; // undefined = belum diketahui
   StatusBahan?: string;
+  EstimasiKedatangan?: string;
 }
 
 interface BdItem {
@@ -401,6 +402,7 @@ const mapDetailRow = (r: any): DetailRow => ({
   SpkRef: r.SpkRef ?? null,
   JenisOrder: r.JenisOrder ?? null,
   StatusBahan: r.StatusBahan ?? "",
+  EstimasiKedatangan: r.EstimasiKedatangan ?? "",
 });
 
 const loadExisting = async (nomor: string) => {
@@ -1910,6 +1912,9 @@ const bukaPreviewSpk = (nomor: string) => {
               <th v-if="tampilStatusBahan" style="width: 120px" class="tc">
                 Status Bahan
               </th>
+              <th v-if="tampilStatusBahan" style="width: 100px" class="tc">
+                Est. Kedatangan
+              </th>
               <th v-if="tampilPanjangLebar" style="width: 70px" class="tr">
                 Panjang
               </th>
@@ -1986,6 +1991,13 @@ const bukaPreviewSpk = (nomor: string) => {
                   >{{ d.StatusBahan }}</span
                 >
                 <span v-else class="text-grey">-</span>
+              </td>
+              <td v-if="tampilStatusBahan" class="tc">
+                {{
+                  d.EstimasiKedatangan
+                    ? formatTanggal(d.EstimasiKedatangan)
+                    : "-"
+                }}
               </td>
               <td v-if="tampilPanjangLebar" class="tr">{{ fmt(d.Panjang) }}</td>
               <td v-if="tampilPanjangLebar" class="tr">{{ fmt(d.Lebar) }}</td>
@@ -2245,7 +2257,7 @@ const bukaPreviewSpk = (nomor: string) => {
                 :colspan="
                   12 +
                   (tampilPanjangLebar ? 2 : 0) +
-                  (tampilStatusBahan ? 1 : 0)
+                  (tampilStatusBahan ? 2 : 0)
                 "
                 class="pjw-empty"
               >
@@ -2258,7 +2270,7 @@ const bukaPreviewSpk = (nomor: string) => {
             <tr class="pjw-footer-row">
               <td
                 :colspan="
-                  (tampilPanjangLebar ? 7 : 5) + (tampilStatusBahan ? 1 : 0)
+                  (tampilPanjangLebar ? 7 : 5) + (tampilStatusBahan ? 2 : 0)
                 "
                 class="pjw-footer-label"
               >
@@ -3186,6 +3198,11 @@ const bukaPreviewSpk = (nomor: string) => {
 }
 .spk-link:hover {
   color: #0d47a1;
+}
+/* Baris NECESSARY berlatar merah: link putih supaya terbaca */
+.row-necessary .spk-link,
+.row-necessary .spk-link:hover {
+  color: #fff;
 }
 .pjw-kap-chip {
   margin-left: auto;
