@@ -2538,12 +2538,15 @@ interface RekapExcelTable {
   total: RekapExcelRow;
 }
 
-const REKAP_PERUSH_ORDER = ["KP", "MD", "JA"];
+const REKAP_PERUSH_ORDER = ["KP", "MD", "JA", "SM"];
 const REKAP_PERUSH_LABEL: Record<string, string> = {
   KP: "KENCANA",
   MD: "MADANI",
   JA: "JAYA",
+  SM: "SM",
 };
+// Urutan baris divisi mengikuti Excel; divisi tanpa invoice tetap tampil "-"
+const REKAP_DIVISI_ORDER = ["MMT", "SPANDUK", "GARMEN"];
 
 const riNow = new Date();
 const riCurrentYear = riNow.getFullYear();
@@ -2580,7 +2583,7 @@ const rekapExcelTables = computed<RekapExcelTable[]>(() => {
   });
 
   return list.map((p) => {
-    const rows: RekapExcelRow[] = p.divisiList.map((d) => {
+    const rowsDivisi: RekapExcelRow[] = p.divisiList.map((d) => {
       let totalDppPpn = 0;
       let dpp = 0;
       let ppn = 0;
@@ -2606,6 +2609,25 @@ const rekapExcelTables = computed<RekapExcelTable[]>(() => {
         nonPpn,
       };
     });
+
+       // Tiga divisi tetap urut Excel; divisi lain (jika ada) menyusul di bawahnya
+    const kosong = (k: string): RekapExcelRow => ({
+      keterangan: k,
+      jmlInv: 0,
+      totalDppPpn: 0,
+      dpp: 0,
+      ppn: 0,
+      nonPpn: 0,
+    });
+    const rows: RekapExcelRow[] = [
+      ...REKAP_DIVISI_ORDER.map(
+        (k) =>
+          rowsDivisi.find((r) => r.keterangan.toUpperCase() === k) ?? kosong(k),
+      ),
+      ...rowsDivisi.filter(
+        (r) => !REKAP_DIVISI_ORDER.includes(r.keterangan.toUpperCase()),
+      ),
+    ];
 
     const total = rows.reduce<RekapExcelRow>(
       (acc, r) => ({
