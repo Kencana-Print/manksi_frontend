@@ -84,6 +84,7 @@ const emit = defineEmits<{
   refresh: [];
   export: [];
   "row-dblclick": [row: T];
+  "cell-click": [row: T, key: string];
   "update:selectedKey": [value: string | null];
   "update:filterState": [value: F];
 }>();
@@ -124,6 +125,14 @@ const teks = (row: object, k: LaporanKolom): string => {
 };
 
 const kunciBaris = (row: T): string => String(baca(row, props.rowKey));
+
+// Warna teks per nilai sel (kolom.warna), mis. status Open merah
+const warnaSel = (r: any, k: LaporanKolom) => {
+  if (k.warnaTetap) return { color: k.warnaTetap, fontWeight: "700" };
+  if (!k.warna) return {};
+  const c = k.warna[String(baca(r, k.key) ?? "").toUpperCase()];
+  return c ? { color: c, fontWeight: "700" } : {};
+};
 
 const kelasSel = (k: LaporanKolom): string => {
   const a =
@@ -1192,14 +1201,21 @@ defineExpose({
                         'lp-sticky-last': k.key === lastStickyKey,
                       },
                     ]"
-                    :style="
+                    :style="[
                       stickyLeftMap[k.key] !== undefined
                         ? { left: stickyLeftMap[k.key] + 'px' }
-                        : undefined
-                    "
+                        : {},
+                      warnaSel(r, k),
+                    ]"
                     :title="teks(r, k)"
                   >
-                    {{ teks(r, k) }}
+                    <span
+                      v-if="k.link && teks(r, k) && teks(r, k) !== '-'"
+                      class="lp-link"
+                      @click.stop="emit('cell-click', r, k.key)"
+                      >{{ teks(r, k) }}</span
+                    >
+                    <template v-else>{{ teks(r, k) }}</template>
                   </td>
                 </tr>
                 <tr
@@ -1430,6 +1446,9 @@ defineExpose({
           </select>
         </div>
       </div>
+
+      <!-- Baris tambahan di bawah tabel (mis. ringkasan) -->
+      <slot name="footer-extra" />
     </div>
   </PageLayout>
 
@@ -1744,6 +1763,14 @@ defineExpose({
 .lp-table tbody tr td.lp-kurang {
   background: #fdb5d3;
   color: #ff0000;
+}
+.lp-link {
+  color: #1976d2;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.lp-link:hover {
+  color: #0d47a1;
 }
 .lp-neg {
   color: #c62828;

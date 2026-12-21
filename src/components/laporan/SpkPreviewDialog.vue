@@ -5,6 +5,7 @@ import { IconEye, IconX } from "@tabler/icons-vue";
 const props = defineProps<{
   modelValue: boolean;
   noSpk: string;
+  printUrl?: string;
 }>();
 
 const emit = defineEmits<{
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 const isIframeLoading = ref(true);
 
 const previewUrl = computed(() => {
+  if (props.printUrl) return props.printUrl;
   if (!props.noSpk) return "";
   return `/mmt/so-spk/print/${encodeURIComponent(props.noSpk)}?preview=1`;
 });

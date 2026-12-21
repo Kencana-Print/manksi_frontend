@@ -1163,8 +1163,7 @@ const executeClose = () => {
                         />
                         <select v-model="d.searchType" class="type-select">
                           <option value="BPB">BPB Bahan</option>
-                          <option value="BPJ">BPB Jasa</option>
-                          <option value="MMT">BPB MMT</option>
+                          <option value="BPJ">BPB Jasa (Garmen/MMT)</option>
                           <option value="BPE">BPB PO Ext MMT</option>
                           <option value="POE">PO External MMT</option>
                           <option value="POJ">PO Jasa MMT</option>
@@ -1651,6 +1650,7 @@ const executeClose = () => {
     :type="notaModalType"
     :sup-kode="form.supKode"
     :used-nomor="nomorTerpakai"
+    :status-ppn="form.statusPpn"
     @selected="confirmNotaSelection"
   />
 

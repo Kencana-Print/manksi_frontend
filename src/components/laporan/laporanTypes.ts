@@ -24,6 +24,12 @@ export interface LaporanKolom {
   negativeRed?: boolean;
   // Nilai > 0 diberi latar pink dan teks merah (layar dan Excel)
   sorotPositif?: boolean;
+  // Warna teks (tebal) per nilai, kunci huruf besar, mis. { OPEN: "#e53935" }
+  warna?: Record<string, string>;
+  // Warna teks (tebal) tetap untuk seluruh isi kolom
+  warnaTetap?: string;
+  // Isi kolom tampil seperti tautan (biru, garis bawah); klik memicu event cell-click
+  link?: boolean;
   // Lebar kolom Excel; default = width / 7
   excelWidth?: number;
   /** Format angka Excel, mis. "#,##0" atau "#,##0.00". Kosong = default komponen. */

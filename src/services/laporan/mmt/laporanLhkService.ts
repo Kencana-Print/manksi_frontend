@@ -23,6 +23,29 @@ export interface LhkDetailSpkRow {
   Total_Meter: number;
 }
 
+export interface LhkBySpkDetail {
+  Kategori: string;
+  Nomor_LHK: string;
+  Tanggal: string;
+  Shift: string;
+  Operator: string;
+  Gudang: string;
+  Mesin: string;
+  Qty_Cetak: number;
+  Panjang: number;
+  Lebar: number;
+  Total_m2: number;
+}
+
+export interface LhkBySpkResponse {
+  spk: string;
+  nama: string;
+  orderQty: number;
+  totalCetak: number;
+  kurangCetak: number;
+  details: LhkBySpkDetail[];
+}
+
 export const laporanLhkService = {
   getRekap(params: { startDate: string; endDate: string }) {
     return api.get<{
@@ -39,7 +62,17 @@ export const laporanLhkService = {
       data: LhkDetailSpkRow[];
     }>("/mmt/laporan-lhk/detail-mesin", { params });
   },
-  getAllDataForExport(params: { startDate: string; endDate: string; mesin?: string }) {
+  getAllDataForExport(params: {
+    startDate?: string;
+    endDate?: string;
+    mesin?: string;
+    spkNomor?: string;
+  }) {
     return api.get<{ success: boolean; data: any[] }>("/mmt/laporan-lhk/export", { params });
+  },
+  getLhkBySpk(spkNomor: string) {
+    return api.get<{ success: boolean; data: LhkBySpkResponse }>("/mmt/laporan-lhk/by-spk", {
+      params: { spkNomor },
+    });
   },
 };

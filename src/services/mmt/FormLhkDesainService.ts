@@ -6,7 +6,7 @@ export const FormLhkDesainService = {
    * Digunakan saat onBlur / memilih SPK dari modal bantuan di halaman input baru
    */
   getLoadAll: (nomorSpk: string) =>
-    api.get(`/mmt/lhk-desain/load-all/${encodeURIComponent(nomorSpk)}`),
+    api.get(`/mmt/lhk-layout/load-all/${encodeURIComponent(nomorSpk)}`),
 
   /**
    * 2. Mengambil detail data berdasarkan nomor dokumen untuk EDIT MODE (jika route dibedakan)
