@@ -67,6 +67,7 @@ const originalSupRekening = ref("");
 const originalSupBank = ref("");
 const originalSupCabang = ref("");
 const originalSupAtasnama = ref("");
+const lastSupKode = ref("");
 
 interface DetailRow {
   tipe: string;
@@ -609,6 +610,7 @@ const applySupplier = async (kode: string, pilihan?: SupplierPick) => {
       supCabang: cabang,
       supAtasnama: atasnama,
     });
+    lastSupKode.value = String(s.kode || "").trim();
     originalSupRekening.value = rekening;
     originalSupBank.value = bank;
     originalSupCabang.value = cabang;
@@ -617,6 +619,15 @@ const applySupplier = async (kode: string, pilihan?: SupplierPick) => {
     toast.error("Kode supplier tidak ditemukan.");
     form.value.supKode = "";
     form.value.supNama = "";
+    form.value.supRekening = "";
+    form.value.supBank = "";
+    form.value.supCabang = "";
+    form.value.supAtasnama = "";
+    lastSupKode.value = "";
+    originalSupRekening.value = "";
+    originalSupBank.value = "";
+    originalSupCabang.value = "";
+    originalSupAtasnama.value = "";
   }
 };
 const selectSupplier = async (s: SupplierPick) => {
@@ -624,8 +635,22 @@ const selectSupplier = async (s: SupplierPick) => {
   await applySupplier(s.Kode, s);
 };
 const onSupKodeBlur = async () => {
-  if (!form.value.supKode) return;
-  await applySupplier(form.value.supKode);
+  const kode = String(form.value.supKode || "").trim();
+  if (!kode) {
+    form.value.supNama = "";
+    form.value.supRekening = "";
+    form.value.supBank = "";
+    form.value.supCabang = "";
+    form.value.supAtasnama = "";
+    lastSupKode.value = "";
+    originalSupRekening.value = "";
+    originalSupBank.value = "";
+    originalSupCabang.value = "";
+    originalSupAtasnama.value = "";
+    return;
+  }
+  if (kode === lastSupKode.value && form.value.supNama) return;
+  await applySupplier(kode);
 };
 
 // ── Nota search modal (komponen NotaSearchModal) ──
@@ -716,10 +741,10 @@ onMounted(async () => {
         tanggal: d.tanggal,
         supKode: d.supKode,
         supNama: d.supNama,
-        supRekening: d.supRekening,
-        supBank: d.supBank,
-        supCabang: d.supCabang,
-        supAtasnama: d.supAtasnama,
+        supRekening: d.supRekening || "",
+        supBank: d.supBank || "",
+        supCabang: d.supCabang || "",
+        supAtasnama: d.supAtasnama || "",
         nomorPajak: d.nomorPajak,
         nomorInvoice: d.nomorInvoice,
         statusPpn: d.statusPpn,
@@ -755,6 +780,7 @@ onMounted(async () => {
       originalSupBank.value = d.supBank || "";
       originalSupCabang.value = d.supCabang || "";
       originalSupAtasnama.value = d.supAtasnama || "";
+      lastSupKode.value = String(d.supKode || "").trim();
       originalState.value = JSON.parse(
         JSON.stringify({
           form: form.value,
@@ -831,6 +857,10 @@ const executeSave = async () => {
       nomor: form.value.nomor,
       tanggal: form.value.tanggal,
       supKode: form.value.supKode,
+      supRekening: form.value.supRekening,
+      supBank: form.value.supBank,
+      supCabang: form.value.supCabang,
+      supAtasnama: form.value.supAtasnama,
       nomorPajak: form.value.nomorPajak,
       nomorInvoice: form.value.nomorInvoice,
       statusPpn: form.value.statusPpn,
@@ -898,6 +928,7 @@ const executeCancel = () => {
     detail.value = JSON.parse(JSON.stringify(originalState.value.detail));
     bahanTambahan.value = JSON.parse(JSON.stringify(originalState.value.bahan));
     potongan.value = JSON.parse(JSON.stringify(originalState.value.potongan));
+    lastSupKode.value = String(originalState.value.form.supKode || "").trim();
   } else {
     Object.assign(form.value, {
       tanggal: hariIni(),
@@ -920,6 +951,7 @@ const executeCancel = () => {
     addDetailRow();
     addBahanRow();
     addPotonganRow();
+    lastSupKode.value = "";
     originalSupRekening.value = "";
     originalSupBank.value = "";
     originalSupCabang.value = "";
@@ -1058,10 +1090,9 @@ const executeClose = () => {
             <label class="f-lbl">Rekening</label>
             <input
               v-model="form.supRekening"
-              class="f-inp"
-              :readonly="!!originalSupRekening"
-              :class="{ f_ro: !!originalSupRekening }"
-              placeholder="No. rekening"
+              class="f-inp f_ro"
+              readonly
+              placeholder="Pilih lewat tombol cari supplier"
             />
           </div>
           <div class="f-field-2col">
@@ -1069,9 +1100,8 @@ const executeClose = () => {
               <label class="f-lbl">Bank</label>
               <input
                 v-model="form.supBank"
-                class="f-inp"
-                :readonly="!!originalSupBank"
-                :class="{ f_ro: !!originalSupBank }"
+                class="f-inp f_ro"
+                readonly
                 placeholder="Bank"
               />
             </div>
@@ -1079,9 +1109,8 @@ const executeClose = () => {
               <label class="f-lbl">Cabang</label>
               <input
                 v-model="form.supCabang"
-                class="f-inp"
-                :readonly="!!originalSupCabang"
-                :class="{ f_ro: !!originalSupCabang }"
+                class="f-inp f_ro"
+                readonly
                 placeholder="Cabang"
               />
             </div>
@@ -1090,9 +1119,8 @@ const executeClose = () => {
             <label class="f-lbl">Atas Nama</label>
             <input
               v-model="form.supAtasnama"
-              class="f-inp"
-              :readonly="!!originalSupAtasnama"
-              :class="{ f_ro: !!originalSupAtasnama }"
+              class="f-inp f_ro"
+              readonly
               placeholder="Atas nama"
             />
           </div>

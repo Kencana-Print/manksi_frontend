@@ -311,9 +311,11 @@ const skipCetak = () => {
 
 const ro = computed(() => !form.value.bisaUbah);
 
-// Baris PCK tidak punya supplier: dikelompokkan per store (nama store)
+// Baris PCK tidak punya supplier: dikelompokkan per store (nama store).
+// Rekening ikut jadi kunci supaya dua voucher supplier yang sama dengan
+// rekening berbeda tidak tergabung dan menyembunyikan salah satu rekening.
 const kunciGrup = (b: BarisForm): string =>
-  `${b.tipe === TIPE_PCK ? b.supNama : b.supKode}|${b.bulanTagihan}|${b.tipe}`;
+  `${b.tipe === TIPE_PCK ? b.supNama : b.supKode}|${b.bulanTagihan}|${b.tipe}|${b.rekening}`;
 
 // Kategori (urutan Excel) > kelompok supplier + bulan tagihan + tipe > nota
 const kelompok = computed<Kelompok[]>(() => {

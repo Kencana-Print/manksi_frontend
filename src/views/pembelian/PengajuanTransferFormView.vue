@@ -332,15 +332,25 @@ const selectVoucher = async (v: any) => {
   showVoucherModal.value = false;
   showRekapVouModal.value = false;
 
-  // Isi kode/nama/bank/atas nama/rekening dari supplier voucher
-  // (kalau rekening >1, muncul pilihan rekening)
-  activeSupIdx.value = idx;
-  await selectSupplier({ Kode: v.supKode, Nama: v.supplier });
+  const rekSnap = String(v.rekening || "").trim();
+  if (rekSnap) {
+    applySupplierDetail(idx, {
+      kode: v.supKode,
+      nama: v.supplier,
+      bank: String(v.bank || "").trim(),
+      rekening: rekSnap,
+      atasnama: String(v.atasnama || "").trim(),
+    });
+  } else {
+    // Fallback voucher lama yang belum punya snapshot rekening
+    activeSupIdx.value = idx;
+    await selectSupplier({ Kode: v.supKode, Nama: v.supplier });
 
-  if (!d.rekening && !showSupDetModal.value)
-    toast.warning(
-      `Supplier ${d.nama || v.supKode} belum punya data rekening di master supplier.`,
-    );
+    if (!d.rekening && !showSupDetModal.value)
+      toast.warning(
+        `Supplier ${d.nama || v.supKode} belum punya data rekening di master supplier.`,
+      );
+  }
 };
 
 // ── Voucher hasil Rekap Pembayaran (F7) ──
@@ -350,6 +360,9 @@ interface RekapVoucherOption {
   supKode: string;
   supplier: string;
   keterangan: string;
+  bank: string;
+  rekening: string;
+  atasnama: string;
   nominal: number;
   rekapNomor: string;
   tglRencana: string;

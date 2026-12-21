@@ -908,7 +908,7 @@ const validateSave = () => {
     }
     if (form.value.wajib_bpb && mbTerkait(d) && !d.bpb) {
       toast.warning(
-        `No. BPB non bahan wajib diisi untuk: ${d.uraian}. Minta Gudang menyimpan BPB-nya dahulu.`,
+        `No. BPB non bahan belum dipilih untuk: ${d.uraian}. Klik ikon cari di kolom No. BPB. Bila daftar kosong, minta Gudang menyimpan BPB-nya dahulu.`,
       );
       return;
     }
@@ -1335,6 +1335,13 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
 
         <div class="rl-table-wrap flex-grow-1">
           <table class="rl-table">
+            <colgroup>
+              <col
+                v-for="c in kolomTampil"
+                :key="c.key"
+                :class="`col-${c.key}`"
+              />
+            </colgroup>
             <thead>
               <tr>
                 <th
@@ -2503,122 +2510,89 @@ const onStatusFinanceChange = async (d: PenyelesaianDetail, idx: number) => {
   box-shadow: 0 0 0 2px rgba(21, 101, 192, 0.1);
 }
 
-.rl-table th:nth-child(1),
-.rl-table td:nth-child(1) {
+/* Lebar kolom per kunci (lewat colgroup), bukan per urutan */
+.rl-table col.col-no {
   width: 35px;
 }
-.rl-table th:nth-child(2),
-.rl-table td:nth-child(2) {
+.rl-table col.col-pjh {
   width: 120px;
 }
-.rl-table th:nth-child(3),
-.rl-table td:nth-child(3) {
+.rl-table col.col-uraian {
   width: 150px;
 }
-.rl-table th:nth-child(4),
-.rl-table td:nth-child(4) {
+.rl-table col.col-spesifikasi {
   width: 90px;
 }
-.rl-table th:nth-child(5),
-.rl-table td:nth-child(5) {
+.rl-table col.col-satuan {
   width: 55px;
 }
-.rl-table th:nth-child(6),
-.rl-table td:nth-child(6) {
+.rl-table col.col-qty_minta {
   width: 90px;
 }
-.rl-table th:nth-child(7),
-.rl-table td:nth-child(7) {
+.rl-table col.col-qty {
   width: 110px;
 }
-.rl-table th:nth-child(8),
-.rl-table td:nth-child(8) {
+.rl-table col.col-harga {
   width: 120px;
 }
-.rl-table th:nth-child(9),
-.rl-table td:nth-child(9) {
+.rl-table col.col-total {
   width: 110px;
 }
-.rl-table th:nth-child(10),
-.rl-table td:nth-child(10) {
-  width: 45px;
-}
-.rl-table th:nth-child(11),
-.rl-table td:nth-child(11) {
-  width: 130px;
-}
-.rl-table th:nth-child(12),
-.rl-table td:nth-child(12) {
-  width: 170px;
-}
-.rl-table th:nth-child(13),
-.rl-table td:nth-child(13) {
-  width: 240px;
-}
-.rl-table th:nth-child(14),
-.rl-table td:nth-child(14) {
-  width: 200px;
-}
-.rl-table th:nth-child(15),
-.rl-table td:nth-child(15) {
-  width: 200px;
-}
-.rl-table th:nth-child(16),
-.rl-table td:nth-child(16) {
-  width: 150px;
-}
-.rl-table th:nth-child(17),
-.rl-table td:nth-child(17) {
-  width: 130px;
-}
-.rl-table th:nth-child(18),
-.rl-table td:nth-child(18) {
-  width: 180px;
-}
-.rl-table th:nth-child(19),
-.rl-table td:nth-child(19) {
-  width: 140px;
-}
-.rl-table th:nth-child(20),
-.rl-table td:nth-child(20) {
-  width: 150px;
-}
-.rl-table th:nth-child(21),
-.rl-table td:nth-child(21) {
-  width: 150px;
-}
-.rl-table th:nth-child(22),
-.rl-table td:nth-child(22) {
-  width: 60px;
-}
-.rl-table th:nth-child(23),
-.rl-table td:nth-child(23) {
-  width: 55px;
-}
-.rl-table th:nth-child(24),
-.rl-table td:nth-child(24) {
-  width: 130px;
-}
-.rl-table th:nth-child(25),
-.rl-table td:nth-child(25) {
-  width: 28px;
-}
-.rl-table th.col-sumber,
-.rl-table td.col-sumber {
+.rl-table col.col-sumber {
   width: 160px;
 }
-.rl-table th.col-nominal_atm,
-.rl-table td.col-nominal_atm {
+.rl-table col.col-nominal_atm {
   width: 110px;
 }
-.rl-table th.col-bpb,
-.rl-table td.col-bpb {
+.rl-table col.col-status {
   width: 130px;
 }
-.rl-table th.col-aksi,
-.rl-table td.col-aksi {
+.rl-table col.col-rekkode {
+  width: 170px;
+}
+.rl-table col.col-reknama {
+  width: 240px;
+}
+.rl-table col.col-cc {
+  width: 200px;
+}
+.rl-table col.col-dc {
+  width: 200px;
+}
+.rl-table col.col-guna {
+  width: 150px;
+}
+.rl-table col.col-kdsup {
+  width: 130px;
+}
+.rl-table col.col-supplier {
+  width: 180px;
+}
+.rl-table col.col-bank {
+  width: 140px;
+}
+.rl-table col.col-rekening {
+  width: 150px;
+}
+.rl-table col.col-atasnama {
+  width: 150px;
+}
+.rl-table col.col-jenis_item {
+  width: 95px;
+}
+.rl-table col.col-cab_item {
+  width: 55px;
+}
+.rl-table col.col-kdbrg {
+  width: 120px;
+}
+.rl-table col.col-bpb {
+  width: 150px;
+}
+.rl-table col.col-aksi {
   width: 40px;
 }
+
 /* ── Freeze kolom 1–7 (Kode s/d Qty Beli) ── */
 .rl-table th:nth-child(-n + 7),
 .rl-table td:nth-child(-n + 7) {
