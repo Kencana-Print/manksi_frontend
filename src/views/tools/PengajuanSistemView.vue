@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount } from "vue";
+import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
@@ -142,12 +142,6 @@ const headers = [
   { title: "TANGGAL", key: "Tanggal", width: "95px", align: "center" as const },
   { title: "JENIS", key: "Jenis", width: "95px", align: "center" as const },
   { title: "RINGKASAN", key: "RingkasanJudul", width: "260px" },
-  {
-    title: "KEPARAHAN",
-    key: "KeparahanTertinggi",
-    width: "110px",
-    align: "center" as const,
-  },
   { title: "BAGIAN", key: "Bagian", width: "110px", align: "center" as const },
   { title: "PENGAJU", key: "UserNama", width: "130px" },
   { title: "STATUS", key: "Status", width: "135px", align: "center" as const },
@@ -443,6 +437,7 @@ const init = async () => {
   } catch (e) {
     toast.error(pesanError(e, "Gagal memuat konfigurasi role."));
   } finally {
+    await nextTick();
     isReady.value = true;
     await fetchData();
   }

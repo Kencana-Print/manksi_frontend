@@ -891,16 +891,17 @@ const confirmAjukan = async () => {
   isSubmitting.value = true;
   try {
     const saved = await simpanDraftDanUpload(form.value);
-    const subRes = await svc.submitDraft(saved.nomor);
-    form.value = mapServerToState(subRes.data.data);
-    showAjukanDialog.value = false;
-    toast.success(subRes.data.message);
+    form.value = mapServerToState(saved.data);
     if (saved.wasNew) {
       skipNextWatchNomor.value = true;
       await router.replace(
         `/tools/pengajuan-sistem/edit/${encodeURIComponent(saved.nomor)}`,
       );
     }
+    const subRes = await svc.submitDraft(saved.nomor);
+    form.value = mapServerToState(subRes.data.data);
+    showAjukanDialog.value = false;
+    toast.success(subRes.data.message);
   } catch (e) {
     toast.error(pesanError(e, "Gagal mengajukan pengajuan."));
   } finally {
