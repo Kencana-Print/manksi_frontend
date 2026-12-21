@@ -2713,6 +2713,56 @@ const fmtRiCell = (val: number) => {
   return rounded ? new Intl.NumberFormat("id-ID").format(rounded) : "-";
 };
 
+interface RekapDetailSel {
+  kode: string;
+  nama: string;
+  divisi: string | null;
+}
+
+const rekapDetailOpen = ref(false);
+const rekapDetailSel = ref<RekapDetailSel>({ kode: "", nama: "", divisi: null });
+
+const openRekapDetail = (
+  kode: string,
+  nama: string,
+  divisi: string | null,
+  jml: number,
+) => {
+  if (jml <= 0) return;
+  rekapDetailSel.value = { kode, nama, divisi };
+  rekapDetailOpen.value = true;
+};
+
+const rekapDetailItems = computed<RekapInvoiceItem[]>(() => {
+  const sel = rekapDetailSel.value;
+  const p = rekapInvoiceData.value?.perPerusahaan.find(
+    (x) => x.perusahaan === sel.kode,
+  );
+  if (!p) return [];
+  const target = sel.divisi?.toUpperCase() ?? null;
+  const list = target
+    ? p.divisiList.filter((d) => d.divisi.toUpperCase() === target)
+    : p.divisiList;
+  return list.flatMap((d) => d.items);
+});
+
+const rekapDetailSummary = computed(() => {
+  let totalDppPpn = 0;
+  let nonPpn = 0;
+  for (const it of rekapDetailItems.value) {
+    if (it.Ppn > 0) totalDppPpn += it.Nominal;
+    else nonPpn += it.Nominal;
+  }
+  return { jml: rekapDetailItems.value.length, totalDppPpn, nonPpn };
+});
+
+const statusRekapColor = (status: string) => {
+  if (status === "LUNAS") return "success";
+  if (status === "SEBAGIAN") return "warning";
+  if (status === "BELUM LUNAS") return "error";
+  return undefined;
+};
+
 interface RekapSpkCell {
   jmlSpk: number;
   nominal: number;
@@ -9922,7 +9972,17 @@ const sisaClass = (item: any) => {
       <table class="ri-excel-tbl">
         <thead>
           <tr>
-            <th colspan="6" class="ri-th-perush">{{ tbl.nama }}</th>
+                    <th
+              colspan="6"
+              class="ri-th-perush ri-clickable"
+              tabindex="0"
+              @click="openRekapDetail(tbl.kode, tbl.nama, null, tbl.total.jmlInv)"
+              @keyup.enter="
+                openRekapDetail(tbl.kode, tbl.nama, null, tbl.total.jmlInv)
+              "
+            >
+              {{ tbl.nama }}
+            </th>
           </tr>
           <tr class="ri-th-cols">
             <th class="ri-col-ket text-left">KETERANGAN</th>
@@ -9935,7 +9995,15 @@ const sisaClass = (item: any) => {
         </thead>
         <tbody>
           <tr v-for="row in tbl.rows" :key="row.keterangan">
-            <td class="ri-c-ket">{{ row.keterangan }}</td>
+                       <td
+              class="ri-c-ket"
+              :class="{ 'ri-clickable': row.jmlInv > 0 }"
+              @click="
+                openRekapDetail(tbl.kode, tbl.nama, row.keterangan, row.jmlInv)
+              "
+            >
+              {{ row.keterangan }}
+            </td>
             <td class="ri-c-jml">{{ row.jmlInv }}</td>
             <td class="ri-c-total-ppn">{{ fmtRiCell(row.totalDppPpn) }}</td>
             <td class="ri-c-dpp">{{ fmtRiCell(row.dpp) }}</td>
@@ -9956,6 +10024,78 @@ const sisaClass = (item: any) => {
       </table>
     </div>
   </div>
+
+  <v-dialog v-model="rekapDetailOpen" width="1500px" scrollable>
+    <v-card rounded="lg">
+      <div class="ulini-dlg-head">
+        <div>
+          <div class="ulini-dlg-title">
+            {{ rekapDetailSel.nama }} ·
+            {{ rekapDetailSel.divisi ?? "Semua divisi" }}
+          </div>
+          <div class="ulini-dlg-sub">
+            {{ BULAN_LABEL[rekapInvoiceBulan - 1] ?? "" }} {{ rekapInvoiceTahun }}
+            · {{ rekapDetailSummary.jml }} invoice · Total DPP + PPN
+            {{ fmtRiCell(rekapDetailSummary.totalDppPpn) }} · Non PPN
+            {{ fmtRiCell(rekapDetailSummary.nonPpn) }}
+          </div>
+        </div>
+        <v-btn icon variant="text" size="small" @click="rekapDetailOpen = false">
+          <IconX :size="16" :stroke-width="2" />
+        </v-btn>
+      </div>
+      <div class="ulini-dlg-body">
+        <table class="gb-tbl gb-tbl--sticky ri-dtl-tbl">
+          <thead>
+            <tr>
+              <th>No Invoice</th>
+              <th>Tanggal</th>
+              <th>Customer</th>
+              <th>SPK / SO</th>
+              <th v-if="!rekapDetailSel.divisi">Divisi</th>
+              <th class="tr">Qty</th>
+              <th class="tr">DPP</th>
+              <th class="tr">PPN</th>
+              <th class="tr">Total</th>
+              <th>Jenis</th>
+              <th>Tgl Kirim</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="it in rekapDetailItems" :key="it.NoInvoice">
+              <td class="ulini-mono">{{ it.NoInvoice }}</td>
+              <td>{{ it.TglInv }}</td>
+              <td class="ri-dtl-cus" :title="it.Customer">{{ it.Customer }}</td>
+              <td class="ri-dtl-spk" :title="it.Spk">{{ it.Spk }}</td>
+              <td v-if="!rekapDetailSel.divisi">{{ it.Divisi }}</td>
+              <td class="tr">{{ fmtRiCell(it.Qty) }}</td>
+              <td class="tr">{{ fmtRiCell(it.Dpp) }}</td>
+              <td class="tr">{{ fmtRiCell(it.Ppn) }}</td>
+              <td class="tr">{{ fmtRiCell(it.Nominal) }}</td>
+              <td>{{ it.Ppn > 0 ? "PPN" : "Non PPN" }}</td>
+              <td>{{ it.TglKirim }}</td>
+              <td>
+                <v-chip
+                  size="x-small"
+                  label
+                  variant="tonal"
+                  :color="statusRekapColor(it.Status)"
+                >
+                  {{ it.Status }}
+                </v-chip>
+              </td>
+            </tr>
+            <tr v-if="!rekapDetailItems.length">
+              <td colspan="12" class="text-center text-grey py-3">
+                Tidak ada invoice
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </v-card>
+  </v-dialog>
 </v-card>
 
 <!-- Card 2: Rekap Jumlah SPK Belum Invoice -->
@@ -16826,6 +16966,26 @@ const sisaClass = (item: any) => {
   text-align: center;
   font-weight: 700;
   letter-spacing: 0.4px;
+}
+
+.ri-clickable {
+  cursor: pointer;
+}
+
+.ri-clickable:hover {
+  text-decoration: underline;
+}
+
+.gb-tbl.ri-dtl-tbl th,
+.gb-tbl.ri-dtl-tbl td {
+  white-space: nowrap;
+}
+
+.ri-dtl-cus,
+.ri-dtl-spk {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ri-th-cols th {
