@@ -34,7 +34,7 @@ interface PcRealisasiForm {
   aksi: "REALISASI" | "TOLAK";
   alasan: string;
   sumber: string;
-  atm_via: "KAS" | "BANK";
+  atm_via: "KAS" | "BANK" | "";
   bank_atm: string;
   tanggal: string;
 }
@@ -68,7 +68,7 @@ const initialData: PcRealisasiForm = {
   aksi: "REALISASI",
   alasan: "",
   sumber: "",
-  atm_via: "KAS",
+  atm_via: "",
   bank_atm: "",
   tanggal: todayStr,
 };
@@ -114,7 +114,7 @@ const {
       aksi: "REALISASI",
       alasan: "",
       sumber: d.sumber_default,
-      atm_via: "KAS",
+      atm_via: "",
       bank_atm: "",
       tanggal: todayStr,
     };
@@ -124,6 +124,7 @@ const {
       aksi: data.aksi,
       sumber: data.sumber,
       bank_atm: data.atm_via === "BANK" ? data.bank_atm : "",
+      atm_via: data.atm_via,
       tanggal: data.tanggal,
       alasan: data.alasan,
     }),
@@ -169,17 +170,16 @@ const viaBank = computed(
   () => formData.value.nominal_atm > 0 && formData.value.atm_via === "BANK",
 );
 // Laci Finance dipakai untuk Kas, dan untuk ATM bila tidak lewat bank
+const atmViaKas = computed(
+  () => formData.value.nominal_atm > 0 && formData.value.atm_via === "KAS",
+);
 const perluLaci = computed(
-  () =>
-    formData.value.nominal_kas > 0 ||
-    (formData.value.nominal_atm > 0 && !viaBank.value),
+  () => formData.value.nominal_kas > 0 || atmViaKas.value,
 );
 const nominalDariLaci = computed(
   () =>
     formData.value.nominal_kas +
-    (formData.value.nominal_atm > 0 && !viaBank.value
-      ? formData.value.nominal_atm
-      : 0),
+    (atmViaKas.value ? formData.value.nominal_atm : 0),
 );
 const bankItems = computed(() =>
   formData.value.bank_options.map((o) => ({
@@ -209,6 +209,10 @@ const onValidateSave = () => {
       return;
     }
   } else {
+    if (f.nominal_atm > 0 && !f.atm_via) {
+      toast.error("Pilih sumber bagian ATM: Kas (laci Finance) atau Bank.");
+      return;
+    }
     if (perluLaci.value && !f.sumber) {
       toast.error("Pilih account sumber dana.");
       return;
@@ -308,7 +312,9 @@ const onValidateSave = () => {
 
         <template v-if="formData.aksi === 'REALISASI'">
           <template v-if="formData.nominal_atm > 0">
-            <div class="sub-label">Bagian ATM direalisasi lewat:</div>
+            <div class="sub-label">
+              Bagian ATM direalisasi lewat: (wajib dipilih)
+            </div>
             <v-radio-group
               v-model="formData.atm_via"
               inline

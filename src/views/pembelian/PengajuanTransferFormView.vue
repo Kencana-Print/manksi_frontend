@@ -2320,7 +2320,10 @@ const skipCetak = () => {
               </tr>
               <tr v-if="pcpState.allItems.length === 0">
                 <td colspan="7" class="text-center text-grey py-3">
-                  Tidak ada Petty Cash via bank yang siap diajukan
+                  Tidak ada Petty Cash yang siap diajukan. Syarat: status
+                  Realisasi, ada bagian ATM, dan bagian ATM direalisasi lewat
+                  Bank (bukan Kas), serta belum dipakai di Pengajuan Transfer
+                  lain.
                 </td>
               </tr>
             </tbody>

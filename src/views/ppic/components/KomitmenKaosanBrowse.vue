@@ -69,7 +69,13 @@ const SUB_TAB: { key: KaosanSub; label: string }[] = [
   { key: "SELESAI", label: "Selesai" },
   { key: "SO_LAMA", label: "SO Lama" },
 ];
-const SUB_BERPERIODE: KaosanSub[] = ["SEMUA", "MONITORING_PLANNING", "SELESAI"];
+const SUB_BERPERIODE: KaosanSub[] = [
+  "SEMUA",
+  "BELUM_PLANNING",
+  "PERLU_RESCHEDULE",
+  "MONITORING_PLANNING",
+  "SELESAI",
+];
 const COUNT_KOSONG: KaosanCounts = {
   SEMUA: 0,
   BELUM_PLANNING: 0,
@@ -888,9 +894,12 @@ fetchData();
           <span v-if="!periodeBerlaku" class="f-note">
             Periode tidak berlaku di sub-tab ini
           </span>
-          <span v-else-if="isMonPlanning" class="f-note">
-            Periode memfilter SO Selesai & Di-Reschedule (Berjalan & Perlu
-            Reschedule tetap tampil)
+          <span v-else-if="sub === 'SELESAI'" class="f-note">
+            Periode berdasarkan minggu header (atau tgl closed/dateline untuk SO
+            Lama)
+          </span>
+          <span v-else class="f-note">
+            Periode berdasarkan tgl awal minggu header (Senin)
           </span>
           <input
             v-model="cari"

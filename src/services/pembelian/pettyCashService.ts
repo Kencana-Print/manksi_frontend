@@ -91,8 +91,9 @@ export interface RealisasiPettyCashDetail {
 export interface RealisasiPettyCashPayload {
   aksi: "REALISASI" | "TOLAK";
   sumber: string;
-  // Bank sumber untuk bagian ATM; kosong = ATM lewat kas (laci Finance)
   bank_atm: string;
+  // Wajib dipilih eksplisit bila ada nominal ATM
+  atm_via: "KAS" | "BANK" | "";
   tanggal: string;
   alasan: string;
 }
