@@ -326,12 +326,22 @@ const prosesLacak = async () => {
     if (!spk) return;
     lacakLoading.value = true;
     try {
-        const res = await laporanLhkService.getLhkBySpk(spk);
+        const res = await laporanLhkService.getLacakSpk(
+            spk,
+            filterState.value.jenisIndex,
+        );
         lacakData.value = res.data?.data || null;
+        // Buka otomatis tahapan yang masih kurang / lebih, supaya langsung kelihatan
+        panelTerbuka.value = (lacakData.value?.tahapan || [])
+            .filter((t: any) => t.status !== "LENGKAP")
+            .map((t: any) => t.kode);
     } catch (e: any) {
         const status = e?.response?.status;
         lacakData.value = {
-            error: status === 404 ? "Data LHK untuk SPK ini tidak ditemukan." : "Gagal mengambil data LHK.",
+            error:
+                status === 404
+                    ? "Data LHK untuk SPK ini tidak ditemukan."
+                    : "Gagal mengambil data LHK.",
             spk,
         };
     } finally {
@@ -339,129 +349,175 @@ const prosesLacak = async () => {
     }
 };
 
-const expandedCategories = ref<string[]>([]);
+const panelTerbuka = ref<string[]>([]);
 
-const lacakOrder = computed(() => lacakData.value?.orderQty || 0);
-const lacakTotalCetak = computed(() => lacakData.value?.totalCetak || 0);
-const lacakKurangCetak = computed(() => lacakData.value?.kurangCetak || 0);
-const lacakDetails = computed(() => lacakData.value?.details || []);
-
-const lacakByCategory = computed(() => {
-    const groups: Record<string, any[]> = {};
-    for (const r of lacakDetails.value) {
-        const cat = r.Kategori || "LAINNYA";
-        if (!groups[cat]) groups[cat] = [];
-        groups[cat].push(r);
-    }
-    return Object.entries(groups).map(([kategori, rows]) => ({
-        kategori,
-        rows,
-        totalCetak: rows.reduce((s, r) => s + Number(r.Qty_Cetak || 0), 0),
-        totalMeter: rows.reduce((s, r) => s + Number(r.Total_m2 || 0), 0),
-    }));
-});
-
-const categoryColor = (cat: string) => {
-    const c = String(cat).toUpperCase();
-    if (c === "MMT") return "blue";
-    if (c === "TEKSTIL") return "purple";
-    if (c === "PAPERPRINT") return "orange";
-    if (c === "FINISHING") return "green";
-    if (c === "SUBLIM") return "pink";
-    if (c === "SUBLIM_RTR") return "deep-purple";
-    return "grey";
-};
-
-const categoryIcon = (cat: string) => {
-    const c = String(cat).toUpperCase();
-    if (c === "MMT") return "printer-3d";
-    if (c === "TEKSTIL") return "spool";
-    if (c === "PAPERPRINT") return "file-document";
-    if (c === "FINISHING") return "polish";
-    if (c === "SUBLIM") return "heat-wave";
-    if (c === "SUBLIM_RTR") return "recycle";
-    return "factory";
-};
-
-const lacakError = computed<string | null>(() =>
-    lacakData.value && !lacakData.value.orderQty
-        ? lacakData.value.error || null
-        : null,
+const lacakOrder = computed(() => lacakData.value?.order || 0);
+const lacakTahapan = computed<any[]>(() => lacakData.value?.tahapan || []);
+const lacakKurangTotal = computed(
+    () => lacakTahapan.value.filter((t) => t.status === "KURANG").length,
 );
 
-// Export Lacak ke Excel
+const lacakError = computed<string | null>(() =>
+    lacakData.value && lacakData.value.error ? lacakData.value.error : null,
+);
+
+const warnaStatus = (st: string) =>
+    st === "KURANG"
+        ? "red"
+        : st === "LEBIH"
+          ? "orange"
+          : st === "TIDAK ADA"
+            ? "grey"
+            : "green";
+
+// Export Lacak ke Excel (tanpa freeze pane)
 const exportLacakToExcel = async () => {
-    if (lacakDetails.value.length === 0) {
+    if (lacakTahapan.value.length === 0) {
         toast.warning("Tidak ada data untuk diexport.");
         return;
     }
     try {
         const wb = (await import("exceljs")).default;
         const workbook = new wb.Workbook();
-        const ws = workbook.addWorksheet("Lacak LHK");
+        const ws = workbook.addWorksheet("Lacak SPK");
 
-        // Title rows
-        ws.addRow(["Lacak Proses SPK", lacakSpk.value]);
+        ws.addRow(["Lacak Proses", lacakSpk.value]);
+        ws.addRow(["Nama", lacakData.value?.nama || ""]);
+        ws.addRow(["Qty Order", lacakOrder.value]);
         ws.addRow(["Tanggal Export", new Date().toLocaleDateString("id-ID")]);
         ws.addRow([]);
 
-        // Summary
-        ws.addRow(["Ringkasan"]);
-        ws.addRow(["Qty Order", lacakOrder.value]);
-        ws.addRow(["Total Cetak", lacakTotalCetak.value]);
-        ws.addRow(["Kurang Cetak", lacakKurangCetak.value]);
-        ws.addRow([]);
-
-        // Headers
-        ws.addRow(["Kategori", "Nomor LHK", "Tanggal", "Mesin", "Qty Cetak"]);
-        const headerRow = ws.lastRow;
-        headerRow.eachCell((cell) => {
+        const biru = {
+            type: "pattern" as const,
+            pattern: "solid" as const,
+            fgColor: { argb: "FF1565C0" },
+        };
+        ws.addRow([
+            "Tahapan",
+            "Target",
+            "Realisasi",
+            "Luar",
+            "Kurang",
+            "Status",
+        ]);
+        ws.lastRow!.eachCell((cell) => {
             cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1565C0" } };
+            cell.fill = biru;
             cell.alignment = { horizontal: "center" };
         });
+        for (const t of lacakTahapan.value) {
+            const tdk = t.status === "TIDAK ADA";
+            ws.addRow([
+                t.label,
+                tdk ? "-" : t.target,
+                tdk ? "-" : t.dalam,
+                tdk ? "-" : t.luar,
+                tdk ? "-" : t.kurang,
+                t.status,
+            ]);
+        }
+        ws.addRow([]);
 
-        // Data grouped by category
-        for (const group of lacakByCategory.value) {
-            ws.addRow([group.kategori, "", "", "", ""]);
-            const catRow = ws.lastRow;
-            catRow.font = { bold: true };
-            catRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE3F2FD" } };
-
-            for (const r of group.rows) {
+        for (const t of lacakTahapan.value) {
+            ws.addRow([
+                `${t.label} — ${t.status}${t.kurang ? ` (kurang ${t.kurang})` : ""}`,
+            ]);
+            ws.lastRow!.font = { bold: true };
+            const kirim = t.kode === "KIRIM";
+            ws.addRow(
+                kirim
+                    ? [
+                          "No",
+                          "Nomor",
+                          "Tanggal",
+                          "Customer",
+                          "Gudang Asal",
+                          "Realisasi",
+                          "Status",
+                      ]
+                    : [
+                          "No",
+                          "Nomor",
+                          "Tanggal",
+                          "Shift",
+                          "Operator/Supplier",
+                          "Mesin/Sumber",
+                          "Realisasi",
+                          "Kurang",
+                          "Status",
+                      ],
+            );
+            ws.lastRow!.eachCell((cell) => {
+                cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+                cell.fill = biru;
+                cell.alignment = { horizontal: "center" };
+            });
+            let n = 0;
+            for (const r of t.luarRows || []) {
                 ws.addRow([
-                    group.kategori,
-                    r.Nomor_LHK || "-",
-                    r.Tanggal || "-",
-                    r.Mesin || "-",
-                    Number(r.Qty_Cetak || 0),
+                    ++n,
+                    r.Nomor,
+                    r.Tanggal,
+                    r.Shift,
+                    r.Operator,
+                    r.Mesin,
+                    r.Qty,
+                    "",
+                    r.Status,
                 ]);
             }
-            ws.addRow(["Total " + group.kategori, "", "", "", group.totalCetak]);
-            const totalRow = ws.lastRow;
-            totalRow.font = { bold: true };
+            for (const r of t.rows || []) {
+                ws.addRow(
+                    kirim
+                        ? [
+                              ++n,
+                              r.Nomor,
+                              r.Tanggal,
+                              r.Customer,
+                              r.Gudang,
+                              r.Qty,
+                              r.Status,
+                          ]
+                        : [
+                              ++n,
+                              r.Nomor,
+                              r.Tanggal,
+                              r.Shift,
+                              r.Operator,
+                              r.Mesin,
+                              r.Qty,
+                              r.Sisa,
+                              r.Status,
+                          ],
+                );
+            }
+            if (n === 0)
+                ws.addRow([
+                    "",
+                    kirim ? "(belum ada Surat Jalan)" : "(belum ada LHK)",
+                ]);
+            ws.addRow([]);
         }
 
-        // Grand total
-        ws.addRow(["GRAND TOTAL", "", "", "", lacakTotalCetak.value]);
-        const grandRow = ws.lastRow;
-        grandRow.font = { bold: true, size: 12 };
-        grandRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF3E0" } };
-
-        // Column widths
         ws.columns = [
-            { key: "A", width: 18 },
-            { key: "B", width: 28 },
-            { key: "C", width: 14 },
-            { key: "D", width: 14 },
-            { key: "E", width: 14 },
+            { width: 22 },
+            { width: 22 },
+            { width: 14 },
+            { width: 8 },
+            { width: 24 },
+            { width: 20 },
+            { width: 10 },
+            { width: 10 },
+            { width: 14 },
         ];
 
         const buf = await workbook.xlsx.writeBuffer();
         const { saveAs } = await import("file-saver");
         saveAs(
-            new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-            `Lacak_LHK_${lacakSpk.value}_${new Date().toISOString().slice(0, 10)}.xlsx`
+            new Blob([buf], {
+                type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            }),
+            `Lacak_${lacakSpk.value}_${new Date().toISOString().slice(0, 10)}.xlsx`,
         );
         toast.success("Berhasil export Lacak ke Excel.");
     } catch (e) {
@@ -586,17 +642,29 @@ const exportLacakToExcel = async () => {
     />
 
     <!-- Dialog Lacak: data LHK dari nomor SPK baris terpilih -->
-    <v-dialog v-model="showLacakDialog" width="720" scrollable max-width="90vw">
+    <v-dialog v-model="showLacakDialog" width="980" scrollable max-width="95vw">
         <v-card>
             <v-card-title class="d-flex align-center justify-space-between">
-                <span>Lacak Proses SPK — {{ lacakSpk }}</span>
-                <v-chip size="small" :color="lacakKurangCetak > 0 ? 'red' : 'green'">
-                    {{ lacakKurangCetak > 0 ? `Sisa ${lacakKurangCetak} pcs` : "Selesai" }}
+                <span>Lacak Proses — {{ lacakSpk }}</span>
+                <v-chip
+                    v-if="!lacakLoading && !lacakError"
+                    size="small"
+                    :color="lacakKurangTotal > 0 ? 'red' : 'green'"
+                >
+                    {{
+                        lacakKurangTotal > 0
+                            ? `${lacakKurangTotal} tahap masih kurang`
+                            : "Semua tahap lengkap"
+                    }}
                 </v-chip>
             </v-card-title>
             <v-card-text>
                 <div v-if="lacakLoading" class="text-center py-6 text-grey">
-                    <v-progress-circular indeterminate size="40" color="primary"></v-progress-circular>
+                    <v-progress-circular
+                        indeterminate
+                        size="40"
+                        color="primary"
+                    ></v-progress-circular>
                     <div class="mt-2">Memuat data LHK...</div>
                 </div>
                 <div v-else-if="lacakError" class="text-center py-6 text-grey">
@@ -604,103 +672,232 @@ const exportLacakToExcel = async () => {
                     <div class="mt-2">{{ lacakError }}</div>
                 </div>
                 <template v-else>
-                    <!-- Ringkasan Utama -->
-                    <v-row dense class="mb-3">
-                        <v-col cols="4">
-                            <v-card variant="tonal" class="pa-3 text-center">
-                                <div class="text-caption text-grey">Qty Order</div>
-                                <div class="text-h4 font-weight-bold">{{ lacakOrder }}</div>
-                            </v-card>
-                        </v-col>
-                        <v-col cols="4">
-                            <v-card variant="tonal" class="pa-3 text-center" color="green-lighten-4">
-                                <div class="text-caption text-grey">Sudah Cetak</div>
-                                <div class="text-h4 font-weight-bold text-green-darken-2">{{ lacakTotalCetak }}</div>
-                            </v-card>
-                        </v-col>
-                        <v-col cols="4">
-                            <v-card variant="tonal" class="pa-3 text-center" :color="lacakKurangCetak > 0 ? 'red-lighten-4' : 'green-lighten-4'">
-                                <div class="text-caption text-grey">Kurang Cetak</div>
-                                <div class="text-h4 font-weight-bold" :class="lacakKurangCetak > 0 ? 'text-red-darken-2' : 'text-green-darken-2'">{{ lacakKurangCetak }}</div>
-                            </v-card>
-                        </v-col>
-                    </v-row>
+                    <div class="text-body-2 mb-2">
+                        <b>{{ lacakData?.nama }}</b> &nbsp;·&nbsp; Qty Order:
+                        <b>{{ lacakOrder }}</b>
+                    </div>
 
-                    <v-divider class="mb-3"></v-divider>
+                    <!-- Ringkasan per tahapan: langsung terlihat tahap mana yang kurang -->
+                    <v-table density="compact" class="mb-3 lacak-sum">
+                        <thead>
+                            <tr>
+                                <th>Tahapan</th>
+                                <th class="text-right">Target</th>
+                                <th class="text-right">Realisasi</th>
+                                <th class="text-right">Luar</th>
+                                <th class="text-right">Kurang</th>
+                                <th class="text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="t in lacakTahapan" :key="t.kode">
+                                <td class="font-weight-medium">
+                                    {{ t.label }}
+                                </td>
+                                <td class="text-right">
+                                    {{
+                                        t.status === "TIDAK ADA"
+                                            ? "-"
+                                            : t.target
+                                    }}
+                                </td>
+                                <td class="text-right">
+                                    {{
+                                        t.status === "TIDAK ADA" ? "-" : t.dalam
+                                    }}
+                                </td>
+                                <td class="text-right">{{ t.luar || "-" }}</td>
+                                <td
+                                    class="text-right font-weight-bold"
+                                    :class="
+                                        t.kurang > 0 ? 'text-red-darken-2' : ''
+                                    "
+                                >
+                                    {{
+                                        t.status === "TIDAK ADA"
+                                            ? "-"
+                                            : t.kurang
+                                    }}
+                                </td>
+                                <td class="text-center">
+                                    <v-chip
+                                        size="x-small"
+                                        :color="warnaStatus(t.status)"
+                                        variant="flat"
+                                    >
+                                        {{ t.status
+                                        }}{{ t.lebih ? ` +${t.lebih}` : "" }}
+                                    </v-chip>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </v-table>
 
-                    <!-- Group by Kategori (simple list) -->
-                    <template v-if="lacakDetails.length === 0">
-                        <v-alert type="info" variant="tonal" icon="mdi-information">
-                            Tidak ada data LHK untuk SPK ini.
-                        </v-alert>
-                    </template>
-
-                    <v-expansion-panels v-else v-model="expandedCategories" multiple accordion>
-                        <v-expansion-panel v-for="(group, catIdx) in lacakByCategory" :key="group.kategori">
+                    <!-- Rincian LHK per tahapan, urut tanggal, dengan sisa berjalan -->
+                    <v-expansion-panels v-model="panelTerbuka" multiple>
+                        <v-expansion-panel
+                            v-for="t in lacakTahapan"
+                            :key="t.kode"
+                            :value="t.kode"
+                        >
                             <v-expansion-panel-title>
-                                <v-row dense align="center" class="pa-2">
-                                    <v-col cols="2">
-                                        <v-icon :color="categoryColor(group.kategori)" size="24">mdi-{{ categoryIcon(group.kategori) }}</v-icon>
-                                    </v-col>
-                                    <v-col cols="6">
-                                        <span class="font-weight-medium">{{ group.kategori }}</span>
-                                        <div class="text-caption text-grey">{{ group.rows.length }} LHK</div>
-                                    </v-col>
-                                    <v-col cols="4" class="text-right">
-                                        <span class="font-weight-bold text-primary">{{ group.totalCetak }} pcs</span>
-                                    </v-col>
-                                </v-row>
+                                <div class="d-flex align-center w-100">
+                                    <span class="font-weight-medium">{{
+                                        t.label
+                                    }}</span>
+                                    <span class="text-caption text-grey ml-2">
+                                        {{ t.rows.length }} LHK{{
+                                            t.luarRows.length
+                                                ? ` + ${t.luarRows.length} luar`
+                                                : ""
+                                        }}
+                                    </span>
+                                    <v-spacer />
+                                    <v-chip
+                                        size="x-small"
+                                        :color="warnaStatus(t.status)"
+                                        variant="flat"
+                                        class="mr-2"
+                                    >
+                                        {{
+                                            t.status === "KURANG"
+                                                ? `Kurang ${t.kurang}`
+                                                : t.status
+                                        }}
+                                    </v-chip>
+                                </div>
                             </v-expansion-panel-title>
                             <v-expansion-panel-text>
-                                <v-simple-table density="compact" class="mb-2">
-                                    <template v-slot:default>
-                                        <thead>
-                                            <tr>
-                                                <th class="text-caption text-grey">No</th>
-                                                <th class="text-caption text-grey">Tanggal</th>
-                                                <th class="text-caption text-grey">Mesin</th>
-                                                <th class="text-caption text-grey text-right">Qty Cetak</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="(r, idx) in group.rows" :key="idx">
-                                                <td>{{ idx + 1 }}</td>
-                                                <td>{{ r.Tanggal || "-" }}</td>
-                                                <td>{{ r.Mesin || "-" }}</td>
-                                                <td class="text-right font-weight-medium text-primary">{{ Number(r.Qty_Cetak || 0) }}</td>
-                                            </tr>
-                                        </tbody>
-                                        <tfoot>
-                                            <tr>
-                                                <td colspan="3" class="text-right font-weight-bold">Total {{ group.kategori }}</td>
-                                                <td class="text-right font-weight-bold text-primary">{{ group.totalCetak }}</td>
-                                            </tr>
-                                        </tfoot>
-                                    </template>
-                                </v-simple-table>
+                                <div
+                                    v-if="t.catatan"
+                                    class="text-caption text-grey-darken-1 mb-2"
+                                >
+                                    {{ t.catatan }}
+                                </div>
+                                <v-table
+                                    v-if="t.kode === 'KIRIM' && t.rows.length"
+                                    density="compact"
+                                >
+                                    <thead>
+                                        <tr>
+                                            <th>No</th>
+                                            <th>Nomor</th>
+                                            <th>Tanggal</th>
+                                            <th>Customer</th>
+                                            <th>Gudang Asal</th>
+                                            <th class="text-right">Realisasi</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr
+                                            v-for="(r, i) in t.rows"
+                                            :key="'k' + i"
+                                        >
+                                            <td>{{ i + 1 }}</td>
+                                            <td>{{ r.Nomor }}</td>
+                                            <td>{{ r.Tanggal }}</td>
+                                            <td>{{ r.Customer || "-" }}</td>
+                                            <td>{{ r.Gudang || "-" }}</td>
+                                            <td
+                                                class="text-right font-weight-medium"
+                                            >
+                                                {{ r.Qty }}
+                                            </td>
+                                            <td>{{ r.Status || "-" }}</td>
+                                        </tr>
+                                    </tbody>
+                                </v-table>
+                                <v-table
+                                    v-else-if="
+                                        t.rows.length || t.luarRows.length
+                                    "
+                                    density="compact"
+                                >
+                                    <thead>
+                                        <tr>
+                                            <th>No</th>
+                                            <th>Nomor</th>
+                                            <th>Tanggal</th>
+                                            <th>Shift</th>
+                                            <th>Operator / Supplier</th>
+                                            <th>Mesin / Sumber</th>
+                                            <th class="text-right">Realisasi</th>
+                                            <th class="text-right">Kurang</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr
+                                            v-for="(r, i) in t.luarRows"
+                                            :key="'l' + i"
+                                            class="lacak-luar"
+                                        >
+                                            <td>{{ i + 1 }}</td>
+                                            <td>{{ r.Nomor }}</td>
+                                            <td>{{ r.Tanggal }}</td>
+                                            <td>{{ r.Shift || "-" }}</td>
+                                            <td>{{ r.Operator || "-" }}</td>
+                                            <td>{{ r.Mesin || "-" }}</td>
+                                            <td class="text-right">
+                                                {{ r.Qty }}
+                                            </td>
+                                            <td class="text-right">-</td>
+                                            <td>{{ r.Status || "-" }}</td>
+                                        </tr>
+                                        <tr
+                                            v-for="(r, i) in t.rows"
+                                            :key="'d' + i"
+                                        >
+                                            <td>
+                                                {{ t.luarRows.length + i + 1 }}
+                                            </td>
+                                            <td>{{ r.Nomor }}</td>
+                                            <td>{{ r.Tanggal }}</td>
+                                            <td>{{ r.Shift || "-" }}</td>
+                                            <td>{{ r.Operator || "-" }}</td>
+                                            <td>{{ r.Mesin || "-" }}</td>
+                                            <td
+                                                class="text-right font-weight-medium"
+                                            >
+                                                {{ r.Qty }}
+                                            </td>
+                                            <td
+                                                class="text-right font-weight-bold"
+                                                :class="
+                                                    r.Sisa > 0
+                                                        ? 'text-red-darken-2'
+                                                        : 'text-green-darken-2'
+                                                "
+                                            >
+                                                {{ r.Sisa }}
+                                            </td>
+                                            <td>{{ r.Status || "-" }}</td>
+                                        </tr>
+                                    </tbody>
+                                </v-table>
+                                <v-alert
+                                    v-else
+                                    type="warning"
+                                    variant="tonal"
+                                    density="compact"
+                                    icon="mdi-alert"
+                                >
+                                    {{
+                                        t.kode === "KIRIM"
+                                            ? "Belum ada Surat Jalan untuk SPK ini."
+                                            : "Belum ada LHK untuk tahap ini."
+                                    }}
+                                </v-alert>
                             </v-expansion-panel-text>
                         </v-expansion-panel>
                     </v-expansion-panels>
 
-                    <!-- Overall Total -->
-                    <v-card variant="tonal" class="pa-3 mt-3" style="background: #fff3e0;">
-                        <v-row dense align="center">
-                            <v-col cols="6">
-                                <span class="font-weight-bold text-h6">GRAND TOTAL</span>
-                            </v-col>
-                            <v-col cols="6" class="text-right">
-                                <span class="font-weight-bold text-h6 text-primary">{{ lacakTotalCetak }} pcs</span>
-                            </v-col>
-                        </v-row>
-                    </v-card>
-
-                    <!-- Export Button -->
                     <v-divider class="my-3"></v-divider>
                     <v-btn
                         color="green"
                         size="small"
                         @click="exportLacakToExcel"
-                        class="mt-2"
                     >
                         <template #prepend>
                             <v-icon>mdi-file-excel</v-icon>
@@ -711,13 +908,23 @@ const exportLacakToExcel = async () => {
             </v-card-text>
             <v-card-actions>
                 <v-spacer />
-                <v-btn variant="tonal" @click="showLacakDialog = false">Tutup</v-btn>
+                <v-btn variant="tonal" @click="showLacakDialog = false"
+                    >Tutup</v-btn
+                >
             </v-card-actions>
         </v-card>
     </v-dialog>
 </template>
 
 <style scoped>
+/* Dialog Lacak: baris pekerjaan luar (PO External) diberi latar beda dari LHK */
+.lacak-luar td {
+    background: #e3f2fd;
+}
+.lacak-sum th,
+.lacak-sum td {
+    font-size: 12px;
+}
 .f-group {
     display: flex;
     align-items: center;
