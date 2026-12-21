@@ -1575,148 +1575,152 @@ const bukaPreviewSpk = (nomor: string) => {
       </v-btn>
     </template>
     <div class="pjw-form">
-      <!-- Presence bar -->
-      <div class="pjw-presence-bar">
-        <span class="presence-status" :class="{ on: isConnected }">
-          {{ isConnected ? "● Terhubung" : "○ Menghubungkan..." }}
-        </span>
-        <div class="presence-users">
-          <span
-            v-for="u in presenceList"
-            :key="u.kode"
-            class="presence-chip"
-            :class="{ me: u.kode === myUserKode }"
-          >
-            {{ u.nama }} <small>({{ u.bagian }})</small>
+      <div class="pjw-top-row">
+        <!-- Presence bar -->
+        <div class="pjw-presence-bar">
+          <span class="presence-status" :class="{ on: isConnected }">
+            {{ isConnected ? "● Terhubung" : "○ Menghubungkan..." }}
           </span>
-        </div>
-
-        <v-menu
-          v-if="kapasitasHitung && kapasitas"
-          v-model="showKap"
-          :close-on-content-click="false"
-          location="bottom end"
-        >
-          <template #activator="{ props }">
-            <button
-              v-bind="props"
-              type="button"
-              class="pjw-kap-chip"
-              title="Klik untuk rincian kapasitas"
+          <div class="presence-users">
+            <span
+              v-for="u in presenceList"
+              :key="u.kode"
+              class="presence-chip"
+              :class="{ me: u.kode === myUserKode }"
             >
-              <template v-if="kapasitasHitung.siap">
-                <span class="pjw-kap-mini">
+              {{ u.nama }} <small>({{ u.bagian }})</small>
+            </span>
+          </div>
+
+          <v-menu
+            v-if="kapasitasHitung && kapasitas"
+            v-model="showKap"
+            :close-on-content-click="false"
+            location="bottom end"
+          >
+            <template #activator="{ props }">
+              <button
+                v-bind="props"
+                type="button"
+                class="pjw-kap-chip"
+                title="Klik untuk rincian kapasitas"
+              >
+                <template v-if="kapasitasHitung.siap">
+                  <span class="pjw-kap-mini">
+                    <span
+                      class="pjw-kap-fill"
+                      :class="warnaKapasitas(kapasitasHitung.persen)"
+                      :style="{
+                        width: Math.min(kapasitasHitung.persen, 100) + '%',
+                      }"
+                    />
+                  </span>
+                  <strong>{{ fmtDes(kapasitasHitung.persen) }}%</strong>
                   <span
+                    :class="
+                      kapasitasHitung.sisaJam < 0 ? 'text-red fw' : 'pjw-kap-ok'
+                    "
+                  >
+                    {{ kapasitasHitung.sisaJam < 0 ? "Kelebihan" : "Sisa" }}
+                    {{ fmtDes(Math.abs(kapasitasHitung.sisaJam), 0) }} jam
+                  </span>
+                </template>
+                <span v-else class="pjw-kap-warn-inline">
+                  Kapasitas: master belum diisi
+                </span>
+                <span
+                  v-if="kapasitasHitung.tanpaSmvBaris"
+                  class="pjw-kap-warn-inline"
+                  :title="`${kapasitasHitung.tanpaSmvBaris} baris belum punya SMV`"
+                >
+                  ⚠ {{ kapasitasHitung.tanpaSmvBaris }}
+                </span>
+              </button>
+            </template>
+
+            <div class="pjw-kap-pop">
+              <div class="pjw-kap-title">Kapasitas Produksi</div>
+              <div class="pjw-kap-sub">
+                <template v-if="kapasitas.operator">
+                  {{ kapasitas.jam }} jam × {{ kapasitas.hari }} hari ×
+                  {{ kapasitas.operator }} operator
+                </template>
+                <template v-else>Master kapasitas belum diisi</template>
+              </div>
+
+              <template v-if="kapasitasHitung.siap">
+                <div class="pjw-kap-bar">
+                  <div
                     class="pjw-kap-fill"
                     :class="warnaKapasitas(kapasitasHitung.persen)"
                     :style="{
                       width: Math.min(kapasitasHitung.persen, 100) + '%',
                     }"
                   />
-                </span>
-                <strong>{{ fmtDes(kapasitasHitung.persen) }}%</strong>
-                <span
+                </div>
+                <div class="pjw-kap-row">
+                  Kapasitas
+                  <strong>{{
+                    fmtDes(kapasitasHitung.kapasitasMenit, 0)
+                  }}</strong>
+                  menit
+                </div>
+                <div class="pjw-kap-row">
+                  Total menit order
+                  <strong>{{ fmtDes(kapasitasHitung.bebanMenit, 0) }}</strong>
+                  menit
+                </div>
+                <div class="pjw-kap-row">
+                  Persentase
+                  <strong>{{ fmtDes(kapasitasHitung.persen) }}%</strong>
+                </div>
+                <div
+                  class="pjw-kap-row"
                   :class="
                     kapasitasHitung.sisaJam < 0 ? 'text-red fw' : 'pjw-kap-ok'
                   "
                 >
-                  {{ kapasitasHitung.sisaJam < 0 ? "Kelebihan" : "Sisa" }}
-                  {{ fmtDes(Math.abs(kapasitasHitung.sisaJam), 0) }} jam
-                </span>
+                  {{ kapasitasHitung.sisaJam < 0 ? "Kelebihan" : "Sisa space" }}
+                  <strong>
+                    {{ fmtDes(Math.abs(kapasitasHitung.sisaJam), 0) }} jam
+                  </strong>
+                  (≈ {{ fmtDes(Math.abs(kapasitasHitung.sisaHari)) }} hari
+                  kerja)
+                </div>
               </template>
-              <span v-else class="pjw-kap-warn-inline">
-                Kapasitas: master belum diisi
-              </span>
-              <span
-                v-if="kapasitasHitung.tanpaSmvBaris"
-                class="pjw-kap-warn-inline"
-                :title="`${kapasitasHitung.tanpaSmvBaris} baris belum punya SMV`"
-              >
-                ⚠ {{ kapasitasHitung.tanpaSmvBaris }}
-              </span>
-            </button>
-          </template>
+              <div v-else class="pjw-kap-warn">
+                Master Kapasitas Mingguan untuk periode ini belum diisi, jadi
+                kapasitas belum bisa dihitung.
+              </div>
 
-          <div class="pjw-kap-pop">
-            <div class="pjw-kap-title">Kapasitas Produksi</div>
-            <div class="pjw-kap-sub">
-              <template v-if="kapasitas.operator">
-                {{ kapasitas.jam }} jam × {{ kapasitas.hari }} hari ×
-                {{ kapasitas.operator }} operator
-              </template>
-              <template v-else>Master kapasitas belum diisi</template>
+              <div v-if="kapasitasHitung.tanpaSmvBaris" class="pjw-kap-warn">
+                {{ kapasitasHitung.tanpaSmvBaris }} baris ({{
+                  fmt(kapasitasHitung.tanpaSmvPcs)
+                }}
+                pcs) belum punya SMV atau jenis order, jadi belum masuk
+                hitungan. Beban sebenarnya lebih besar.
+              </div>
             </div>
+          </v-menu>
+        </div>
 
-            <template v-if="kapasitasHitung.siap">
-              <div class="pjw-kap-bar">
-                <div
-                  class="pjw-kap-fill"
-                  :class="warnaKapasitas(kapasitasHitung.persen)"
-                  :style="{
-                    width: Math.min(kapasitasHitung.persen, 100) + '%',
-                  }"
-                />
-              </div>
-              <div class="pjw-kap-row">
-                Kapasitas
-                <strong>{{ fmtDes(kapasitasHitung.kapasitasMenit, 0) }}</strong>
-                menit
-              </div>
-              <div class="pjw-kap-row">
-                Total menit order
-                <strong>{{ fmtDes(kapasitasHitung.bebanMenit, 0) }}</strong>
-                menit
-              </div>
-              <div class="pjw-kap-row">
-                Persentase
-                <strong>{{ fmtDes(kapasitasHitung.persen) }}%</strong>
-              </div>
-              <div
-                class="pjw-kap-row"
-                :class="
-                  kapasitasHitung.sisaJam < 0 ? 'text-red fw' : 'pjw-kap-ok'
-                "
-              >
-                {{ kapasitasHitung.sisaJam < 0 ? "Kelebihan" : "Sisa space" }}
-                <strong>
-                  {{ fmtDes(Math.abs(kapasitasHitung.sisaJam), 0) }} jam
-                </strong>
-                (≈ {{ fmtDes(Math.abs(kapasitasHitung.sisaHari)) }} hari kerja)
-              </div>
-            </template>
-            <div v-else class="pjw-kap-warn">
-              Master Kapasitas Mingguan untuk periode ini belum diisi, jadi
-              kapasitas belum bisa dihitung.
-            </div>
-
-            <div v-if="kapasitasHitung.tanpaSmvBaris" class="pjw-kap-warn">
-              {{ kapasitasHitung.tanpaSmvBaris }} baris ({{
-                fmt(kapasitasHitung.tanpaSmvPcs)
-              }}
-              pcs) belum punya SMV atau jenis order, jadi belum masuk hitungan.
-              Beban sebenarnya lebih besar.
-            </div>
-          </div>
-        </v-menu>
+        <div class="pjw-tab-switch">
+          <button
+            type="button"
+            :class="{ active: activeFormTab === 'SO' }"
+            @click="activeFormTab = 'SO'"
+          >
+            Komitmen Kirim SO ({{ detailSo.length }})
+          </button>
+          <button
+            type="button"
+            :class="{ active: activeFormTab === 'MAP' }"
+            @click="activeFormTab = 'MAP'"
+          >
+            Komitmen Kirim MAP — Sampel ({{ detailMap.length }})
+          </button>
+        </div>
       </div>
-
-      <div class="pjw-tab-switch">
-        <button
-          type="button"
-          :class="{ active: activeFormTab === 'SO' }"
-          @click="activeFormTab = 'SO'"
-        >
-          Komitmen Kirim SO ({{ detailSo.length }})
-        </button>
-        <button
-          type="button"
-          :class="{ active: activeFormTab === 'MAP' }"
-          @click="activeFormTab = 'MAP'"
-        >
-          Komitmen Kirim MAP — Sampel ({{ detailMap.length }})
-        </button>
-      </div>
-
       <div class="pjw-hdr-section">
         <div class="pjw-hdr-row">
           <label class="pjw-lbl">Nomor</label>
@@ -1767,9 +1771,7 @@ const bukaPreviewSpk = (nomor: string) => {
           >
             {{ isCreating ? "Membuat..." : "Buat Komitmen Kirim" }}
           </button>
-        </div>
-        <div class="pjw-hdr-row">
-          <label class="pjw-lbl">Keterangan</label>
+          <label class="pjw-lbl" style="margin-left: 16px">Keterangan</label>
           <input
             v-model="header.pjw_keterangan"
             class="pjw-inp flex-1"
@@ -1779,128 +1781,133 @@ const bukaPreviewSpk = (nomor: string) => {
         </div>
       </div>
 
-      <div class="pjw-toolbar">
-        <input
-          :value="
-            divisiOptions.find((d) => d.value === header.pjw_divisi)?.title ||
-            'Pilih Cabang dulu'
-          "
-          readonly
-          class="pjw-inp-ro"
-          style="width: 170px"
-        />
-        <button
-          v-if="activeFormTab === 'SO'"
-          type="button"
-          class="pjw-tarik-btn"
-          :disabled="isTarikLoading || !canEditMarketing"
-          @click="tarikSo"
-        >
-          <IconDownload :size="14" class="mr-1" />{{
-            isTarikLoading ? "Menarik..." : "Tarik SO Periode Ini"
-          }}
-        </button>
-        <button
-          type="button"
-          class="pjw-tarik-btn pra-order"
-          :disabled="isTarikPraOrderLoading || !canEditMarketing"
-          @click="tarikPraOrder"
-        >
-          <IconDownload :size="14" class="mr-1" />{{
-            isTarikPraOrderLoading ? "Menarik..." : "Tarik dari Pra Order"
-          }}
-        </button>
-        <button
-          v-if="activeFormTab === 'SO'"
-          type="button"
-          class="pjw-tarik-btn map"
-          :disabled="isTarikMapLoading || !canEditMarketing"
-          @click="tarikMap"
-        >
-          <IconDownload :size="14" class="mr-1" />{{
-            isTarikMapLoading ? "Menarik..." : "Tarik dari MAP"
-          }}
-        </button>
-        <button
-          type="button"
-          class="pjw-tarik-btn manual"
-          :disabled="isManualAddLoading || !canEditMarketing"
-          @click="tambahBarisManual"
-        >
-          <IconDownload :size="14" class="mr-1" />{{
-            isManualAddLoading ? "Menambah..." : "Tambah Baris Manual"
-          }}
-        </button>
-        <div class="pjw-manual-wrap">
-          <span v-if="fieldFocusMap[MANUAL_ADD_KEY]" class="field-focus-badge">
-            {{ fieldFocusMap[MANUAL_ADD_KEY].nama }} sedang mengetik...
-          </span>
-          <div class="pjw-manual-add">
-            <input
-              v-model="manualSoNomor"
-              type="text"
-              class="pjw-manual-inp"
-              placeholder="Ketik nomor SO, MAP, Pra Order, MH, atau Penawaran..."
-              :disabled="!canEditMarketing"
-              @focus="onManualFocus"
-              @blur="onManualBlur"
-              @keydown.enter.prevent="tambahManual"
-            />
-            <button
-              type="button"
-              class="pjw-manual-btn"
-              :disabled="isManualLoading || !canEditMarketing"
-              @click="tambahManual"
+      <div class="pjw-ctrl-row">
+        <div class="pjw-toolbar">
+          <input
+            :value="
+              divisiOptions.find((d) => d.value === header.pjw_divisi)?.title ||
+              'Pilih Cabang dulu'
+            "
+            readonly
+            class="pjw-inp-ro"
+            style="width: 170px"
+          />
+          <button
+            v-if="activeFormTab === 'SO'"
+            type="button"
+            class="pjw-tarik-btn"
+            :disabled="isTarikLoading || !canEditMarketing"
+            @click="tarikSo"
+          >
+            <IconDownload :size="14" class="mr-1" />{{
+              isTarikLoading ? "Menarik..." : "Tarik SO Periode Ini"
+            }}
+          </button>
+          <button
+            type="button"
+            class="pjw-tarik-btn pra-order"
+            :disabled="isTarikPraOrderLoading || !canEditMarketing"
+            @click="tarikPraOrder"
+          >
+            <IconDownload :size="14" class="mr-1" />{{
+              isTarikPraOrderLoading ? "Menarik..." : "Tarik dari Pra Order"
+            }}
+          </button>
+          <button
+            v-if="activeFormTab === 'SO'"
+            type="button"
+            class="pjw-tarik-btn map"
+            :disabled="isTarikMapLoading || !canEditMarketing"
+            @click="tarikMap"
+          >
+            <IconDownload :size="14" class="mr-1" />{{
+              isTarikMapLoading ? "Menarik..." : "Tarik dari MAP"
+            }}
+          </button>
+          <button
+            type="button"
+            class="pjw-tarik-btn manual"
+            :disabled="isManualAddLoading || !canEditMarketing"
+            @click="tambahBarisManual"
+          >
+            <IconDownload :size="14" class="mr-1" />{{
+              isManualAddLoading ? "Menambah..." : "Tambah Baris Manual"
+            }}
+          </button>
+          <div class="pjw-manual-wrap">
+            <span
+              v-if="fieldFocusMap[MANUAL_ADD_KEY]"
+              class="field-focus-badge"
             >
-              <IconSearch :size="13" />
-            </button>
+              {{ fieldFocusMap[MANUAL_ADD_KEY].nama }} sedang mengetik...
+            </span>
+            <div class="pjw-manual-add">
+              <input
+                v-model="manualSoNomor"
+                type="text"
+                class="pjw-manual-inp"
+                placeholder="Ketik nomor SO, MAP, Pra Order, MH, atau Penawaran..."
+                :disabled="!canEditMarketing"
+                @focus="onManualFocus"
+                @blur="onManualBlur"
+                @keydown.enter.prevent="tambahManual"
+              />
+              <button
+                type="button"
+                class="pjw-manual-btn"
+                :disabled="isManualLoading || !canEditMarketing"
+                @click="tambahManual"
+              >
+                <IconSearch :size="13" />
+              </button>
+            </div>
           </div>
+          <span class="pjw-total-info"
+            >Total: <strong>{{ detail.length }}</strong></span
+          >
         </div>
-        <span class="pjw-total-info"
-          >Total: <strong>{{ detail.length }}</strong></span
-        >
-      </div>
 
-      <div class="pjw-filter">
-        <input
-          v-model="filter.cari"
-          type="text"
-          class="pjw-inp pjw-filter-cari"
-          placeholder="Cari SPK / SO / MAP / Nama..."
-        />
-        <span class="pjw-lbl">DL</span>
-        <input v-model="filter.dlDari" type="date" class="pjw-date" />
-        <span class="pjw-sep">s/d</span>
-        <input v-model="filter.dlSampai" type="date" class="pjw-date" />
-        <span class="pjw-lbl ml-2">Kesepakatan</span>
-        <input
-          v-model="filter.kspDari"
-          type="date"
-          class="pjw-date"
-          :disabled="filter.kspKosong"
-        />
-        <span class="pjw-sep">s/d</span>
-        <input
-          v-model="filter.kspSampai"
-          type="date"
-          class="pjw-date"
-          :disabled="filter.kspKosong"
-        />
-        <label class="pjw-filter-chk">
-          <input v-model="filter.kspKosong" type="checkbox" />
-          Belum ada
-        </label>
-        <button
-          v-if="filterAktif"
-          type="button"
-          class="pjw-filter-reset"
-          @click="resetFilter"
-        >
-          Reset
-        </button>
-        <span v-if="filterAktif" class="pjw-sep">
-          {{ filteredDetail.length }} / {{ visibleDetail.length }} baris
-        </span>
+        <div class="pjw-filter">
+          <input
+            v-model="filter.cari"
+            type="text"
+            class="pjw-inp pjw-filter-cari"
+            placeholder="Cari SPK / SO / MAP / Nama..."
+          />
+          <span class="pjw-lbl">DL</span>
+          <input v-model="filter.dlDari" type="date" class="pjw-date" />
+          <span class="pjw-sep">s/d</span>
+          <input v-model="filter.dlSampai" type="date" class="pjw-date" />
+          <span class="pjw-lbl ml-2">Kesepakatan</span>
+          <input
+            v-model="filter.kspDari"
+            type="date"
+            class="pjw-date"
+            :disabled="filter.kspKosong"
+          />
+          <span class="pjw-sep">s/d</span>
+          <input
+            v-model="filter.kspSampai"
+            type="date"
+            class="pjw-date"
+            :disabled="filter.kspKosong"
+          />
+          <label class="pjw-filter-chk">
+            <input v-model="filter.kspKosong" type="checkbox" />
+            Belum ada
+          </label>
+          <button
+            v-if="filterAktif"
+            type="button"
+            class="pjw-filter-reset"
+            @click="resetFilter"
+          >
+            Reset
+          </button>
+          <span v-if="filterAktif" class="pjw-sep">
+            {{ filteredDetail.length }} / {{ visibleDetail.length }} baris
+          </span>
+        </div>
       </div>
 
       <div class="pjw-table-wrap">
@@ -2575,13 +2582,39 @@ const bukaPreviewSpk = (nomor: string) => {
   font-size: 12px;
 }
 
+.pjw-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+.pjw-top-row .pjw-tab-switch {
+  order: -1;
+}
+.pjw-top-row .pjw-presence-bar {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.pjw-ctrl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+.pjw-ctrl-row .pjw-toolbar,
+.pjw-ctrl-row .pjw-filter {
+  flex: 1 1 auto;
+  margin-bottom: 0;
+}
 .pjw-tab-switch {
   display: flex;
   gap: 4px;
-  margin-bottom: 8px;
 }
 .pjw-tab-switch button {
-  padding: 6px 14px;
+  padding: 4px 12px;
   border: 1px solid #bdbdbd;
   border-radius: 4px;
   background: white;
@@ -2604,15 +2637,19 @@ const bukaPreviewSpk = (nomor: string) => {
   background: white;
   border: 1px solid #e0e0e0;
   border-radius: 4px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+  padding: 6px 10px;
+  margin-bottom: 4px;
   flex-shrink: 0;
 }
 .pjw-hdr-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+}
+.pjw-hdr-row .flex-1 {
+  min-width: 200px;
 }
 .pjw-hdr-row:last-child {
   margin-bottom: 0;
@@ -2670,12 +2707,12 @@ const bukaPreviewSpk = (nomor: string) => {
 .pjw-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: 8px;
+  padding: 4px 8px;
   background: white;
   border: 1px solid #e0e0e0;
   border-radius: 4px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -2745,6 +2782,7 @@ const bukaPreviewSpk = (nomor: string) => {
 
 .pjw-table-wrap {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   background: white;
   border: 1px solid #e0e0e0;
@@ -2960,11 +2998,11 @@ const bukaPreviewSpk = (nomor: string) => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 12px;
+  padding: 3px 10px;
   background: white;
   border: 1px solid #e0e0e0;
   border-radius: 4px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   flex-shrink: 0;
   font-size: 11px;
 }

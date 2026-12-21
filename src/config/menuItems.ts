@@ -433,12 +433,12 @@ export const createMenuItems = (): NavItem[] => {
           to: "/pembelian/petty-cash",
           menuId: 973,
         },
-        {
-          title: "Mutasi Out Garmen",
-          to: "/garmen/barang/mutasi-out",
-          icon: IconTruckDelivery,
-          menuId: 70,
-        },
+        // {
+        //   title: "Mutasi Out Garmen",
+        //   to: "/garmen/barang/mutasi-out",
+        //   icon: IconTruckDelivery,
+        //   menuId: 70,
+        // },
         {
           title: "Voucher Pembayaran",
           to: "/piutang/voucher-pembayaran",
@@ -845,13 +845,12 @@ export const createMenuItems = (): NavItem[] => {
               icon: IconShoppingCart,
               menuId: 65,
             },
-            {
-              title: "Mutasi In",
-              to: "/garmen/barang/mutasi-in",
-              icon: IconTruckDelivery,
-              menuId: 69,
-            },
-
+            // {
+            //   title: "Mutasi In",
+            //   to: "/garmen/barang/mutasi-in",
+            //   icon: IconTruckDelivery,
+            //   menuId: 69,
+            // },
             {
               title: "BPB Non Bahan",
               to: "/garmen/barang/bpb-nonbahan",
