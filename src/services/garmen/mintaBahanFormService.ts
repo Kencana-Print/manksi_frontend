@@ -3,11 +3,16 @@ import api from "@/services/api";
 export const mintaBahanFormService = {
   getKomponen: () => api.get("/garmen/bahan-baku/minta-bahan/options/komponen"),
 
-  getSpkInfo: (spk: string, cabang: string, keterangan: string) =>
+  getSpkInfo: (
+    spk: string,
+    cabang: string,
+    keterangan: string,
+    isEdit = false,
+  ) =>
     api.get(
       `/garmen/bahan-baku/minta-bahan/spk-info/${encodeURIComponent(spk)}`,
       {
-        params: { cabang, keterangan },
+        params: { cabang, keterangan, isEdit },
       },
     ),
 

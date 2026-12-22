@@ -62,6 +62,7 @@ export interface QcFormHeader {
   qc_persen_cek: number;
   qc_status: string;
   qc_keterangan: string;
+  qc_cab: string;
   jenis_po: string;
 }
 

@@ -22,6 +22,7 @@ interface BahanRow {
   nama: string;
   setting: string;
   satuan: string;
+  stok: number | null;
   jumlah: number | null;
   keterangan: string;
 }
@@ -45,6 +46,7 @@ interface BahanItem {
   Nama: string;
   Satuan: string;
   Setting?: string;
+  Stok?: number | string | null;
 }
 
 interface SpkItem {
@@ -78,6 +80,7 @@ const newRow = (): BahanRow => ({
   nama: "",
   setting: "",
   satuan: "",
+  stok: null,
   jumlah: null,
   keterangan: "",
 });
@@ -105,6 +108,7 @@ const toRows = (d: PermintaanPembelianBahanLoaded): BahanRow[] =>
     nama: x.Nama,
     setting: x.Setting ?? "",
     satuan: x.Satuan,
+    stok: x.Stok == null ? null : Number(x.Stok),
     jumlah: Number(x.Jumlah),
     keterangan: x.Keterangan ?? "",
   }));
@@ -187,6 +191,9 @@ const editable = computed(() =>
   isEditMode.value ? formData.value.header.status === "" : true,
 );
 
+const fmtStok = (v: number | null): string =>
+  v == null ? "" : v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+
 const addRow = () => {
   formData.value.dtl.push(newRow());
 };
@@ -231,6 +238,7 @@ const onBahanSelected = (item: BahanItem) => {
   row.nama = item.Nama;
   row.satuan = item.Satuan;
   row.setting = item.Setting ?? "";
+  row.stok = item.Stok == null ? null : Number(item.Stok);
 };
 
 // ── Buffer & SPK ──
@@ -467,7 +475,7 @@ void pesanError;
         <div class="tbl-wrap" style="min-height: 50vh; max-height: 78vh">
           <table
             class="gt"
-            :style="{ minWidth: formData.header.buffer ? '950px' : '1340px' }"
+            :style="{ minWidth: formData.header.buffer ? '1040px' : '1430px' }"
           >
             <thead>
               <tr>
@@ -476,6 +484,7 @@ void pesanError;
                 <th style="width: 290px">Nama Bahan</th>
                 <th style="width: 130px">Setting</th>
                 <th style="width: 70px">Satuan</th>
+                <th style="width: 90px" class="tr">Stok</th>
                 <th style="width: 100px" class="tr">Jumlah</th>
                 <th style="width: 240px">Keterangan</th>
                 <th v-if="!formData.header.buffer" style="width: 150px">
@@ -511,6 +520,7 @@ void pesanError;
                 <td class="px-1" :title="row.nama">{{ row.nama }}</td>
                 <td class="px-1">{{ row.setting }}</td>
                 <td class="px-1">{{ row.satuan }}</td>
+                <td class="px-1 tr">{{ fmtStok(row.stok) }}</td>
                 <td class="p0">
                   <input
                     v-model.number="row.jumlah"

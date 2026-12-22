@@ -71,6 +71,17 @@ const CABANG_OPTIONS = ["P01", "P02", "P04"];
 const opname = ref(false);
 const supKode = ref("");
 const supNama = ref("");
+const canLihatSup = computed(
+  () => Number(authStore.user?.flags?.lihatSup) === 1,
+);
+
+// Field supplier: kode untuk semua user, nama hanya jika berhak lihat supplier
+const supTampil = computed(() => {
+  if (!supKode.value) return "";
+  return canLihatSup.value && supNama.value
+    ? `${supKode.value} - ${supNama.value}`
+    : supKode.value;
+});
 const poManual = ref("");
 const tglDatang = ref("");
 const cabangOpname = ref<string[]>(["P02"]);
@@ -332,8 +343,42 @@ const onReturSelected = (item: any) => processBpbOrRetur(item.Nomor);
 
 // --- LANGSUNG CETAK: incremental save per baris + auto print ---
 const showStickerDialog = ref(false);
-const printBatch = ref<Grid2Row[]>([]);
+type BatchRow = Grid2Row & { satuan?: string };
+const printBatch = ref<BatchRow[]>([]);
 const activeSatuan = ref("");
+
+// --- CEKLIS CETAK (kunci = string barcode, bukan indeks) ---
+const terpilih = ref<string[]>([]);
+
+const barisTerpilih = computed(() =>
+  grid2.value.filter((r) => r.kode && terpilih.value.includes(r.barcode)),
+);
+
+const semuaTerpilih = computed(() => {
+  const baris = grid2.value.filter((r) => r.kode);
+  return (
+    baris.length > 0 && baris.every((r) => terpilih.value.includes(r.barcode))
+  );
+});
+
+const toggleBaris = (barcode: string) => {
+  const i = terpilih.value.indexOf(barcode);
+  if (i >= 0) terpilih.value.splice(i, 1);
+  else terpilih.value.push(barcode);
+};
+
+const toggleSemua = () => {
+  terpilih.value = semuaTerpilih.value
+    ? []
+    : grid2.value.filter((r) => r.kode).map((r) => r.barcode);
+};
+
+// Satuan ikut per baris, karena satu batch bisa berisi beberapa bahan
+const bangunBatch = (rows: Grid2Row[]): BatchRow[] =>
+  rows.map((r) => ({
+    ...r,
+    satuan: grid1.value.find((g) => g.kode === r.kode)?.satuan || "",
+  }));
 
 const onJumlahBlur = async (idx: number) => {
   if (!langsungCetak.value) return;
@@ -384,8 +429,15 @@ const printAllBarcode = () => {
   if (grid2.value.length === 0) {
     return toast.warning("Belum ada barcode untuk dicetak.");
   }
-  activeSatuan.value = grid1.value[0]?.satuan || "";
-  printBatch.value = grid2.value.filter((r) => r.kode);
+  printBatch.value = bangunBatch(grid2.value.filter((r) => r.kode));
+  showStickerDialog.value = true;
+};
+
+const printTerpilih = () => {
+  if (barisTerpilih.value.length === 0) {
+    return toast.warning("Ceklis dulu barcode yang mau dicetak.");
+  }
+  printBatch.value = bangunBatch(barisTerpilih.value);
   showStickerDialog.value = true;
 };
 
@@ -491,6 +543,46 @@ const onConfirmClose = () => {
 };
 
 const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
+
+// --- Total Jml/Roll (tabel 2) ---
+const totalJumlahRoll = computed(
+  () =>
+    Math.round(
+      grid2.value.reduce((s, r) => s + (Number(r.jumlah) || 0), 0) * 100,
+    ) / 100,
+);
+const totalRollTerisi = computed(
+  () => grid2.value.filter((r) => Number(r.jumlah) > 0).length,
+);
+
+// --- Input Jml/Roll: Enter pindah ke bawah, kursor di belakang ---
+const jmlRefs: (HTMLInputElement | null)[] = [];
+const setJmlRef = (el: unknown, idx: number) => {
+  jmlRefs[idx] = el instanceof HTMLInputElement ? el : null;
+};
+
+const onJumlahInput = (e: Event, row: Grid2Row) => {
+  const el = e.target as HTMLInputElement;
+  const bersih = el.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
+  if (bersih !== el.value) el.value = bersih;
+  if (bersih.endsWith(".")) return; // sedang mengetik desimal, model tetap
+  row.jumlah = bersih === "" ? 0 : Number(bersih);
+};
+
+const onJumlahFocus = (e: FocusEvent) => {
+  const el = e.target as HTMLInputElement;
+  // setTimeout: klik mouse menaruh kursor SETELAH event focus
+  setTimeout(() => {
+    if (Number(el.value) === 0) el.select();
+    else el.setSelectionRange(el.value.length, el.value.length);
+  }, 0);
+};
+
+const onJumlahEnter = (idx: number) => {
+  const berikut = jmlRefs[idx + 1];
+  if (berikut) berikut.focus();
+  else jmlRefs[idx]?.blur();
+};
 </script>
 
 <template>
@@ -596,7 +688,7 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
             <label class="lbl">Supplier</label>
             <div class="cell-grp fx">
               <input
-                :value="supKode ? `${supKode} - ${supNama}` : ''"
+                :value="supTampil"
                 readonly
                 class="inp inp-lookup fx"
                 placeholder="F1 = cari supplier"
@@ -649,6 +741,16 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
 
         <button type="button" class="btn-print-all" @click="printAllBarcode">
           <IconPrinter :size="14" class="mr-1" /> Cetak Semua Barcode
+        </button>
+        <button
+          type="button"
+          class="btn-print-all mt-1"
+          :disabled="barisTerpilih.length === 0"
+          @click="printTerpilih"
+        >
+          <IconPrinter :size="14" class="mr-1" /> Cetak Terpilih ({{
+            barisTerpilih.length
+          }})
         </button>
       </div>
     </template>
@@ -735,11 +837,22 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
         <!-- Tabel 2: Barcode -->
         <div class="tbl-header teal mt-2">
           <span class="tbl-title">2. Barcode yang Akan Dicetak</span>
+          <span class="tbl-sum">
+            Total: {{ numFmt(totalJumlahRoll) }} ({{ totalRollTerisi }} roll)
+          </span>
         </div>
         <div class="tbl-wrap" style="max-height: 35vh">
           <table class="gt">
             <thead>
               <tr>
+                <th style="width: 28px" class="tc">
+                  <input
+                    type="checkbox"
+                    :checked="semuaTerpilih"
+                    title="Pilih semua"
+                    @change="toggleSemua"
+                  />
+                </th>
                 <th style="width: 32px" class="tc">No</th>
                 <th style="width: 90px">Kode</th>
                 <th>Nama Barang</th>
@@ -749,16 +862,28 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(row, idx) in grid2" :key="idx">
+              <tr v-for="(row, idx) in grid2" :key="row.barcode || idx">
+                <td class="tc">
+                  <input
+                    type="checkbox"
+                    :checked="terpilih.includes(row.barcode)"
+                    @change="toggleBaris(row.barcode)"
+                  />
+                </td>
                 <td class="tc gt-lbl">{{ row.no }}</td>
                 <td class="px-1">{{ row.kode }}</td>
                 <td class="px-1" :title="row.nama">{{ row.nama }}</td>
                 <td class="tc px-1 font-family-mono">{{ row.barcode }}</td>
                 <td class="p0">
                   <input
-                    v-model.number="row.jumlah"
-                    type="number"
+                    :ref="(el) => setJmlRef(el, idx)"
+                    :value="row.jumlah"
+                    type="text"
+                    inputmode="decimal"
                     class="ci tr fw bg-yellow-light"
+                    @input="onJumlahInput($event, row)"
+                    @focus="onJumlahFocus"
+                    @keydown.enter.prevent="onJumlahEnter(idx)"
                     @blur="onJumlahBlur(idx)"
                   />
                 </td>
@@ -774,7 +899,7 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
                 </td>
               </tr>
               <tr v-if="grid2.length === 0">
-                <td colspan="6" class="empty-row">
+                <td colspan="7" class="empty-row">
                   Isi kolom <strong>Roll</strong> di tabel atas untuk
                   menghasilkan barcode.
                 </td>
@@ -801,7 +926,7 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
     :satuan="activeSatuan"
     :tanggal="opname ? tglDatang : tanggal"
     :po="opname ? poManual : poNomor"
-    :supplier="opname ? supNama : ''"
+    :supplier="opname ? supKode : ''"
   />
 
   <!-- Dialog Konfirmasi Hapus Baris -->
@@ -961,6 +1086,10 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
 .btn-print-all:hover {
   background: #c8e6c9;
 }
+.btn-print-all:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .tbl-header {
   display: flex;
@@ -978,6 +1107,11 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
+}
+.tbl-sum {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
 }
 .tbl-wrap {
   overflow: auto;
