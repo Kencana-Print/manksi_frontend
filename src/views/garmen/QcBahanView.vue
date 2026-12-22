@@ -22,6 +22,7 @@ import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
 
 interface QcBahanRow {
   Nomor: string;
+  Cab: string;
   TglDatang: string;
   Nomor_PO: string;
   VendorGreige: string;
@@ -207,6 +208,7 @@ const onExportHeader = async () => {
       numFmt: "dd mmm yy",
     },
     { header: "Status", key: "Status", width: 12, align: "center" },
+    { header: "Cabang", key: "Cab", width: 9, align: "center" },
     { header: "Nomor PO", key: "Nomor_PO", width: 18 },
     { header: "Jenis Kain", key: "JenisKain", width: 36 },
     { header: "Vendor Greige", key: "VendorGreige", width: 24 },
@@ -510,6 +512,7 @@ const headers = computed(() => {
   const spanduk = semuaSpanduk(filteredItems.value);
   return [
     { title: "Nomor", key: "Nomor", width: "150px", fixed: true },
+    { title: "Cabang", key: "Cab", width: "80px", align: "center" },
     { title: "Tgl Datang", key: "TglDatang", width: "100px", align: "center" },
     { title: "Status", key: "Status", width: "110px", align: "center" },
     { title: "Nilai per Lot", key: "Lots", width: "280px", sortable: false },
