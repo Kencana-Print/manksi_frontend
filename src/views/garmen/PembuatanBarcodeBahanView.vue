@@ -55,6 +55,8 @@ const headers = [
   { title: "Nomor", key: "nomor", width: "150px", fixed: true },
   { title: "Tanggal", key: "tanggal", width: "100px", align: "center" },
   { title: "Cab", key: "cab", width: "70px", align: "center" },
+  { title: "Opname", key: "opname", width: "70px", align: "center" },
+  { title: "Tgl Datang", key: "tglDatang", width: "100px", align: "center" },
   { title: "No. BPB", key: "noBpb", width: "150px" },
   { title: "User", key: "usr", width: "150px" },
 ];
@@ -121,6 +123,8 @@ const onExport = async () => {
       { header: "Nomor", key: "nomor", width: 20 },
       { header: "Tanggal", key: "tanggal", width: 14, align: "center" },
       { header: "Cab", key: "cab", width: 10, align: "center" },
+      { header: "Opname", key: "opname", width: 10, align: "center" },
+      { header: "Tgl Datang", key: "tglDatang", width: 14, align: "center" },
       { header: "No. BPB", key: "noBpb", width: 20 },
       { header: "User", key: "usr", width: 20 },
     ];
@@ -131,6 +135,8 @@ const onExport = async () => {
       items.value.map((it: any) => ({
         ...it,
         tanggal: formatTanggal(it.tanggal),
+        opname: it.opname === "Y" ? "Ya" : "",
+        tglDatang: it.tglDatang ? formatTanggal(it.tglDatang) : "",
       })),
       "Laporan Pembuatan Barcode Bahan",
     );
@@ -251,6 +257,14 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
 
     <template #item.tanggal="{ item }">
       {{ formatTanggal(item.tanggal) }}
+    </template>
+
+    <template #item.opname="{ item }">
+      {{ item.opname === "Y" ? "Ya" : "" }}
+    </template>
+
+    <template #item.tglDatang="{ item }">
+      {{ item.tglDatang ? formatTanggal(item.tglDatang) : "" }}
     </template>
 
     <!-- Detail Expand (Lazy Load) -->

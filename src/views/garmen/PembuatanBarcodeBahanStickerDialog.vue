@@ -9,6 +9,7 @@ const props = defineProps<{
   satuan?: string;
   tanggal?: string;
   po?: string;
+  supplier?: string;
 }>();
 
 const emit = defineEmits(["update:modelValue"]);
@@ -96,7 +97,14 @@ const printBarcode = () => {
         display:flex; flex-direction:column; justify-content:center; gap:3px;
       }
       .info-qty { font-size:11pt; font-weight:800; }
+      .info-col { max-width:3.5cm; }
       .info-date, .info-po { font-size:8pt; font-weight:700; }
+      .info-po { overflow-wrap:anywhere; }
+      .info-sup {
+        font-size:6.5pt; font-weight:700; line-height:1.1;
+        overflow-wrap:anywhere; display:-webkit-box;
+        -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+      }
       .sticker-footer {
         font-size: 5.5pt;
         color: #666;
@@ -161,6 +169,7 @@ const printBarcode = () => {
                 </div>
                 <div class="info-date">{{ formatDate(tanggal) }}</div>
                 <div v-if="po" class="info-po">{{ po }}</div>
+                <div v-if="supplier" class="info-sup">{{ supplier }}</div>
               </div>
             </div>
           </div>
@@ -239,10 +248,27 @@ const printBarcode = () => {
   font-size: 11pt;
   font-weight: 800;
 }
+.info-col {
+  max-width: 3.5cm;
+}
 .info-date,
 .info-po {
   font-size: 8pt;
   font-weight: 700;
+}
+.info-po {
+  overflow-wrap: anywhere;
+}
+.info-sup {
+  font-size: 6.5pt;
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .empty-note {
   color: #9e9e9e;

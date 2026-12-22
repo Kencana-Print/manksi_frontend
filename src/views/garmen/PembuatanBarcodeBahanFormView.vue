@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { useTabsStore } from "@/stores/tabsStore";
@@ -17,6 +17,7 @@ import {
 import BahanSearchModal from "@/components/lookups/BahanSearchModal.vue";
 import BpbSearchModal from "@/components/lookups/BpbSearchModal.vue";
 import ReturBahanSearchModal from "@/components/lookups/ReturBahanSearchModal.vue";
+import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 
 interface Grid1Row {
   kode: string;
@@ -64,7 +65,72 @@ const printerName = ref("Xprinter XP-360B"); // ✅ placeholder doang, bukan dro
 
 // ✅ hardcode sesuai instruksi — list cabang combo gak ketemu
 // sumbernya di source Delphi (kemungkinan hardcode di .dfm designer)
-const CABANG_OPTIONS = ["P01", "P04"];
+const CABANG_OPTIONS = ["P01", "P02", "P04"];
+
+// --- MODE STOK OPNAME (khusus cabang P02, daftar cabang dari backend) ---
+const opname = ref(false);
+const supKode = ref("");
+const supNama = ref("");
+const poManual = ref("");
+const tglDatang = ref("");
+const cabangOpname = ref<string[]>(["P02"]);
+const showSupModal = ref(false);
+
+const opnameTersedia = computed(
+  () => cabangOpname.value.includes(cabang.value) || opname.value,
+);
+
+const hariIniLokal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const hariIni = hariIniLokal();
+
+const resetOpname = () => {
+  opname.value = false;
+  supKode.value = "";
+  supNama.value = "";
+  poManual.value = "";
+  tglDatang.value = "";
+};
+
+const onToggleOpname = () => {
+  if (!opname.value) resetOpname();
+};
+
+// Ganti cabang ke yang tidak punya mode opname -> mode otomatis mati
+watch(cabang, (c) => {
+  if (opname.value && !cabangOpname.value.includes(c)) resetOpname();
+});
+
+const onSupSelected = (v: any) => {
+  supKode.value = v.Kode || v.sup_kode;
+  supNama.value = v.Nama || v.sup_nama;
+};
+
+const onSupKeydown = (e: KeyboardEvent) => {
+  if (e.key === "F1") {
+    e.preventDefault();
+    showSupModal.value = true;
+  }
+};
+
+// Supplier dan tgl kedatangan wajib, PO opsional (backend memvalidasi ulang)
+const validasiOpname = (): string => {
+  if (!opname.value) return "";
+  if (!supKode.value) return "Supplier wajib diisi pada mode stok opname.";
+  if (!tglDatang.value) return "Tanggal kedatangan wajib diisi.";
+  if (tglDatang.value > hariIniLokal())
+    return "Tanggal kedatangan tidak boleh melebihi hari ini.";
+  return "";
+};
+
+const opnamePayload = () => ({
+  opname: opname.value,
+  supKode: supKode.value,
+  poManual: poManual.value.trim(),
+  tglDatang: tglDatang.value,
+});
 
 // --- GRID STATE ---
 const grid1 = ref<Grid1Row[]>([]);
@@ -213,6 +279,7 @@ const showBpbModal = ref(false);
 const showReturModal = ref(false);
 
 const onBpbRetKeydown = (e: KeyboardEvent) => {
+  if (opname.value) return; // mode opname tidak memakai BPB/Retur
   if (e.key === "F1") {
     e.preventDefault();
     showBpbModal.value = true;
@@ -257,7 +324,7 @@ const processBpbOrRetur = async (kodeInput: string) => {
 };
 
 const onBpbRetLostFocus = () => {
-  if (isEditMode.value) return; // readonly: blur biasa jangan memicu lookup ulang
+  if (isEditMode.value || opname.value) return; // readonly: blur biasa jangan memicu lookup ulang
   processBpbOrRetur(bpbNomor.value);
 };
 const onBpbSelected = (item: any) => processBpbOrRetur(item.Nomor);
@@ -274,12 +341,16 @@ const onJumlahBlur = async (idx: number) => {
   const row = grid2.value[idx];
   if (!row.kode) return;
 
+  const msgOpname = validasiOpname();
+  if (msgOpname) return toast.warning(msgOpname);
+
   try {
     const res = await pembuatanBarcodeBahanFormService.saveRowQty({
       nomor: nomor.value || null,
       tanggal: tanggal.value,
       bpbNomor: bpbNomor.value,
       cabang: cabang.value,
+      ...opnamePayload(),
       grid1: grid1.value.filter((r) => r.kode),
       grid2: grid2.value.filter((r) => r.kode),
       isFirstSave: !isSavedOnce.value,
@@ -333,6 +404,11 @@ const loadData = async () => {
       cabangLocked.value = true; // ✅ selalu locked pas mode Ubah (edtbpb.Enabled:=false dkk)
       bpbNomor.value = d.header.bpbNomor || "";
       poNomor.value = d.header.poNomor || "";
+      opname.value = d.header.opname === "Y";
+      supKode.value = d.header.supKode || "";
+      supNama.value = d.header.supNama || "";
+      poManual.value = d.header.poManual || "";
+      tglDatang.value = d.header.tglDatang || "";
       grid1.value = d.grid1.length > 0 ? d.grid1 : [blankGrid1Row()];
       grid2.value = d.grid2;
       isSavedOnce.value = true;
@@ -342,6 +418,7 @@ const loadData = async () => {
       tanggal.value = d.tanggal;
       cabang.value = d.cabang;
       cabangLocked.value = d.cabangLocked;
+      cabangOpname.value = d.cabangOpname || cabangOpname.value;
       grid1.value = [blankGrid1Row()];
       grid2.value = [];
     }
@@ -359,10 +436,12 @@ onMounted(loadData);
 const onValidateSave = () => {
   // ✅ source Delphi gak punya validasi konten selain permission+
   // confirm — sengaja gak nambah validasi blocking di luar itu.
+  const msgOpname = validasiOpname();
+  if (msgOpname) return toast.warning(msgOpname);
   showSaveDialog.value = true;
 };
 
-// Kembali ke browse DAN tutup tab form ini (tanpa ini form tetap hidup di
+// Kembali ke browse DAN tutup tab form ini(tanpa ini form tetap hidup di
 // tab, dan dialog yang masih terbuka ikut tersisa)
 const kembaliKeBrowse = () => {
   const currentPath = route.path; // snapshot SEBELUM push
@@ -381,6 +460,7 @@ const onConfirmSave = async () => {
       tanggal: tanggal.value,
       bpbNomor: bpbNomor.value,
       cabang: cabang.value,
+      ...opnamePayload(),
       grid1: grid1.value.filter((r) => r.kode),
       grid2: grid2.value.filter((r) => r.kode),
     };
@@ -444,9 +524,18 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
             style="flex: 1"
           />
         </div>
-        <div class="fr">
+        <div v-if="!opname" class="fr">
           <label class="lbl">Tanggal</label>
           <input type="date" v-model="tanggal" class="idate" style="flex: 1" />
+        </div>
+        <div v-else class="fr">
+          <label class="lbl">Tgl Kedatangan</label>
+          <input
+            type="date"
+            v-model="tglDatang"
+            :max="hariIni"
+            class="idate fx"
+          />
         </div>
         <div class="fr">
           <label class="lbl">Cabang</label>
@@ -463,6 +552,25 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
           </select>
         </div>
 
+        <div v-if="opnameTersedia" class="fr">
+          <label
+            class="chk-lbl"
+            :title="
+              bpbNomor.trim()
+                ? 'Kosongkan No.BPB/Retur dulu untuk mengaktifkan mode ini'
+                : ''
+            "
+          >
+            <input
+              type="checkbox"
+              v-model="opname"
+              :disabled="isEditMode || !!bpbNomor.trim()"
+              @change="onToggleOpname"
+            />
+            Mode Stok Opname
+          </label>
+        </div>
+
         <div class="sep" />
 
         <div class="fr">
@@ -471,7 +579,7 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
             v-model="bpbNomor"
             class="inp"
             style="flex: 1; background: #ddeeff"
-            :readonly="isEditMode"
+            :readonly="isEditMode || opname"
             placeholder="F1=BPB, F2=Retur (kosong=manual)"
             @keydown="onBpbRetKeydown"
             @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
@@ -482,6 +590,38 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
           <label class="lbl">No. PO</label>
           <input :value="poNomor" readonly class="inp ro" style="flex: 1" />
         </div>
+
+        <template v-if="opname">
+          <div class="fr">
+            <label class="lbl">Supplier</label>
+            <div class="cell-grp fx">
+              <input
+                :value="supKode ? `${supKode} - ${supNama}` : ''"
+                readonly
+                class="inp inp-lookup fx"
+                placeholder="F1 = cari supplier"
+                @keydown="onSupKeydown"
+              />
+              <button
+                type="button"
+                class="ci-btn"
+                title="Cari Supplier (F1)"
+                @click="showSupModal = true"
+              >
+                <IconSearch :size="11" />
+              </button>
+            </div>
+          </div>
+          <div class="fr">
+            <label class="lbl">No. PO</label>
+            <input
+              v-model="poManual"
+              class="inp fx"
+              maxlength="30"
+              placeholder="Opsional"
+            />
+          </div>
+        </template>
 
         <div class="sep" />
 
@@ -653,13 +793,15 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
     @selected="onBpbSelected"
   />
   <ReturBahanSearchModal v-model="showReturModal" @selected="onReturSelected" />
+  <SupplierSearchModal v-model="showSupModal" @selected="onSupSelected" />
 
   <PembuatanBarcodeBahanStickerDialog
     v-model="showStickerDialog"
     :barcodes="printBatch"
     :satuan="activeSatuan"
-    :tanggal="tanggal"
-    :po="poNomor"
+    :tanggal="opname ? tglDatang : tanggal"
+    :po="opname ? poManual : poNomor"
+    :supplier="opname ? supNama : ''"
   />
 
   <!-- Dialog Konfirmasi Hapus Baris -->
@@ -736,6 +878,12 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
 }
 .mr-1 {
   margin-right: 4px;
+}
+.fx {
+  flex: 1;
+}
+.inp-lookup {
+  background: #ddeeff;
 }
 
 .inp {
