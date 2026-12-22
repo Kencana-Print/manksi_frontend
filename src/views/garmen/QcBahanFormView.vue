@@ -164,12 +164,15 @@ const rollTerisi = (x: QcRollRow): boolean => rollKurang(x).length === 0;
 
 const MAX_ROLL = 300;
 
-// Jumlah baris roll = jumlah roll lot. Baris kosong dibuang dari belakang
-// bila jumlah roll dikurangi; baris yang sudah terisi tidak pernah dihapus.
-const syncRolls = (row: QcLotRow, persen: number) => {
+// Jumlah baris roll. Garmen: sebanyak jumlah roll lot. Spanduk: hanya sebanyak
+// roll yang wajib dicek (persen sampel, dibulatkan ke atas, minimal 1).
+// Baris kosong dibuang dari belakang bila jumlahnya dikurangi; baris yang
+// sudah terisi tidak pernah dihapus.
+const syncRolls = (row: QcLotRow, persen: number, spanduk: boolean) => {
   const raw = Math.max(0, Math.floor(Number(row.qty_roll) || 0));
-  const total = Math.min(raw, MAX_ROLL);
-  row.roll_cek = rollCekOf(raw, persen);
+  const cek = rollCekOf(raw, persen);
+  const total = Math.min(spanduk ? cek : raw, MAX_ROLL);
+  row.roll_cek = cek;
   while (row.rolls.length < total) row.rolls.push(newRoll());
   for (let i = row.rolls.length - 1; i >= 0 && row.rolls.length > total; i--) {
     const rl = row.rolls[i];
@@ -249,7 +252,7 @@ const {
           alasan_nilai: "",
           rolls: r.rolls.map((x) => ({ ...x, hasil: bersihHasil(x.hasil) })),
         };
-        syncRolls(row, persen);
+        syncRolls(row, persen, d.header.jenis_po === "SPANDUK");
         return row;
       }),
       po: {
@@ -655,14 +658,14 @@ const batalKurangi = () => {
 
 watch(
   () =>
-    `${formData.value.header.qc_persen_cek}|` +
+    `${isSpanduk.value}|${formData.value.header.qc_persen_cek}|` +
     formData.value.dtl.map((r) => Number(r.qty_roll) || 0).join(","),
   () => {
     const persen = Number(formData.value.header.qc_persen_cek) || 0;
     if (formData.value.dtl.some((r) => Number(r.qty_roll) > MAX_ROLL)) {
       toast.warning(`Baris roll dibatasi ${MAX_ROLL} per lot.`);
     }
-    formData.value.dtl.forEach((r) => syncRolls(r, persen));
+    formData.value.dtl.forEach((r) => syncRolls(r, persen, isSpanduk.value));
   },
 );
 
@@ -1420,15 +1423,16 @@ const nilaiClass = (n: number) =>
           </table>
         </div>
         <div class="legend">
-          Isi semua kolom kuning hanya pada roll yang dicek (minimal sesuai
-          kolom Dicek); baris kosong tidak dihitung. Konstruksi, handfeel,
-          kerataan, dan lebar stabil dinilai OK / NO. Panjang actual wajib diisi
-          tetapi belum dinilai. Nilai roll: semua OK bernilai 3; NO pada
-          handfeel bernilai 2; NO pada parameter lain bernilai 1. Nilai lot:
-          <b>3</b> bila semua roll bernilai 3 (otomatis LANJUT), <b>1</b> bila
-          semua roll bernilai 1, selain itu <b>2</b> (diputuskan Pembelian, atau
-          dilanjutkan Gudang lewat Tindakan &gt; Submit di browse dengan
-          alasan).
+          Baris roll yang tampil sebanyak roll yang wajib dicek ({{
+            formData.header.qc_persen_cek
+          }}% dari jumlah roll, dibulatkan ke atas); isi semua kolom kuning pada
+          tiap baris. Konstruksi, handfeel, kerataan, dan lebar stabil dinilai
+          OK / NO. Panjang actual wajib diisi tetapi belum dinilai. Nilai roll:
+          semua OK bernilai 3; NO pada handfeel bernilai 2; NO pada parameter
+          lain bernilai 1. Nilai lot: <b>3</b> bila semua roll bernilai 3
+          (otomatis LANJUT), <b>1</b> bila semua roll bernilai 1, selain itu
+          <b>2</b> (diputuskan Pembelian, atau dilanjutkan Gudang lewat Tindakan
+          &gt; Submit di browse dengan alasan).
         </div>
       </div>
     </template>

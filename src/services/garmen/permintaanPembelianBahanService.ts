@@ -24,6 +24,7 @@ export interface PermintaanPembelianBahanDetailRow {
   Nama: string;
   Setting: string;
   Satuan: string;
+  Stok?: number | string | null;
   Jumlah: number | string;
   Keterangan: string | null;
   Dipesan: number | string;
