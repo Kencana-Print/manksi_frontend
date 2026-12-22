@@ -190,6 +190,8 @@ const bankItems = computed(() =>
 const bankTerpilih = computed(() =>
   formData.value.bank_options.find((o) => o.kode === formData.value.bank_atm),
 );
+// Sementara: saldo bank boleh minus untuk bagian ATM (samakan dengan backend)
+const BOLEH_SALDO_BANK_MINUS = true;
 const saldoBankKurang = computed(
   () =>
     viaBank.value &&
@@ -221,7 +223,7 @@ const onValidateSave = () => {
       toast.error("Pilih bank sumber untuk bagian ATM.");
       return;
     }
-    if (saldoBankKurang.value) {
+    if (saldoBankKurang.value && !BOLEH_SALDO_BANK_MINUS) {
       toast.error("Saldo bank yang dipilih tidak cukup untuk bagian ATM.");
       return;
     }
@@ -397,7 +399,10 @@ const onValidateSave = () => {
             >
           </div>
           <div v-if="saldoBankKurang" class="warn-box mb-2">
-            Saldo bank yang dipilih tidak cukup untuk bagian ATM.
+            Saldo bank tidak cukup untuk bagian ATM.
+            <template v-if="BOLEH_SALDO_BANK_MINUS"
+              >Realisasi tetap diproses dan saldo bank akan minus.</template
+            >
           </div>
           <div v-if="formData.mandiri" class="laci-info mb-2">
             Realisasi mandiri: tanpa validasi dan tanpa konfirmasi terima. Saldo
