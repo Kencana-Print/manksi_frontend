@@ -69,6 +69,7 @@ interface PermintaanForm {
     accSpvUser: string;
     statusAccManager: string;
     accManagerUser: string;
+    statusPo?: string; // OPEN | ONPROSES | CLOSED (dihitung backend dari jumlah yang sudah di-PO)
     items: DetailItem[];
 }
 
@@ -186,6 +187,7 @@ const {
             accSpvUser: data.Req_ACC_User || data.mb_acc_req_user || "",
             statusAccManager: data.ACC || data.mb_acc || "N",
             accManagerUser: data.Acc_User || data.mb_acc_user || "",
+            statusPo: data.Status_PO || "",
             items:
                 details.length > 0
                     ? details.map((d: any, idx: number) => ({
@@ -270,12 +272,22 @@ const {
 // Logika Kunci jika sudah di-ACC Manager (sesuai sistem MMT)
 const isLocked = computed(() => {
     if (formData.value.nomor === "AUTO") return false;
+    // PO belum penuh (ONPROSES): bahan boleh ditambah, diganti, atau dikurangi
+    if (formData.value.statusPo === "ONPROSES") return false;
     return (
         formData.value.statusAccManager === "Y" &&
         formData.value.accManagerUser !== "" &&
         formData.value.accManagerUser !== "-"
     );
 });
+
+// Baris yang sudah di-PO: bahan tidak boleh diganti/dihapus, jumlah tidak boleh di bawah jumlah PO.
+const isPoRow = (it: DetailItem) => isEditMode.value && (it.jumlahPo ?? 0) > 0;
+const qtyBawahPo = computed(() =>
+    formData.value.items.some(
+        (it) => isPoRow(it) && Number(it.qty) < (it.jumlahPo ?? 0),
+    ),
+);
 
 // ==========================================
 // LOOKUP HANDLERS
@@ -483,6 +495,10 @@ const clearMppb = () => {
 
 const openBahanLookup = (idx: number) => {
     if (isLocked.value) return;
+    if (isPoRow(formData.value.items[idx])) {
+        toast.warning("Bahan ini sudah di-PO dan tidak bisa diganti.");
+        return;
+    }
     activeRowIndex.value = idx;
     showBahanModal.value = true;
 };
@@ -547,6 +563,10 @@ const addItem = () => {
 
 const removeItem = (idx: number) => {
     if (isLocked.value) return;
+    if (isPoRow(formData.value.items[idx])) {
+        toast.warning("Baris ini sudah di-PO dan tidak bisa dihapus.");
+        return;
+    }
     if (formData.value.items.length <= 1) {
         formData.value.items[0] = createEmptyDetail(1);
         return;
@@ -616,7 +636,7 @@ const totalQty = computed(() => {
         :icon="IconPackageImport"
         :is-loading="isLoading"
         :is-saving="isSaving"
-        :disabled-save="isLocked"
+        :disabled-save="isLocked || qtyBawahPo"
         item-name="Purchase Request (PR)"
         desktop-mode
         v-model:show-save-dialog="showSaveDialog"
@@ -956,6 +976,44 @@ const totalQty = computed(() => {
                     </button>
                 </div>
 
+                <v-alert
+                    v-if="isEditMode && isLocked"
+                    type="warning"
+                    variant="tonal"
+                    density="compact"
+                    class="ma-2"
+                    icon="mdi-lock"
+                >
+                    Dokumen terkunci: sudah di-ACC Manager dan status PO
+                    <b>{{ formData.statusPo || "-" }}</b
+                    >. Bahan dan jumlah hanya bisa diubah selama status PO
+                    <b>ONPROSES</b>.
+                </v-alert>
+                <v-alert
+                    v-else-if="isEditMode && formData.statusPo === 'ONPROSES'"
+                    type="info"
+                    variant="tonal"
+                    density="compact"
+                    class="ma-2"
+                    icon="mdi-information"
+                >
+                    Status PO <b>ONPROSES</b>: bahan boleh ditambah, diganti,
+                    atau dikurangi. Baris bertanda <b>PO</b> sudah di-PO: tidak
+                    bisa dihapus atau diganti, dan jumlahnya tidak boleh
+                    kurang dari kolom <b>Di PO</b>. Perubahan tidak perlu ACC
+                    Manager ulang.
+                </v-alert>
+                <v-alert
+                    v-if="qtyBawahPo"
+                    type="error"
+                    variant="tonal"
+                    density="compact"
+                    class="ma-2"
+                >
+                    Ada baris dengan jumlah di bawah jumlah yang sudah di-PO.
+                    Naikkan jumlahnya agar bisa disimpan.
+                </v-alert>
+
                 <!-- Table Scroll Container -->
                 <div
                     class="tbl-wrap flex-grow-1"
@@ -1062,12 +1120,17 @@ const totalQty = computed(() => {
                                             :class="{
                                                 'item-struck': !it.isAcc,
                                             }"
-                                            :readonly="isLocked"
+                                            :readonly="isLocked || isPoRow(it)"
+                                            :title="
+                                                isPoRow(it)
+                                                    ? `Sudah di-PO ${it.jumlahPo}: bahan tidak bisa diganti atau dihapus`
+                                                    : ''
+                                            "
                                             placeholder="Cari..."
                                             @click="openBahanLookup(idx)"
                                         />
                                         <button
-                                            v-if="!isLocked"
+                                            v-if="!isLocked && !isPoRow(it)"
                                             type="button"
                                             class="blkp"
                                             @click="openBahanLookup(idx)"
@@ -1095,7 +1158,7 @@ const totalQty = computed(() => {
                                     <input
                                         type="number"
                                         v-model.number="it.qty"
-                                        min="0.01"
+                                        :min="isPoRow(it) ? it.jumlahPo : 0.01"
                                         step="any"
                                         :readonly="isLocked"
                                         class="ci tr fw"
@@ -1164,7 +1227,14 @@ const totalQty = computed(() => {
 
                                 <!-- 14. Aksi Hapus -->
                                 <td v-if="!isLocked" class="tc">
+                                    <span
+                                        v-if="isPoRow(it)"
+                                        class="text-caption text-warning font-weight-bold"
+                                        title="Sudah di-PO: baris tidak bisa dihapus"
+                                        >PO</span
+                                    >
                                     <button
+                                        v-else
                                         type="button"
                                         class="btn-del"
                                         @click="removeItem(idx)"
