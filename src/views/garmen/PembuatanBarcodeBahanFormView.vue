@@ -557,14 +557,14 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
             class="chk-lbl"
             :title="
               bpbNomor.trim()
-                ? 'Kosongkan No.BPB/Retur dulu untuk mengaktifkan mode ini'
+                ? 'Mode stok opname hanya untuk dokumen tanpa No.BPB/Retur'
                 : ''
             "
           >
             <input
               type="checkbox"
               v-model="opname"
-              :disabled="isEditMode || !!bpbNomor.trim()"
+              :disabled="!!bpbNomor.trim()"
               @change="onToggleOpname"
             />
             Mode Stok Opname
