@@ -15,6 +15,26 @@ import {
   IconPlus,
 } from "@tabler/icons-vue";
 
+interface BahanInfo {
+  kode: string;
+  nama: string;
+  satuan: string;
+  konstruksi: string | null;
+  panjang: number | null;
+  lebar: number | null;
+  stok: number;
+}
+
+interface PemenuhanRow {
+  spk: string;
+  namaSpk: string;
+  jumlahSpk: number;
+  minta: number;
+  sudah: number;
+  sisa: number;
+  alokasi: number;
+}
+
 interface RealisasiFormData {
   nomor: string;
   tanggal: string;
@@ -37,7 +57,14 @@ interface RealisasiFormData {
   promin_aktif?: string;
   alasanBedaBahan: string;
   spanduk: boolean;
+  formatBaru: boolean;
+  divisi: string;
+  bahan: BahanInfo | null;
+  pemenuhan: PemenuhanRow[];
+  alokasiManual: boolean;
 }
+
+const round2 = (n: number | string) => Math.round((Number(n) || 0) * 100) / 100;
 
 const route = useRoute();
 const toast = useToast();
@@ -79,6 +106,11 @@ const initialData: RealisasiFormData = {
   promin_aktif: "Y",
   alasanBedaBahan: "",
   spanduk: false,
+  formatBaru: false,
+  divisi: "",
+  bahan: null,
+  pemenuhan: [] as PemenuhanRow[],
+  alokasiManual: false,
 };
 
 const {
@@ -102,6 +134,8 @@ const {
       route.params.nomor as string,
     );
     const h = res.data.data.header;
+    const pemenuhanLoad: PemenuhanRow[] = res.data.data.pemenuhan ?? [];
+    const sudahBaru = pemenuhanLoad.reduce((s, p) => s + p.sudah, 0);
 
     // Hitung Roll dari Barcode (Tabel Atas)
     const summaryRoll: Record<string, number> = {};
@@ -127,7 +161,7 @@ const {
     const detailsMap =
       res.data.data.details?.map((d: any) => {
         const minta = Number(d.minta) || 0;
-        const sudah = 0; // (bisa disesuaikan jika diload dari backend)
+        const sudah = h.formatBaru ? round2(sudahBaru) : 0; // (bisa disesuaikan jika diload dari backend)
         return {
           kode: d.promind_bhn_kode,
           kodem: d.promind_kodem,
@@ -164,7 +198,8 @@ const {
       gudangAsal: h.promin_gdg_asal,
       gudangAsalNama: h.gdg_asal_nama || "",
       gudangProduksi: h.promin_gdgp_kode,
-      gudangProduksiNama: getNamaGudangProduksi(h.promin_gdgp_kode),
+      gudangProduksiNama:
+        h.gdgp_nama || getNamaGudangProduksi(h.promin_gdgp_kode),
       isUtama: h.isstatus,
       barcodes: barcodesMap,
       details: detailsMap,
@@ -173,11 +208,26 @@ const {
       promin_aktif: h.promin_aktif ?? "Y",
       alasanBedaBahan: h.promin_alasan_beda || "",
       spanduk: Boolean(h.spanduk),
+      formatBaru: Boolean(h.formatBaru),
+      divisi: h.divisi || "",
+      bahan: h.bahan ?? null,
+      pemenuhan: pemenuhanLoad,
+      // Jatah SPK/MAP yang sudah tersimpan tidak boleh ditimpa hitung otomatis
+      alokasiManual: Boolean(h.formatBaru),
     };
   },
   submitApi: async (data: RealisasiFormData): Promise<any> => {
     const nomor = isEditMode.value ? (route.params.nomor as string) : undefined;
-    return await realisasiBahanFormService.saveData(data, nomor);
+    return await realisasiBahanFormService.saveData(
+      {
+        ...data,
+        alokasi: data.pemenuhan.map((p) => ({
+          spk: p.spk,
+          jumlah: p.alokasi,
+        })),
+      },
+      nomor,
+    );
   },
   onSuccess: (res: any) => {
     savedNomor.value = res.data?.data?.nomor || formData.value.nomor;
@@ -196,6 +246,39 @@ const {
 const adaSubstitusi = computed(() =>
   formData.value.details.some((d: any) => d._extra),
 );
+
+// ─── Format baru: jatah per SPK/MAP ───────────────────────────────────────
+const totalScan = computed(() =>
+  round2(
+    formData.value.barcodes.reduce((s, b) => s + (Number(b.jumlah) || 0), 0),
+  ),
+);
+const totalAlokasi = computed(() =>
+  round2(
+    formData.value.pemenuhan.reduce((s, p) => s + (Number(p.alokasi) || 0), 0),
+  ),
+);
+const totalSisaMinta = computed(() =>
+  round2(formData.value.pemenuhan.reduce((s, p) => s + p.sisa, 0)),
+);
+const selisihAlokasi = computed(() =>
+  round2(totalScan.value - totalAlokasi.value),
+);
+
+// Isi jatah berurutan: SPK/MAP paling atas dipenuhi dulu sampai sisanya habis
+const alokasiOtomatis = () => {
+  let sisaScan = totalScan.value;
+  for (const p of formData.value.pemenuhan) {
+    const a = round2(Math.min(p.sisa, sisaScan));
+    p.alokasi = a;
+    sisaScan = round2(sisaScan - a);
+  }
+  formData.value.alokasiManual = false;
+};
+
+const onAlokasiInput = () => {
+  formData.value.alokasiManual = true;
+};
 
 const showMintaModal = ref(false);
 const barcodeInputRefs = ref<HTMLInputElement[]>([]);
@@ -228,6 +311,13 @@ const loadPermintaanData = async (nomor: string) => {
   formData.value.gudangAsalNama = h.gudangBahanNama;
   formData.value.gudangProduksi = h.gudangProduksiKode;
   formData.value.gudangProduksiNama = h.gudangProduksiNama;
+  formData.value.formatBaru = Boolean(h.formatBaru);
+  formData.value.divisi = h.divisi || "";
+  formData.value.bahan = h.bahan ?? null;
+  formData.value.pemenuhan = ((data.pemenuhan ?? []) as PemenuhanRow[]).map(
+    (p) => ({ ...p, alokasi: 0 }),
+  );
+  formData.value.alokasiManual = false;
   formData.value.barcodes = [];
   formData.value.details = data.details.map((d: any) => {
     d.kurang = Number((d.minta - d.sudah).toFixed(2));
@@ -329,6 +419,19 @@ const onBarcodeEntered = async (item: any, index: number) => {
   try {
     const res = await realisasiBahanFormService.getBarcodeInfo(item.barcode);
     const data = res.data.data;
+    // Format baru: satu bahan per dokumen
+    if (
+      formData.value.formatBaru &&
+      formData.value.bahan &&
+      data.kode !== formData.value.bahan.kode
+    ) {
+      toast.error(
+        `Barcode ${data.barcode} adalah bahan ${data.kode}, bukan ${formData.value.bahan.kode}. Bahan lain diproses lewat Permintaan Bahan tambahan / ganti BS.`,
+        { timeout: 8000 },
+      );
+      item.barcode = "";
+      return;
+    }
     const isDuplicate = formData.value.barcodes.some(
       (b, i) => b.barcode === data.barcode && i !== index,
     );
@@ -348,6 +451,20 @@ const onBarcodeEntered = async (item: any, index: number) => {
     item.setting = data.setting ?? "";
     item.stok = data.stok;
     item.jumlah = data.stok;
+    if (formData.value.formatBaru) {
+      // Jumlah dibatasi sisa permintaan; sisa roll tetap di stok barcode
+      const dipakaiLain = formData.value.barcodes.reduce(
+        (s, b, i) => (i === index ? s : s + (Number(b.jumlah) || 0)),
+        0,
+      );
+      const batas = Math.max(0, round2(totalSisaMinta.value - dipakaiLain));
+      if (batas < data.stok) {
+        item.jumlah = batas;
+        toast.info(
+          `Jumlah dibatasi sisa permintaan (${num(batas)}). Sisa roll tetap di stok.`,
+        );
+      }
+    }
     item.kdsup = data.kdsup;
     item.nmsup = data.nmsup;
     item.mismatchMkb = !isMatchMkb;
@@ -485,6 +602,12 @@ const recalculateNetto = () => {
       row.nmsup = s.nmsup;
     }
   });
+
+  // Format baru: jumlah header = total scan, jatah SPK/MAP ikut terisi otomatis
+  if (formData.value.formatBaru) {
+    formData.value.jumlah = totalScan.value;
+    if (!formData.value.alokasiManual) alokasiOtomatis();
+  }
 };
 
 const validateBeforeSave = () => {
@@ -493,13 +616,13 @@ const validateBeforeSave = () => {
   if (!formData.value.noMinta) {
     return toast.warning("No. Permintaan wajib diisi.");
   }
-  if (!formData.value.spk) {
+  if (!formData.value.formatBaru && !formData.value.spk) {
     return toast.warning("Nomor SPK harus di isi.");
   }
   if (!formData.value.gudangAsal) {
     return toast.warning("Gudang asal tidak boleh kosong.");
   }
-  if (!formData.value.spanduk) {
+  if (!formData.value.spanduk || formData.value.formatBaru) {
     if (!formData.value.gudangProduksi) {
       return toast.warning("Gudang Produksi tidak boleh kosong.");
     }
@@ -520,6 +643,25 @@ const validateBeforeSave = () => {
     return toast.warning(
       "Netto masih kosong semua! Silakan scan barang atau isi manual.",
     );
+  }
+
+  if (formData.value.formatBaru) {
+    if (totalScan.value <= 0) {
+      return toast.warning("Scan minimal satu barcode roll.");
+    }
+    const lebih = formData.value.pemenuhan.find(
+      (p) => round2(p.alokasi) > p.sisa,
+    );
+    if (lebih) {
+      return toast.warning(
+        `${lebih.spk}: jumlah melebihi sisa permintaan (${num(lebih.sisa)}). Kelebihan diproses lewat Permintaan Bahan tambahan / ganti BS.`,
+      );
+    }
+    if (Math.abs(selisihAlokasi.value) > 0.01) {
+      return toast.warning(
+        `Total scan (${num(totalScan.value)}) harus sama dengan total pemenuhan SPK/MAP (${num(totalAlokasi.value)}).`,
+      );
+    }
   }
 
   // ⬅ BARU: alasan wajib kalau ada substitusi
@@ -600,6 +742,19 @@ onMounted(async () => {
         bg-color="yellow-lighten-4"
       />
 
+      <v-alert
+        v-if="formData.formatBaru && Math.abs(selisihAlokasi) > 0.005"
+        type="warning"
+        density="compact"
+        variant="tonal"
+        class="mb-3"
+      >
+        Total scan {{ num(totalScan) }} belum sama dengan total pemenuhan
+        SPK/MAP {{ num(totalAlokasi) }}. Sesuaikan jumlah roll atau jatah
+        SPK/MAP. Kelebihan dari sisa permintaan diproses lewat Permintaan Bahan
+        tambahan / ganti BS.
+      </v-alert>
+
       <div class="desktop-form-section header-section">
         <div class="text-caption font-weight-bold mb-3 text-primary">
           HEADER REALISASI
@@ -667,51 +822,120 @@ onMounted(async () => {
         <div
           class="text-caption font-weight-bold mb-2 text-blue-grey-darken-2 border-t pt-3"
         >
-          INFO SPK & GUDANG
+          {{
+            formData.formatBaru ? "INFO BAHAN & GUDANG" : "INFO SPK & GUDANG"
+          }}
         </div>
-        <v-text-field
-          v-model="formData.spk"
-          label="SPK"
-          density="compact"
-          variant="outlined"
-          readonly
-          hide-details
-          class="mb-2 bg-grey-lighten-4"
-        />
-        <v-textarea
-          v-model="formData.namaSpk"
-          label="Nama SPK"
-          density="compact"
-          variant="outlined"
-          rows="2"
-          readonly
-          hide-details
-          class="mb-2 bg-grey-lighten-4"
-        />
-        <v-row dense class="mb-2">
-          <v-col cols="5">
-            <v-text-field
-              v-model="formData.jumlahSpk"
-              label="Jml SPK"
-              density="compact"
-              variant="outlined"
-              readonly
-              hide-details
-              class="bg-grey-lighten-4"
-            />
-          </v-col>
-          <v-col cols="7">
-            <v-text-field
-              v-model="formData.mkb"
-              label="No. MKB"
-              density="compact"
-              variant="outlined"
-              readonly
-              hide-details
-              class="bg-grey-lighten-4"
-            />
-          </v-col>
-        </v-row>
+        <template v-if="formData.formatBaru">
+          <v-text-field
+            :model-value="formData.bahan?.kode ?? ''"
+            label="Kode Bahan"
+            density="compact"
+            variant="outlined"
+            readonly
+            hide-details
+            class="mb-2 bg-grey-lighten-4"
+          />
+          <v-textarea
+            :model-value="formData.bahan?.nama ?? ''"
+            label="Nama Bahan"
+            density="compact"
+            variant="outlined"
+            rows="2"
+            readonly
+            hide-details
+            class="mb-2 bg-grey-lighten-4"
+          />
+          <v-row dense class="mb-2">
+            <v-col cols="4">
+              <v-text-field
+                :model-value="formData.bahan?.konstruksi ?? ''"
+                label="Konstruksi"
+                density="compact"
+                variant="outlined"
+                readonly
+                hide-details
+                class="bg-grey-lighten-4"
+              />
+            </v-col>
+            <v-col cols="4">
+              <v-text-field
+                :model-value="formData.bahan?.panjang ?? ''"
+                label="Panjang"
+                density="compact"
+                variant="outlined"
+                readonly
+                hide-details
+                class="bg-grey-lighten-4"
+              />
+            </v-col>
+            <v-col cols="4">
+              <v-text-field
+                :model-value="formData.bahan?.lebar ?? ''"
+                label="Lebar (m)"
+                density="compact"
+                variant="outlined"
+                readonly
+                hide-details
+                class="bg-grey-lighten-4"
+              />
+            </v-col>
+          </v-row>
+          <v-text-field
+            :model-value="formData.divisi"
+            label="Divisi Permintaan"
+            density="compact"
+            variant="outlined"
+            readonly
+            hide-details
+            class="mb-2 bg-grey-lighten-4"
+          />
+        </template>
+        <template v-else>
+          <v-text-field
+            v-model="formData.spk"
+            label="SPK"
+            density="compact"
+            variant="outlined"
+            readonly
+            hide-details
+            class="mb-2 bg-grey-lighten-4"
+          />
+          <v-textarea
+            v-model="formData.namaSpk"
+            label="Nama SPK"
+            density="compact"
+            variant="outlined"
+            rows="2"
+            readonly
+            hide-details
+            class="mb-2 bg-grey-lighten-4"
+          />
+          <v-row dense class="mb-2">
+            <v-col cols="5">
+              <v-text-field
+                v-model="formData.jumlahSpk"
+                label="Jml SPK"
+                density="compact"
+                variant="outlined"
+                readonly
+                hide-details
+                class="bg-grey-lighten-4"
+              />
+            </v-col>
+            <v-col cols="7">
+              <v-text-field
+                v-model="formData.mkb"
+                label="No. MKB"
+                density="compact"
+                variant="outlined"
+                readonly
+                hide-details
+                class="bg-grey-lighten-4"
+              />
+            </v-col>
+          </v-row>
+        </template>
         <v-text-field
           :model-value="
             formData.gudangAsal
@@ -726,7 +950,7 @@ onMounted(async () => {
           class="mb-2 bg-grey-lighten-4"
         />
         <v-text-field
-          v-if="!formData.spanduk"
+          v-if="!formData.spanduk || formData.formatBaru"
           :model-value="
             formData.gudangProduksi
               ? `${formData.gudangProduksi} - ${formData.gudangProduksiNama}`
@@ -768,6 +992,7 @@ onMounted(async () => {
               hide-details
               bg-color="yellow-lighten-4"
               class="font-weight-bold"
+              :readonly="formData.formatBaru"
               v-select-on-focus
             />
           </div>
@@ -882,11 +1107,15 @@ onMounted(async () => {
           class="bg-teal-darken-3 text-white px-3 py-1 font-weight-bold text-caption d-flex align-center"
         >
           <IconListDetails :size="14" :stroke-width="1.7" class="mr-2" />
-          <span>Tabel Pemenuhan Kebutuhan (Otomatis)</span>
+          <span>{{
+            formData.formatBaru
+              ? "Ringkasan Bahan (Otomatis)"
+              : "Tabel Pemenuhan Kebutuhan (Otomatis)"
+          }}</span>
         </div>
         <div
-          class="table-container"
-          style="flex: 1; max-height: 35%; overflow: auto"
+          class="table-container tbl-detail"
+          :class="{ 'tbl-detail-ringkas': formData.formatBaru }"
         >
           <table class="manksi-table">
             <thead>
@@ -944,6 +1173,7 @@ onMounted(async () => {
                     step="any"
                     v-model.number="dtl.netto"
                     class="cell-input tr fw-bold text-primary"
+                    :readonly="formData.formatBaru"
                     v-select-on-focus
                   />
                 </td>
@@ -953,6 +1183,7 @@ onMounted(async () => {
                     step="any"
                     v-model.number="dtl.gross"
                     class="cell-input tr fw-bold"
+                    :readonly="formData.formatBaru"
                     v-select-on-focus
                   />
                 </td>
@@ -990,6 +1221,87 @@ onMounted(async () => {
             </tbody>
           </table>
         </div>
+
+        <!-- TABEL 3: PEMENUHAN PER SPK / MAP (format baru) -->
+        <template v-if="formData.formatBaru">
+          <v-divider :thickness="3" color="primary"></v-divider>
+          <div
+            class="bg-indigo-darken-3 text-white px-3 py-1 font-weight-bold text-caption d-flex align-center"
+          >
+            <IconListDetails :size="14" :stroke-width="1.7" class="mr-2" />
+            <span>Pemenuhan per SPK / MAP</span>
+            <v-spacer />
+            <v-btn size="x-small" variant="tonal" @click="alokasiOtomatis">
+              Alokasi Otomatis
+            </v-btn>
+          </div>
+          <div class="table-container tbl-spk">
+            <table class="manksi-table">
+              <thead>
+                <tr>
+                  <th width="40">No</th>
+                  <th width="150">SPK / MAP</th>
+                  <th>Nama</th>
+                  <th width="80" class="bg-green-darken-2">Minta</th>
+                  <th width="80">Sudah</th>
+                  <th width="80">Sisa</th>
+                  <th width="100" class="bg-yellow-darken-2">Realisasi Ini</th>
+                  <th width="80">Kurang</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(p, index) in formData.pemenuhan"
+                  :key="p.spk"
+                  :class="{ 'row-mismatch': round2(p.alokasi) > p.sisa }"
+                >
+                  <td class="text-center">{{ index + 1 }}</td>
+                  <td class="fw-bold text-primary px-2">{{ p.spk }}</td>
+                  <td class="px-2">{{ p.namaSpk }}</td>
+                  <td
+                    class="tr px-2 font-weight-bold text-green-darken-3 bg-green-lighten-5"
+                  >
+                    {{ num(p.minta) }}
+                  </td>
+                  <td class="tr px-2">{{ num(p.sudah) }}</td>
+                  <td class="tr px-2">{{ num(p.sisa) }}</td>
+                  <td class="bg-yellow-lighten-5">
+                    <input
+                      v-model.number="p.alokasi"
+                      type="number"
+                      step="any"
+                      min="0"
+                      class="cell-input tr fw-bold text-primary"
+                      v-select-on-focus
+                      @input="onAlokasiInput"
+                    />
+                  </td>
+                  <td class="tr px-2 text-red-darken-2">
+                    {{ num(p.sisa - p.alokasi) }}
+                  </td>
+                </tr>
+                <tr v-if="formData.pemenuhan.length === 0">
+                  <td
+                    colspan="8"
+                    class="text-center text-grey py-4 font-italic"
+                  >
+                    Pilih No. Permintaan untuk memuat daftar SPK / MAP.
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="row-total">
+                  <td colspan="5" class="tr px-2">Total</td>
+                  <td class="tr px-2">{{ num(totalSisaMinta) }}</td>
+                  <td class="tr px-2">{{ num(totalAlokasi) }}</td>
+                  <td class="tr px-2">
+                    {{ num(totalSisaMinta - totalAlokasi) }}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </template>
       </v-card>
     </template>
   </BaseForm>
@@ -1052,6 +1364,24 @@ onMounted(async () => {
 }
 .table-container {
   overflow: auto;
+}
+.tbl-detail {
+  flex: 1;
+  max-height: 35%;
+  overflow: auto;
+}
+.tbl-detail-ringkas {
+  flex: 0 0 auto;
+  max-height: 20%;
+}
+.tbl-spk {
+  flex: 1;
+  overflow: auto;
+}
+.row-total td {
+  background: #eceff1;
+  font-weight: 700;
+  height: 26px;
 }
 .tr {
   text-align: right;

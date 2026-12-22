@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { realisasiBahanService } from "@/services/garmen/realisasiBahanService";
+import { useAuthStore } from "@/stores/authStore";
+import api from "@/services/api";
 import {
   IconClipboardCheck,
   IconFileDescription,
@@ -25,10 +27,18 @@ const getLocalDate = () => {
 const browseRef = ref<{ getFilteredItems: () => any[] } | null>(null);
 
 // Filter hanya tanggal sesuai instruksi
+const authStore = useAuthStore();
+const userCab = (authStore.userCabang || authStore.user?.cabang || "")
+  .toUpperCase()
+  .trim();
+
 const filterState = ref({
   startDate: getLocalDate(),
   endDate: getLocalDate(),
+  cabang: "ALL",
 });
+
+const cabangOptions = ref<string[]>(["ALL"]);
 
 const {
   items,
@@ -46,12 +56,35 @@ const {
     const res = await realisasiBahanService.getBrowse(
       filterState.value.startDate,
       filterState.value.endDate,
+      filterState.value.cabang,
     );
     return res.data.data;
   },
   deleteApi: async (nomor: string) => {
     await realisasiBahanService.deleteData(nomor);
   },
+});
+
+onMounted(async () => {
+  try {
+    const res = await api.get("/lookups/cabang-pabrik");
+    cabangOptions.value = [
+      "ALL",
+      ...res.data.data.map((b: { Kode: string }) => b.Kode),
+    ];
+  } catch {
+    /* silent */
+  }
+
+  if (userCab && userCab !== "HO-" && userCab !== "HO" && userCab !== "ALL") {
+    if (
+      cabangOptions.value.includes(userCab) &&
+      filterState.value.cabang !== userCab
+    ) {
+      filterState.value.cabang = userCab;
+      fetchData();
+    }
+  }
 });
 
 const filterStatusBahan = ref("ALL");
@@ -82,6 +115,7 @@ const headers = [
   { title: "Status", key: "StatusAktif", width: "90px" },
   { title: "Tanggal", key: "Tanggal", width: "95px" },
   { title: "Jam", key: "Jam", width: "70px" },
+  { title: "Cab", key: "Cab", width: "50px" },
   { title: "No. Minta", key: "NoMinta", width: "130px" },
   { title: "Gudang", key: "Gudang", minWidth: "150px" },
   { title: "Gdg Produksi", key: "GdgProduksi", width: "100px" },
@@ -101,11 +135,20 @@ const headers = [
   { title: "Usr", key: "Usr", width: "70px" },
 ];
 
+// Cabang P02 (format baru): SPK ada di detail, bukan di header
+const KOLOM_SEMBUNYI_P02 = ["SPK", "NamaSPK", "Babaran"];
+const headersTampil = computed(() =>
+  filterState.value.cabang === "P02"
+    ? headers.filter((h) => !KOLOM_SEMBUNYI_P02.includes(h.key))
+    : headers,
+);
+
 const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
 
 // --- EXPAND DETAIL ---
 const expandedRows = ref<any[]>([]);
 const detailsData = ref<Record<string, any[]>>({});
+const detailSpkData = ref<Record<string, any[]>>({});
 const loadingDetails = ref<Set<string>>(new Set());
 
 watch(expandedRows, async (newVal) => {
@@ -117,8 +160,17 @@ watch(expandedRows, async (newVal) => {
 
   loadingDetails.value.add(nomor);
   try {
-    const res = await realisasiBahanService.getDetail(nomor);
-    detailsData.value[nomor] = res.data.data;
+    if (row.FormatBaru) {
+      const [resBahan, resSpk] = await Promise.all([
+        realisasiBahanService.getDetail(nomor),
+        realisasiBahanService.getDetailSpk(nomor),
+      ]);
+      detailsData.value[nomor] = resBahan.data.data;
+      detailSpkData.value[nomor] = resSpk.data.data;
+    } else {
+      const res = await realisasiBahanService.getDetail(nomor);
+      detailsData.value[nomor] = res.data.data;
+    }
   } catch {
     toast.error("Gagal memuat detail data");
   } finally {
@@ -130,6 +182,12 @@ watch(expandedRows, async (newVal) => {
 const tanpaSetting = (nomor: string) =>
   (detailsData.value[nomor] || []).every((d) =>
     String(d.Kode).startsWith("SB"),
+  );
+
+const totalSpk = (nomor: string) =>
+  (detailSpkData.value[nomor] || []).reduce(
+    (sum, d) => sum + (Number(d.Jumlah) || 0),
+    0,
   );
 
 // --- AKSI STANDAR ---
@@ -413,7 +471,7 @@ const handleRowProps = (data: any) => {
     title="Realisasi Permintaan Bahan"
     menu-id="108"
     :icon="IconClipboardCheck"
-    :headers="headers"
+    :headers="headersTampil"
     :items="itemsTampil"
     :is-loading="isLoading"
     item-value="Nomor"
@@ -434,6 +492,21 @@ const handleRowProps = (data: any) => {
   >
     <!-- Filter Kiri (Hanya Tanggal) -->
     <template #filter-left>
+      <div class="filter-group">
+        <span class="filter-label">Cabang</span>
+        <select
+          v-model="filterState.cabang"
+          class="filter-select"
+          @change="fetchData"
+        >
+          <option v-for="cab in cabangOptions" :key="cab" :value="cab">
+            {{ cab }}
+          </option>
+        </select>
+      </div>
+
+      <div class="filter-divider" />
+
       <div class="filter-group">
         <span class="filter-label">Periode</span>
         <input
@@ -591,6 +664,7 @@ const handleRowProps = (data: any) => {
           <span class="ml-2">Memuat detail...</span>
         </div>
         <div v-else-if="detailsData[item.Nomor]" class="det-card">
+          <div v-if="item.FormatBaru" class="det-judul">Detail Bahan</div>
           <table class="dt">
             <thead>
               <tr>
@@ -625,6 +699,45 @@ const handleRowProps = (data: any) => {
                   {{ num(dtl.Gross) }}
                 </td>
                 <td>{{ dtl.Keterangan }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div
+          v-if="item.FormatBaru && detailSpkData[item.Nomor]"
+          class="det-card mt-2"
+        >
+          <div class="det-judul">Detail SPK / MAP</div>
+          <table class="dt">
+            <thead>
+              <tr>
+                <th style="width: 30px">No</th>
+                <th style="width: 160px; text-align: left">SPK / MAP</th>
+                <th style="text-align: left">Nama SPK</th>
+                <th style="width: 90px; text-align: right">Jml Order</th>
+                <th style="width: 90px; text-align: right">Minta</th>
+                <th style="width: 100px; text-align: right">Realisasi Ini</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(spk, i) in detailSpkData[item.Nomor]" :key="spk.SPK">
+                <td class="text-center">{{ i + 1 }}</td>
+                <td style="font-weight: 600; color: #1565c0">{{ spk.SPK }}</td>
+                <td>{{ spk.NamaSPK }}</td>
+                <td class="text-right">{{ num(spk.JmlOrder) }}</td>
+                <td class="text-right">{{ num(spk.Minta) }}</td>
+                <td
+                  class="text-right font-weight-bold"
+                  style="background: #fffde7"
+                >
+                  {{ num(spk.Jumlah) }}
+                </td>
+              </tr>
+              <tr>
+                <td colspan="5" class="text-right font-weight-bold">Total</td>
+                <td class="text-right font-weight-bold">
+                  {{ num(totalSpk(item.Nomor)) }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -668,6 +781,12 @@ const handleRowProps = (data: any) => {
 
 <style scoped>
 /* (Salin style yang sama persis seperti MintaBahanView.vue yang kita buat sebelumnya) */
+.det-judul {
+  font-size: 11px;
+  font-weight: 700;
+  color: #555;
+  margin: 4px 0;
+}
 .filter-group {
   display: flex;
   align-items: center;
