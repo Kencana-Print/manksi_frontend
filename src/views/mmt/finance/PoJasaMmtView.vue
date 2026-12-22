@@ -22,6 +22,7 @@ const props = defineProps<{
     tglAwal: string;
     tglAkhir: string;
     cabLocked?: boolean;
+    cabOpsi?: string[];
 }>();
 const emit = defineEmits<{
     (e: "update:cab", v: string): void;
@@ -129,6 +130,15 @@ const {
         }));
     },
 });
+
+// P05 = seluruh grup MMT; P02 / MT1 = hanya PO cabang itu.
+const itemsTampil = computed(() =>
+    props.cab === "P02" || props.cab === "MT1"
+        ? (items.value ?? []).filter(
+              (r: any) => String(r.Cab || "").toUpperCase() === props.cab,
+          )
+        : (items.value ?? []),
+);
 
 onMounted(fetchData);
 let filterTimer: ReturnType<typeof setTimeout> | null = null;
@@ -363,7 +373,7 @@ const onExport = async () => {
         menu-id="102"
         :icon="IconTools"
         :headers="headers"
-        :items="items ?? []"
+        :items="itemsTampil"
         :is-loading="isLoading"
         item-value="Nomor"
         :can-insert="canInsert"
@@ -409,9 +419,13 @@ const onExport = async () => {
                         )
                     "
                 >
-                    <option value="P01">P01</option>
-                    <option value="P04">P04</option>
-                    <option value="P05">P05</option>
+                    <option
+                        v-for="c in props.cabOpsi ?? ['P01', 'P04', 'P05']"
+                        :key="c"
+                        :value="c"
+                    >
+                        {{ c }}
+                    </option>
                 </select>
             </div>
         </template>

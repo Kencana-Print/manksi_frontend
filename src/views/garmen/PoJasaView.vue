@@ -81,10 +81,18 @@ const isHQ = computed(() => {
   const c = userCab.value.trim().toUpperCase();
   return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
 });
+// Grup MMT (P05, P02, MT1) saling mengakses (server: cabScopeMmt); user grup ini
+// memilih di antara ketiganya dan semuanya memakai tabel PO Jasa MMT.
+const CAB_MMT = ["P05", "P02", "MT1"];
+const isGrupMmt = computed(() => CAB_MMT.includes(userCab.value.trim().toUpperCase()));
 const cabangBoleh = computed(() =>
-  isHQ.value ? CABANG_OPSI : [userCab.value.trim().toUpperCase()],
+  isHQ.value
+    ? CABANG_OPSI
+    : isGrupMmt.value
+      ? CAB_MMT
+      : [userCab.value.trim().toUpperCase()],
 );
-const cabLocked = computed(() => !isHQ.value);
+const cabLocked = computed(() => !isHQ.value && !isGrupMmt.value);
 const getDefaultCab = () => {
   if (!isHQ.value) return userCab.value.trim().toUpperCase();
   const q = String(route.query.cab || "").toUpperCase();
@@ -92,7 +100,7 @@ const getDefaultCab = () => {
   const c = userCab.value.toUpperCase();
   return CABANG_OPSI.includes(c) ? c : "P01";
 };
-const isMmt = computed(() => filterState.value.cab === "P05");
+const isMmt = computed(() => CAB_MMT.includes(filterState.value.cab));
 
 const filterState = ref({
   tglAwal: today,
@@ -495,6 +503,7 @@ const num = (v: any, d = 0) =>
     v-if="isMmt"
     v-model:cab="filterState.cab"
     :cab-locked="cabLocked"
+    :cab-opsi="cabangBoleh"
     v-model:tgl-awal="filterState.tglAwal"
     v-model:tgl-akhir="filterState.tglAkhir"
   />
