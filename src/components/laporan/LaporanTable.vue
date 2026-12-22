@@ -102,8 +102,11 @@ const adaDetail = computed(
 
 // ── Helper ──
 const dua = (v: number) => Math.round(v * 100) / 100;
-const fmtAngka = (v: number) =>
-  new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(v);
+// Intl.NumberFormat mahal dibuat; dipakai ulang agar render ribuan sel tidak lambat
+const formatterAngka = new Intl.NumberFormat("id-ID", {
+  maximumFractionDigits: 2,
+});
+const fmtAngka = (v: number) => formatterAngka.format(v);
 const kosong = (v: unknown) => v === null || v === undefined || v === "";
 const baca = (row: object, key: string): unknown => Reflect.get(row, key);
 
@@ -288,7 +291,14 @@ const rataHeader = (s: SelHeader): string => {
 
 // ── Lebar kolom (resize) ──
 const lebar = ref<Record<string, number>>({});
-const lebarKolom = (k: LaporanKolom) => lebar.value[k.key] ?? k.width;
+// Judul header (huruf kapital, tebal) + ikon urut/filter tidak boleh melebihi kolom,
+// kalau tidak teksnya menimpa kolom di sebelahnya. Lebar kolom minimal mengikuti judulnya.
+const LEBAR_HURUF_JUDUL = 7.8;
+const LEBAR_IKON_JUDUL = 44;
+const lebarMinJudul = (k: LaporanKolom) =>
+  Math.ceil(String(k.title ?? "").length * LEBAR_HURUF_JUDUL + LEBAR_IKON_JUDUL);
+const lebarKolom = (k: LaporanKolom) =>
+  lebar.value[k.key] ?? Math.max(k.width, lebarMinJudul(k));
 const lebarTabel = computed(
   () =>
     (adaDetail.value ? LEBAR_EXPAND : 0) +
@@ -491,28 +501,37 @@ const urutKolom = (key: string) => {
   }
 };
 
+// localeCompare(locale, opsi) membuat Collator baru tiap panggilan (~9x lebih lambat); pakai satu
+const kolatorId = new Intl.Collator("id", { numeric: true });
 const bandingkan = (a: unknown, b: unknown, k: LaporanKolom): number => {
   if (kosong(a) || kosong(b))
     return kosong(a) === kosong(b) ? 0 : kosong(a) ? 1 : -1;
   if (k.tipe === "number") return (Number(a) || 0) - (Number(b) || 0);
-  return String(a).localeCompare(String(b), "id", { numeric: true });
+  return kolatorId.compare(String(a), String(b));
 };
 
 // ── Filter kolom ──
-const nilaiUnik = computed<Record<string, string[]>>(() => {
-  const hasil: Record<string, string[]> = {};
-  for (const k of props.columns) {
-    const peta = new Map<string, unknown>();
-    for (const r of props.items) {
-      const t = teks(r, k);
-      if (!peta.has(t)) peta.set(t, baca(r, k.key));
-    }
-    hasil[k.key] = [...peta.entries()]
-      .sort((x, y) => bandingkan(x[1], y[1], k))
-      .map((e) => e[0]);
-  }
-  return hasil;
+// Nilai unik dihitung per kolom saat dropdown filternya dibuka, bukan semua kolom sekaligus.
+// Cache dibuang tiap data atau definisi kolom berubah.
+const cacheUnik = computed<Record<string, string[]>>(() => {
+  void props.items;
+  void props.columns;
+  return {};
 });
+const nilaiUnikKolom = (key: string): string[] => {
+  const cache = cacheUnik.value;
+  if (cache[key]) return cache[key];
+  const k = props.columns.find((c) => c.key === key);
+  if (!k) return [];
+  const peta = new Map<string, unknown>();
+  for (const r of props.items) {
+    const t = teks(r, k);
+    if (!peta.has(t)) peta.set(t, baca(r, k.key));
+  }
+  return (cache[key] = [...peta.entries()]
+    .sort((x, y) => bandingkan(x[1], y[1], k))
+    .map((e) => e[0]));
+};
 
 const adaFilter = (key: string) => (sembunyiKolom.value[key]?.size ?? 0) > 0;
 const jumlahFilterAktif = computed(
@@ -525,7 +544,7 @@ const cariDropdown = ref<Record<string, string>>({});
 
 const nilaiDropdown = (key: string): string[] => {
   const q = (cariDropdown.value[key] ?? "").toLowerCase();
-  const semua = nilaiUnik.value[key] ?? [];
+  const semua = nilaiUnikKolom(key);
   return q ? semua.filter((v) => v.toLowerCase().includes(q)) : semua;
 };
 const setSembunyi = (key: string, s: Set<string>) => {
@@ -541,7 +560,7 @@ const toggleNilai = (key: string, val: string) => {
 const onCariDropdown = (key: string, q: string) => {
   cariDropdown.value = { ...cariDropdown.value, [key]: q };
   const kecil = q.toLowerCase();
-  const semua = nilaiUnik.value[key] ?? [];
+  const semua = nilaiUnikKolom(key);
   setSembunyi(
     key,
     kecil
@@ -554,7 +573,7 @@ const tampilkanSemua = (key: string) => {
   setSembunyi(key, new Set());
 };
 const sembunyikanSemua = (key: string) => {
-  setSembunyi(key, new Set(nilaiUnik.value[key] ?? []));
+  setSembunyi(key, new Set(nilaiUnikKolom(key)));
 };
 const bukaFilter = (key: string, e: MouseEvent) => {
   if (kolomAktif.value === key) {
@@ -790,11 +809,18 @@ const labelTotal = computed(
 const footerExtra = computed<LaporanFooterTambahan[]>(
   () => props.footerTambahan?.(totalKolom.value) ?? [],
 );
-const fmtDesimal = (v: number, d: number) =>
-  new Intl.NumberFormat("id-ID", {
-    minimumFractionDigits: d,
-    maximumFractionDigits: d,
-  }).format(v);
+const formatterDesimal = new Map<number, Intl.NumberFormat>();
+const fmtDesimal = (v: number, d: number) => {
+  let f = formatterDesimal.get(d);
+  if (!f) {
+    f = new Intl.NumberFormat("id-ID", {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d,
+    });
+    formatterDesimal.set(d, f);
+  }
+  return f.format(v);
+};
 
 // ── Pilih baris ──
 const onKlikBaris = (r: T) => {
@@ -1471,7 +1497,7 @@ defineExpose({
         />
         <div class="lp-dd-hint">
           {{ nilaiDropdown(kolomAktif).length }} dari
-          {{ nilaiUnik[kolomAktif]?.length ?? 0 }} nilai ditampilkan
+          {{ nilaiUnikKolom(kolomAktif).length }} nilai ditampilkan
         </div>
         <div class="lp-dd-actions">
           <button type="button" @click="tampilkanSemua(kolomAktif)">

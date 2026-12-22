@@ -10,6 +10,7 @@ import {
   IconCheck,
   IconClock,
 } from "@tabler/icons-vue";
+import { kirimDenganAlasan } from "@/utils/koreksiAlasan";
 import api from "@/services/api";
 import { formatTanggal } from "@/utils/dateFormat";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
@@ -138,7 +139,11 @@ const handleDelete = async (item?: any) => {
   if (!nomor) return;
   if (!confirm(`Hapus data LHK Cetak Mesin nomor ${nomor}?`)) return;
   try {
-    await api.delete(`/mmt/lhk/mesin-cetak/${encodeURIComponent(nomor)}`);
+    await kirimDenganAlasan((alasan) =>
+      api.delete(`/mmt/lhk/mesin-cetak/${encodeURIComponent(nomor)}`, {
+        params: alasan ? { alasan } : undefined,
+      }),
+    );
     toast.success(`LHK Cetak Mesin ${nomor} berhasil dihapus.`);
     fetchData();
   } catch (err: any) {
@@ -291,6 +296,13 @@ const handleExportDetailExcel = async () => {
     isExporting.value = false;
   }
 };
+
+// LHK yang diubah setelah masuk approval dan belum ditarik ulang admin
+const diubahSetelahApproval = (item: any) =>
+  Number((item?.raw || item)?.Koreksi_Belum || 0) > 0;
+
+const rowPropsFn = (data: any) =>
+  diubahSetelahApproval(data?.item) ? { class: "row-koreksi" } : {};
 </script>
 
 <template>
@@ -304,6 +316,7 @@ const handleExportDetailExcel = async () => {
     :is-loading="isLoading"
     v-model:selected="selected"
     :show-expand="true"
+    :row-props-fn="rowPropsFn"
     :expanded="expanded"
     @update:expanded="onUpdateExpanded"
     :can-insert="canInsert"
@@ -384,6 +397,16 @@ const handleExportDetailExcel = async () => {
       <span class="font-monospace font-weight-bold text-primary">
         {{ (item.raw || item).Nomor }}
       </span>
+      <v-chip
+        v-if="diubahSetelahApproval(item)"
+        size="x-small"
+        color="orange-darken-2"
+        variant="flat"
+        class="ml-2 font-weight-bold"
+        title="LHK ini diubah setelah masuk LHK Approval Cetak dan belum ditarik ulang admin."
+      >
+        DIUBAH
+      </v-chip>
     </template>
 
     <!-- Kolom Nomor SPK -->
@@ -586,6 +609,9 @@ const handleExportDetailExcel = async () => {
 </template>
 
 <style scoped>
+:deep(tr.row-koreksi > td) {
+  background: #fff3e0 !important;
+}
 .filter-group {
   display: flex;
   align-items: center;

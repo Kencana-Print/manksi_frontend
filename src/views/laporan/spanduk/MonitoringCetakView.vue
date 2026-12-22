@@ -6,22 +6,15 @@ import type {
   LaporanKolom,
   LaporanTableApi,
 } from "@/components/laporan/laporanTypes";
-import PerusahaanSearchModal from "@/components/lookups/PerusahaanSearchModal.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { formatTanggal } from "@/utils/dateFormat";
-import { IconPrinter, IconSearch, IconX } from "@tabler/icons-vue";
+import { IconPrinter } from "@tabler/icons-vue";
 import {
   monitoringCetakService,
   type MonitoringCetakRow,
 } from "@/services/laporan/spanduk/monitoringCetakService";
 
 const toast = useToast();
-
-// Bentuk item yang dikirim PerusahaanSearchModal (item mentah dari /lookups/perusahaan)
-interface PerusahaanPilihan {
-  perush_kode: string;
-  perush_nama: string;
-}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) =>
@@ -32,32 +25,14 @@ const sekarang = new Date();
 const filterState = ref({
   dtAwal: ymd(new Date(sekarang.getFullYear(), sekarang.getMonth(), 1)),
   dtAkhir: ymd(sekarang),
-  perusahaanKode: "",
-  perusahaanNama: "",
 });
-const showPerusahaan = ref(false);
-
-const onPerusahaanDipilih = (p: PerusahaanPilihan) => {
-  filterState.value = {
-    ...filterState.value,
-    perusahaanKode: p.perush_kode,
-    perusahaanNama: p.perush_nama,
-  };
-};
-const kosongkanPerusahaan = () => {
-  filterState.value = {
-    ...filterState.value,
-    perusahaanKode: "",
-    perusahaanNama: "",
-  };
-};
 
 // Periode saat data diambil; dipakai judul dan nama file Excel agar tidak
 // berbeda dari isi tabel bila user mengubah tanggal tanpa menekan Refresh
 const periodeTampil = ref({ awal: "", akhir: "" });
 
 const muatData = async (): Promise<MonitoringCetakRow[]> => {
-  const { dtAwal, dtAkhir, perusahaanKode } = filterState.value;
+  const { dtAwal, dtAkhir } = filterState.value;
   if (!dtAwal || !dtAkhir) {
     toast.warning("Periode tanggal harus diisi.");
     return [];
@@ -69,7 +44,6 @@ const muatData = async (): Promise<MonitoringCetakRow[]> => {
   const res = await monitoringCetakService.getBrowse({
     tglAwal: dtAwal,
     tglAkhir: dtAkhir,
-    perusahaan: perusahaanKode || undefined,
   });
   periodeTampil.value = { awal: dtAwal, akhir: dtAkhir };
   return res.data?.data ?? [];
@@ -206,44 +180,6 @@ const onExport = () => {
         <span class="f-sep">s.d</span>
         <input type="date" v-model="filterState.dtAkhir" class="f-inp" />
       </div>
-
-      <div class="f-group">
-        <span class="f-label">Perusahaan</span>
-        <input
-          :value="filterState.perusahaanKode"
-          readonly
-          placeholder="Semua"
-          class="f-inp f-kode"
-          @click="showPerusahaan = true"
-        />
-        <button
-          type="button"
-          class="f-ic"
-          title="Pilih perusahaan"
-          @click="showPerusahaan = true"
-        >
-          <IconSearch :size="14" :stroke-width="1.8" />
-        </button>
-        <input
-          :value="filterState.perusahaanNama"
-          readonly
-          class="f-inp f-nama"
-        />
-        <button
-          v-if="filterState.perusahaanKode"
-          type="button"
-          class="f-ic"
-          title="Kosongkan perusahaan"
-          @click="kosongkanPerusahaan"
-        >
-          <IconX :size="14" :stroke-width="1.8" />
-        </button>
-      </div>
-
-      <PerusahaanSearchModal
-        v-model="showPerusahaan"
-        @selected="onPerusahaanDipilih"
-      />
     </template>
   </LaporanTable>
 </template>

@@ -247,7 +247,6 @@ const kolom = computed<LaporanKolom[]>(() => {
 
 const tableRef = ref<LaporanTableApi | null>(null);
 
-// Klik nomor SPK membuka preview SPK (seperti sistem MMT lama)
 const onCellClick = (row: MonitoringLmkpMmtRow, key: string) => {
     if (key !== "NOMOR") return;
     const spk = (row.NOMOR || "").trim();
@@ -621,17 +620,6 @@ const exportLacakToExcel = async () => {
                     </option>
                 </select>
             </div>
-
-            <div
-                class="d-flex align-center text-grey-darken-1 ga-1 ml-2"
-                style="font-size: 11px"
-            >
-                <IconInfoCircle :size="14" class="text-info" />
-                <span
-                    >Klik nomor SPK untuk preview SPK. Pilih baris lalu klik
-                    Lacak untuk lihat data LHK.</span
-                >
-            </div>
         </template>
     </LaporanTable>
 
@@ -642,7 +630,12 @@ const exportLacakToExcel = async () => {
     />
 
     <!-- Dialog Lacak: data LHK dari nomor SPK baris terpilih -->
-    <v-dialog v-model="showLacakDialog" width="980" scrollable max-width="95vw">
+    <v-dialog
+        v-model="showLacakDialog"
+        width="1400"
+        scrollable
+        max-width="96vw"
+    >
         <v-card>
             <v-card-title class="d-flex align-center justify-space-between">
                 <span>Lacak Proses — {{ lacakSpk }}</span>
@@ -785,7 +778,9 @@ const exportLacakToExcel = async () => {
                                             <th>Tanggal</th>
                                             <th>Customer</th>
                                             <th>Gudang Asal</th>
-                                            <th class="text-right">Realisasi</th>
+                                            <th class="text-right">
+                                                Realisasi
+                                            </th>
                                             <th>Status</th>
                                         </tr>
                                     </thead>
@@ -822,7 +817,9 @@ const exportLacakToExcel = async () => {
                                             <th>Shift</th>
                                             <th>Operator / Supplier</th>
                                             <th>Mesin / Sumber</th>
-                                            <th class="text-right">Realisasi</th>
+                                            <th class="text-right">
+                                                Realisasi
+                                            </th>
                                             <th class="text-right">Kurang</th>
                                             <th>Status</th>
                                         </tr>

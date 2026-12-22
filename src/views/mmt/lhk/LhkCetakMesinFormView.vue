@@ -840,6 +840,7 @@ import MesinLookupView from "@/modal/MesinLookupModal.vue";
 import SpkLookupView from "@/modal/SpkMesinLookupModal.vue";
 import MaklonLookupView from "@/modal/MaklonLookupModal.vue";
 import { useAuthStore } from "@/stores/authStore";
+import { kirimDenganAlasan } from "@/utils/koreksiAlasan";
 import {
   IconSearch,
   IconTrash,
@@ -1098,7 +1099,15 @@ const {
       existingNomor: isEditMode.value ? formData.value.nomor : null,
     };
 
-    const res = await api.post("/mmt/lhk-cetak", payload);
+    const res = await kirimDenganAlasan((alasan) =>
+      api.post("/mmt/lhk-cetak", {
+        ...payload,
+        header: {
+          ...(payload as any).header,
+          ...(alasan ? { alasan_koreksi: alasan } : {}),
+        },
+      }),
+    );
     const resBody = res.data;
 
     const afalInfo = resBody.afalData || resBody.data?.afalData;
@@ -2460,7 +2469,15 @@ const handleApprove = async () => {
       existingNomor: formData.value.nomor,
     };
 
-    const response = await api.post("/mmt/lhk-cetak", payload);
+    const response = await kirimDenganAlasan((alasan) =>
+      api.post("/mmt/lhk-cetak", {
+        ...payload,
+        header: {
+          ...(payload as any).header,
+          ...(alasan ? { alasan_koreksi: alasan } : {}),
+        },
+      }),
+    );
     if (response.data.success) {
       toast.success("LHK Berhasil di-ACC.");
       router.push("/mmt/lhk/mesin-cetak");

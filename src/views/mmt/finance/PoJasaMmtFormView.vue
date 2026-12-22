@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import BaseForm from "@/components/BaseForm.vue";
 import { useForm } from "@/composables/useForm";
@@ -15,33 +15,21 @@ import {
     IconPrinter,
 } from "@tabler/icons-vue";
 import api from "@/services/api";
-import { useAuthStore } from "@/stores/authStore";
 
 import SpkLookupModal from "@/modal/SpkLookupModal.vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 
 const route = useRoute();
 const router = useRouter();
-const authStore = useAuthStore();
 
-// Cabang PO Jasa MMT: HQ/FINANCE bebas memilih; user cabang P05/MMT (grup MMT) memilih
-// di P05/P02/MT1; cabang lain hanya cabangnya sendiri. Server menegakkan aturan yang sama.
-const CABANG_MMT = ["P05", "MT1"];
-const userCabNorm = computed(() => {
-    const c = (authStore.user?.cabang || "").trim().toUpperCase();
-    return c === "MMT" ? "P05" : c;
-});
-const isHQ = computed(() => {
-    if (String(authStore.user?.bagian || "").toUpperCase() === "FINANCE")
-        return true;
-    const c = userCabNorm.value;
-    return !c || c === "ALL" || c === "ADMIN" || c.startsWith("HO");
-});
-const cabangBoleh = computed(() => {
-    if (isHQ.value) return CABANG_MMT;
-    if (userCabNorm.value === "P05") return ["P05", "P02", "MT1"];
-    return CABANG_MMT.includes(userCabNorm.value) ? [userCabNorm.value] : [];
-});
+// Cabang PO Jasa MMT dikunci di P05.
+const cabangBoleh = computed(() => ["P05"]);
+// PO lama dengan cabang lain tetap tampil apa adanya (pilihan dikunci, tidak bisa diganti)
+const cabangTampil = computed(() =>
+    formData.value.cab && formData.value.cab !== "P05"
+        ? [formData.value.cab]
+        : ["P05"],
+);
 
 type Satuan = "M2" | "PCS" | "TITIK";
 
@@ -133,12 +121,8 @@ const xminta5 = ref<"WAIT" | "ACC" | "TOLAK" | "">("");
 const xurut5 = ref(0);
 const zCloseDate = ref<string | null>(null);
 
-// Cabang awal PO baru: cabang user bila boleh, selain itu pilihan pertama yang boleh
-if (!cabangBoleh.value.includes(initialData.cab)) {
-    initialData.cab = cabangBoleh.value.includes(userCabNorm.value)
-        ? userCabNorm.value
-        : (cabangBoleh.value[0] ?? initialData.cab);
-}
+// Cabang PO baru selalu P05
+initialData.cab = "P05";
 
 // Gudang asal: daftar gudang terkait MMT dari master gudang (server)
 const gudangAsalList = ref<{ Kode: string; Nama: string }[]>([]);
@@ -285,6 +269,7 @@ const {
             };
         });
 
+        rekeningTerkunci.value = !!data.rekeningTerkunci;
         return {
             nomor: h.poe_nomor,
             tanggal: tgl(h.poe_tanggal),
@@ -399,6 +384,84 @@ const handleSpkSelect = async (payload: any) => {
     }
 };
 
+// Rekening dikosongkan server untuk bagian yang tidak berwenang; tampilkan keterangannya agar tidak membingungkan
+const rekeningTerkunci = ref(false);
+const rekeningTampil = computed(() =>
+    rekeningTerkunci.value && formData.value.supKode
+        ? "(Disembunyikan)"
+        : formData.value.supRekening,
+);
+
+// --- Cari mitra berdasarkan nama (ketik di kolom Mitra) ---
+// Teks yang diketik bukan data: kode mitra baru terisi setelah memilih dari hasil master supplier.
+const supQuery = ref("");
+const supHasil = ref<any[]>([]);
+const supBuka = ref(false);
+const supMencari = ref(false);
+let supTimer: ReturnType<typeof setTimeout> | null = null;
+let supSeq = 0;
+
+watch(
+    () => formData.value.supNama,
+    (n) => {
+        supQuery.value = n || "";
+    },
+    { immediate: true },
+);
+
+const cariSupplier = async (q: string) => {
+    const seq = ++supSeq;
+    supMencari.value = true;
+    try {
+        const res = await api.get("/lookups/supplier", {
+            params: { q, page: 1, limit: 30 },
+        });
+        if (seq !== supSeq) return; // hasil ketikan lama diabaikan
+        const baris: any[] = res.data?.data?.items ?? [];
+        // Satu supplier tampil sekali (supplier dengan banyak rekening dipilih lewat tombol cari)
+        const sudah = new Set<string>();
+        supHasil.value = baris.filter((b) =>
+            sudah.has(b.Kode) ? false : (sudah.add(b.Kode), true),
+        );
+    } catch {
+        if (seq === supSeq) supHasil.value = [];
+    } finally {
+        if (seq === supSeq) supMencari.value = false;
+    }
+};
+
+const onKetikMitra = (e: Event) => {
+    if (isFormReadOnly.value) return;
+    const q = (e.target as HTMLInputElement).value;
+    supQuery.value = q;
+    // Mengetik membatalkan pilihan sebelumnya: mitra wajib dari master
+    formData.value.supKode = "";
+    formData.value.supNama = "";
+    formData.value.supAlamat = "";
+    formData.value.supRekening = "";
+    supBuka.value = true;
+    if (supTimer) clearTimeout(supTimer);
+    if (q.trim().length < 2) {
+        supHasil.value = [];
+        return;
+    }
+    supTimer = setTimeout(() => cariSupplier(q.trim()), 300);
+};
+
+const pilihMitraDariHasil = (sup: any) => {
+    handleSupplierSelect(sup);
+    supBuka.value = false;
+};
+
+const tutupHasilMitra = () => {
+    // Beri waktu klik pada hasil sebelum daftar ditutup
+    setTimeout(() => {
+        supBuka.value = false;
+        if (!formData.value.supKode)
+            supQuery.value = formData.value.supNama || "";
+    }, 150);
+};
+
 // --- Handlers Mitra ---
 const openSupplierSearch = () => {
     if (isFormReadOnly.value) return;
@@ -418,6 +481,7 @@ const handleSupplierSelect = (sup: any) => {
     formData.value.supNama = sup.Nama || sup.nama || "";
     formData.value.supAlamat = sup.Alamat || sup.alamat || "";
     formData.value.supRekening = fmtRekening(sup);
+    rekeningTerkunci.value = !!sup.RekeningTerkunci;
     isSupplierModalVisible.value = false;
 };
 
@@ -541,10 +605,11 @@ onUnmounted(() => {
                         <select
                             v-model="formData.cab"
                             class="inp flex-1"
-                            :disabled="isFormReadOnly"
+                            disabled
+                            title="Cabang PO Jasa MMT dikunci di P05"
                         >
                             <option
-                                v-for="c in cabangBoleh"
+                                v-for="c in cabangTampil"
                                 :key="c"
                                 :value="c"
                             >
@@ -583,14 +648,43 @@ onUnmounted(() => {
 
                     <div class="fr">
                         <label class="lbl">Mitra</label>
-                        <div class="igrp flex-1">
+                        <div class="igrp flex-1 mitra-wrap">
                             <input
-                                :value="formData.supNama"
-                                class="inp ro"
-                                readonly
-                                placeholder="Pilih mitra dari master"
-                                @click="openSupplierSearch"
+                                :value="supQuery"
+                                class="inp"
+                                :disabled="isFormReadOnly"
+                                autocomplete="off"
+                                placeholder="Ketik nama mitra, atau tekan tombol cari"
+                                @input="onKetikMitra"
+                                @focus="supBuka = supQuery.trim().length >= 2"
+                                @blur="tutupHasilMitra"
+                                @keydown.esc="supBuka = false"
                             />
+                            <div v-if="supBuka" class="mitra-hasil">
+                                <div v-if="supMencari" class="mitra-info">
+                                    Mencari...
+                                </div>
+                                <div
+                                    v-else-if="supHasil.length === 0"
+                                    class="mitra-info"
+                                >
+                                    Tidak ada mitra bernama "{{ supQuery }}"
+                                </div>
+                                <div
+                                    v-for="m in supHasil"
+                                    :key="m.Kode"
+                                    class="mitra-item"
+                                    @mousedown.prevent="pilihMitraDariHasil(m)"
+                                >
+                                    <span class="mitra-nama">{{ m.Nama }}</span>
+                                    <span class="mitra-kode">
+                                        {{ m.Kode
+                                        }}<template v-if="m.Kota">
+                                            · {{ m.Kota }}</template
+                                        >
+                                    </span>
+                                </div>
+                            </div>
                             <button
                                 type="button"
                                 class="blkp"
@@ -616,9 +710,13 @@ onUnmounted(() => {
                     <div class="fr">
                         <label class="lbl">Rekening</label>
                         <input
-                            :value="formData.supRekening"
+                            :value="rekeningTampil"
                             readonly
                             class="inp ro flex-1"
+                            :class="{
+                                'rek-terkunci':
+                                    rekeningTerkunci && formData.supKode,
+                            }"
                             placeholder="Rekening Mitra"
                         />
                     </div>
@@ -1093,6 +1191,49 @@ onUnmounted(() => {
     overflow: hidden;
     min-width: 0;
     box-sizing: border-box;
+}
+.rek-terkunci {
+    color: #9e9e9e;
+    font-style: italic;
+}
+.igrp.mitra-wrap {
+    position: relative;
+    overflow: visible; /* daftar hasil keluar dari kotak input */
+}
+.mitra-hasil {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 50;
+    max-height: 260px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #bdbdbd;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+.mitra-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 8px;
+    cursor: pointer;
+    font-size: 11px;
+}
+.mitra-item:hover {
+    background: #e3f2fd;
+}
+.mitra-nama {
+    font-weight: 700;
+}
+.mitra-kode {
+    color: #757575;
+    white-space: nowrap;
+}
+.mitra-info {
+    padding: 6px 8px;
+    font-size: 11px;
+    color: #757575;
 }
 .igrp .inp {
     border: none;

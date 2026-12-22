@@ -3,6 +3,8 @@
     <router-view />
   </component>
 
+  <AlasanKoreksiDialog />
+
   <v-snackbar v-model="needRefresh" :timeout="-1" location="bottom">
     Versi baru tersedia.
     <template #actions>
@@ -36,6 +38,7 @@ import DefaultLayout from "@/layouts/DefaultLayout.vue";
 import BlankLayout from "@/layouts/BlankLayout.vue";
 import AuthLayout from "@/layouts/AuthLayout.vue";
 import { usePwaUpdate } from "@/composables/usePwaUpdate";
+import AlasanKoreksiDialog from "@/components/dialogs/AlasanKoreksiDialog.vue";
 
 const route = useRoute();
 

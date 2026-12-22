@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 
 export interface ExcelColumn {
@@ -46,7 +46,9 @@ export const exportExcel = async (
   filename: string,
   sheets: ExcelSheetConfig[],
 ): Promise<void> => {
-  const wb = new ExcelJS.Workbook();
+  // exceljs ~900 KB: dimuat saat export saja, bukan saat layar laporan dibuka
+  const { default: ExcelJSLib } = await import("exceljs");
+  const wb = new ExcelJSLib.Workbook();
   wb.creator = "MANKSI ERP";
   wb.created = new Date();
 

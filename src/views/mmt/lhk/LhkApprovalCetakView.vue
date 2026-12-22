@@ -44,12 +44,6 @@ const headers = [
         width: "110px",
         align: "end" as const,
     },
-    {
-        title: "Lengkap",
-        key: "Lengkap",
-        width: "95px",
-        align: "center" as const,
-    },
 ];
 
 const detailHeaders = [
@@ -415,6 +409,13 @@ const handleExportExcel = async () => {
         toast.error("Gagal melakukan export excel");
     }
 };
+
+// Baris yang LHK Mesinnya berubah dan menunggu admin menyesuaikan approval
+const perluDisesuaikan = (item: any) =>
+    Number((item?.raw || item)?.Koreksi_Belum || 0) > 0;
+
+const rowPropsFn = (data: any) =>
+    perluDisesuaikan(data?.item) ? { class: "row-koreksi" } : {};
 </script>
 
 <template>
@@ -431,6 +432,7 @@ const handleExportExcel = async () => {
         :can-delete="canDelete"
         :can-export="canExport"
         show-expand
+        :row-props-fn="rowPropsFn"
         v-model:expanded="expanded"
         @update:expanded="onUpdateExpanded"
         @refresh="fetchData"
@@ -485,25 +487,29 @@ const handleExportExcel = async () => {
                 </v-select>
             </div>
 
-            <!-- Indikator Belum Lengkap -->
             <div class="d-flex align-center ga-1 ml-3" style="font-size: 10px">
-                <span class="badge-red-indicator"></span>
-                <span class="text-grey-darken-1">Merah = Belum Lengkap</span>
+                <span class="badge-orange-indicator"></span>
+                <span class="text-grey-darken-1"
+                    >Oranye = LHK Mesin berubah, perlu disesuaikan</span
+                >
             </div>
         </template>
 
         <!-- CUSTOM ROW CELLS -->
         <template #item.Nomor="{ item }">
-            <span
-                :class="[
-                    'font-weight-medium',
-                    (item.raw || item).Lengkap !== 'Y'
-                        ? 'text-red font-weight-bold'
-                        : '',
-                ]"
-            >
+            <span class="font-weight-medium">
                 {{ (item.raw || item).Nomor }}
             </span>
+            <v-chip
+                v-if="perluDisesuaikan(item)"
+                size="x-small"
+                color="orange-darken-2"
+                variant="flat"
+                class="ml-2 font-weight-bold"
+                title="LHK Mesin yang dipakai approval ini diubah operator. Tarik ulang LHK Mesin tersebut di approval ini."
+            >
+                PERLU DISESUAIKAN
+            </v-chip>
         </template>
 
         <template #item.Tanggal="{ item }">
@@ -521,19 +527,6 @@ const handleExportExcel = async () => {
                 }}
                 m²
             </span>
-        </template>
-
-        <template #item.Lengkap="{ item }">
-            <v-chip
-                size="x-small"
-                :color="
-                    (item.raw || item).Lengkap === 'Y' ? 'success' : 'error'
-                "
-                class="font-weight-bold"
-                variant="flat"
-            >
-                {{ (item.raw || item).Lengkap === "Y" ? "LENGKAP" : "BELUM" }}
-            </v-chip>
         </template>
 
         <!-- EXPANDED CONTENT: DETAIL SPK PER LHK -->
@@ -595,6 +588,16 @@ const handleExportExcel = async () => {
 </template>
 
 <style scoped>
+.badge-orange-indicator {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: #fb8c00;
+}
+:deep(tr.row-koreksi > td) {
+    background: #fff3e0 !important;
+}
 .date-inp {
     height: 28px;
     border: 1px solid #dcdfe6;
@@ -615,13 +618,6 @@ const handleExportExcel = async () => {
 .filter-sep {
     font-size: 12px;
     color: #909399;
-}
-.badge-red-indicator {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    background-color: #ef4444;
-    border-radius: 2px;
 }
 .desktop-table {
     font-size: 11px;
