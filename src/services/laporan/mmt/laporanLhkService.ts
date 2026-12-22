@@ -75,6 +75,11 @@ export const laporanLhkService = {
       params: { spkNomor, jenis },
     });
   },
+  getLacakCetakMesin(spkNomor: string) {
+    return api.get<{ success: boolean; data: any }>("/mmt/laporan-lhk/lacak-cetak-mesin", {
+      params: { spkNomor },
+    });
+  },
   getLhkBySpk(spkNomor: string) {
     return api.get<{ success: boolean; data: LhkBySpkResponse }>("/mmt/laporan-lhk/by-spk", {
       params: { spkNomor },
