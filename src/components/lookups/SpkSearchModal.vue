@@ -22,17 +22,24 @@ const props = defineProps<{
     | "lhk-design"
     | "lhk-afdruk"
     | "lhk-hapus-plankan"
-    | "permintaan-driver";
+    | "permintaan-driver"
+    | "spk-bahan";
   cusKode?: string;
   perushKode?: string;
   divisi?: string | number;
+  bahan?: string;
 }>();
 const emit = defineEmits(["update:modelValue", "selected"]);
 
 const search = ref("");
 const items = ref<any[]>([]);
 const isLoading = ref(false);
-const MODE_DENGAN_JENIS = ["lhk-design", "lhk-afdruk", "lhk-hapus-plankan"];
+const MODE_DENGAN_JENIS = [
+  "lhk-design",
+  "lhk-afdruk",
+  "lhk-hapus-plankan",
+  "spk-bahan",
+];
 const tampilJenis = computed(() =>
   MODE_DENGAN_JENIS.includes(props.filterMode ?? ""),
 );
@@ -85,6 +92,7 @@ const fetchData = async () => {
         cusKode: props.cusKode ?? "",
         perushKode: props.perushKode ?? "",
         divisi: props.divisi ?? "",
+        bahan: props.bahan ?? "",
       },
     });
     items.value = res.data.data.items;
@@ -137,7 +145,11 @@ const selectItem = (item: any) => {
         <IconClipboardSearch :size="15" :stroke-width="1.7" color="white" />
         <span>Cari Data SPK</span>
         <span class="lookup-header-sub">{{
-          props.divisi ? `Divisi ${props.divisi}` : "Semua Divisi"
+          props.bahan
+            ? `Bahan ${props.bahan}`
+            : props.divisi
+              ? `Divisi ${props.divisi}`
+              : "Semua Divisi"
         }}</span>
         <v-spacer />
         <button class="lookup-close" @click="emit('update:modelValue', false)">

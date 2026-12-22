@@ -9,12 +9,15 @@ const isLoading = ref(true);
 interface DetailCetak {
   Kode: string;
 }
-const isSpanduk = computed(() =>
-  ((data.value?.details ?? []) as DetailCetak[]).some((d) =>
-    String(d.Kode ?? "")
-      .toUpperCase()
-      .startsWith("SB"),
-  ),
+const formatBaru = computed(() => Boolean(data.value?.header?.BahanKode));
+const isSpanduk = computed(
+  () =>
+    formatBaru.value ||
+    ((data.value?.details ?? []) as DetailCetak[]).some((d) =>
+      String(d.Kode ?? "")
+        .toUpperCase()
+        .startsWith("SB"),
+    ),
 );
 // Jabatan penerima: spanduk mengikuti Divisi yang dipilih di form (mis. "Helper Produksi P02")
 const jabatanPenerima = computed(() => {
@@ -77,9 +80,15 @@ onMounted(async () => {
           <td>Tanggal</td>
           <td>:</td>
           <td>{{ data.header.Tanggal }}</td>
-          <td>SPK</td>
+          <td>{{ formatBaru ? "Bahan" : "SPK" }}</td>
           <td>:</td>
-          <td>{{ data.header.SpkNomor }}</td>
+          <td>
+            {{
+              formatBaru
+                ? `${data.header.BahanKode} ${data.header.BahanNama}`
+                : data.header.SpkNomor
+            }}
+          </td>
         </tr>
         <tr>
           <td>Keterangan</td>
@@ -92,7 +101,7 @@ onMounted(async () => {
       </table>
 
       <!-- Detail Barang -->
-      <table class="detail-table">
+      <table v-if="!formatBaru" class="detail-table">
         <thead>
           <tr>
             <th width="30">No</th>
@@ -127,6 +136,48 @@ onMounted(async () => {
             </td>
             <td v-if="!isSpanduk">{{ item.Komponen }}</td>
             <td>{{ item.Keterangan }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table v-else class="detail-table">
+        <thead>
+          <tr>
+            <th width="30">No</th>
+            <th width="130">SPK / MAP</th>
+            <th>Nama SPK</th>
+            <th width="60" class="tr">Pcs</th>
+            <th width="90" class="tr">
+              Jumlah ({{ data.header.BahanSatuan }})
+            </th>
+            <th width="140">Keterangan</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(item, i) in data.details" :key="i">
+            <td class="tc">{{ Number(i) + 1 }}</td>
+            <td>{{ item.SpkNomor }}</td>
+            <td>{{ item.SpkNama }}</td>
+            <td class="tr">{{ Number(item.Pcs).toLocaleString("id-ID") }}</td>
+            <td class="tr fw">
+              {{ Number(item.Jumlah).toLocaleString("id-ID") }}
+            </td>
+            <td>{{ item.Keterangan }}</td>
+          </tr>
+          <tr>
+            <td colspan="4" class="tr fw">Total</td>
+            <td class="tr fw">
+              {{
+                data.details
+                  .reduce(
+                    (a: number, b: { Jumlah: number }) =>
+                      a + (Number(b.Jumlah) || 0),
+                    0,
+                  )
+                  .toLocaleString("id-ID")
+              }}
+            </td>
+            <td></td>
           </tr>
         </tbody>
       </table>

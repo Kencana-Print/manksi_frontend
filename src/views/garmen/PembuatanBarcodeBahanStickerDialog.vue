@@ -5,7 +5,13 @@ import { IconX, IconPrinter } from "@tabler/icons-vue";
 
 const props = defineProps<{
   modelValue: boolean;
-  barcodes: { kode: string; nama: string; barcode: string; jumlah: number }[];
+  barcodes: {
+    kode: string;
+    nama: string;
+    barcode: string;
+    jumlah: number;
+    satuan?: string;
+  }[];
   satuan?: string;
   tanggal?: string;
   po?: string;
@@ -165,7 +171,7 @@ const printBarcode = () => {
               </div>
               <div class="info-col">
                 <div class="info-qty">
-                  {{ formatQty(bc.jumlah) }} {{ satuan || "" }}
+                  {{ formatQty(bc.jumlah) }} {{ bc.satuan || satuan || "" }}
                 </div>
                 <div class="info-date">{{ formatDate(tanggal) }}</div>
                 <div v-if="po" class="info-po">{{ po }}</div>

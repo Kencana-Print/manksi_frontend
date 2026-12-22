@@ -65,6 +65,7 @@ const formatDateLocal = (value?: string | Date) => {
 
 // Cabang yang memakai tata cara Spanduk (harus sama dengan CABANG_SPANDUK di backend)
 const CABANG_SPANDUK = ["P02"];
+const PATH_FORM_SPANDUK = "/garmen/bahan-baku/minta-bahan/form-spanduk";
 const DIVISI_GARMEN = ["CUTING", "SUBLIM", "PROOF"];
 const DIVISI_SPANDUK = ["PROOF", "PRODUKSI P02", "PRODUKSI MITRA", "BATIK"];
 
@@ -111,6 +112,11 @@ const {
       route.params.nomor as string,
     );
     const h = res.data.data.header;
+    if (h.min_bhn_kode) {
+      router.replace(
+        `${PATH_FORM_SPANDUK}/${encodeURIComponent(route.params.nomor as string)}`,
+      );
+    }
     return {
       nomor: h.min_nomor,
       tanggal: formatDateLocal(h.min_tanggal),
@@ -212,6 +218,11 @@ onMounted(async () => {
     }
   } catch (e) {
     cabangOptions.value = ["P01", "P02", "P04", "P05"]; // Fallback
+  }
+
+  if (!isEditMode.value && isSpanduk.value) {
+    router.replace(PATH_FORM_SPANDUK);
+    return;
   }
 
   // --- 3. Muat data edit ---
@@ -389,7 +400,11 @@ watch(
 // Ganti cabang (mis. user HO-) mengubah tata cara: reset divisi dan isian yang bergantung SPK
 watch(isSpanduk, (spandukBaru) => {
   if (isEditMode.value) return;
-  formData.value.divisi = spandukBaru ? DIVISI_SPANDUK[0] : DIVISI_GARMEN[0];
+  if (spandukBaru) {
+    router.replace(PATH_FORM_SPANDUK);
+    return;
+  }
+  formData.value.divisi = DIVISI_GARMEN[0];
   formData.value.spk = "";
   formData.value.namaSpk = "";
   formData.value.jumlahSpk = 0;

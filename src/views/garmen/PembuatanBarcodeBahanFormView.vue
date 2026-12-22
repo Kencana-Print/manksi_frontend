@@ -343,8 +343,42 @@ const onReturSelected = (item: any) => processBpbOrRetur(item.Nomor);
 
 // --- LANGSUNG CETAK: incremental save per baris + auto print ---
 const showStickerDialog = ref(false);
-const printBatch = ref<Grid2Row[]>([]);
+type BatchRow = Grid2Row & { satuan?: string };
+const printBatch = ref<BatchRow[]>([]);
 const activeSatuan = ref("");
+
+// --- CEKLIS CETAK (kunci = string barcode, bukan indeks) ---
+const terpilih = ref<string[]>([]);
+
+const barisTerpilih = computed(() =>
+  grid2.value.filter((r) => r.kode && terpilih.value.includes(r.barcode)),
+);
+
+const semuaTerpilih = computed(() => {
+  const baris = grid2.value.filter((r) => r.kode);
+  return (
+    baris.length > 0 && baris.every((r) => terpilih.value.includes(r.barcode))
+  );
+});
+
+const toggleBaris = (barcode: string) => {
+  const i = terpilih.value.indexOf(barcode);
+  if (i >= 0) terpilih.value.splice(i, 1);
+  else terpilih.value.push(barcode);
+};
+
+const toggleSemua = () => {
+  terpilih.value = semuaTerpilih.value
+    ? []
+    : grid2.value.filter((r) => r.kode).map((r) => r.barcode);
+};
+
+// Satuan ikut per baris, karena satu batch bisa berisi beberapa bahan
+const bangunBatch = (rows: Grid2Row[]): BatchRow[] =>
+  rows.map((r) => ({
+    ...r,
+    satuan: grid1.value.find((g) => g.kode === r.kode)?.satuan || "",
+  }));
 
 const onJumlahBlur = async (idx: number) => {
   if (!langsungCetak.value) return;
@@ -395,8 +429,15 @@ const printAllBarcode = () => {
   if (grid2.value.length === 0) {
     return toast.warning("Belum ada barcode untuk dicetak.");
   }
-  activeSatuan.value = grid1.value[0]?.satuan || "";
-  printBatch.value = grid2.value.filter((r) => r.kode);
+  printBatch.value = bangunBatch(grid2.value.filter((r) => r.kode));
+  showStickerDialog.value = true;
+};
+
+const printTerpilih = () => {
+  if (barisTerpilih.value.length === 0) {
+    return toast.warning("Ceklis dulu barcode yang mau dicetak.");
+  }
+  printBatch.value = bangunBatch(barisTerpilih.value);
   showStickerDialog.value = true;
 };
 
@@ -701,6 +742,16 @@ const onJumlahEnter = (idx: number) => {
         <button type="button" class="btn-print-all" @click="printAllBarcode">
           <IconPrinter :size="14" class="mr-1" /> Cetak Semua Barcode
         </button>
+        <button
+          type="button"
+          class="btn-print-all mt-1"
+          :disabled="barisTerpilih.length === 0"
+          @click="printTerpilih"
+        >
+          <IconPrinter :size="14" class="mr-1" /> Cetak Terpilih ({{
+            barisTerpilih.length
+          }})
+        </button>
       </div>
     </template>
 
@@ -794,6 +845,14 @@ const onJumlahEnter = (idx: number) => {
           <table class="gt">
             <thead>
               <tr>
+                <th style="width: 28px" class="tc">
+                  <input
+                    type="checkbox"
+                    :checked="semuaTerpilih"
+                    title="Pilih semua"
+                    @change="toggleSemua"
+                  />
+                </th>
                 <th style="width: 32px" class="tc">No</th>
                 <th style="width: 90px">Kode</th>
                 <th>Nama Barang</th>
@@ -803,7 +862,14 @@ const onJumlahEnter = (idx: number) => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(row, idx) in grid2" :key="idx">
+              <tr v-for="(row, idx) in grid2" :key="row.barcode || idx">
+                <td class="tc">
+                  <input
+                    type="checkbox"
+                    :checked="terpilih.includes(row.barcode)"
+                    @change="toggleBaris(row.barcode)"
+                  />
+                </td>
                 <td class="tc gt-lbl">{{ row.no }}</td>
                 <td class="px-1">{{ row.kode }}</td>
                 <td class="px-1" :title="row.nama">{{ row.nama }}</td>
@@ -833,7 +899,7 @@ const onJumlahEnter = (idx: number) => {
                 </td>
               </tr>
               <tr v-if="grid2.length === 0">
-                <td colspan="6" class="empty-row">
+                <td colspan="7" class="empty-row">
                   Isi kolom <strong>Roll</strong> di tabel atas untuk
                   menghasilkan barcode.
                 </td>
@@ -1019,6 +1085,10 @@ const onJumlahEnter = (idx: number) => {
 }
 .btn-print-all:hover {
   background: #c8e6c9;
+}
+.btn-print-all:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .tbl-header {
