@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from "vue";
 import api from "@/services/api";
+import { useAuthStore } from "@/stores/authStore";
 import { IconTruck, IconSearch, IconDatabaseOff } from "@tabler/icons-vue";
 
 const props = defineProps<{
@@ -8,6 +9,12 @@ const props = defineProps<{
   jenis?: string;
 }>();
 const emit = defineEmits(["update:modelValue", "selected"]);
+
+const authStore = useAuthStore();
+// Tanpa hak lihat supplier: hanya kode dan kota (backend juga mengosongkan nama)
+const canLihatSup = computed(
+  () => Number(authStore.user?.flags?.lihatSup) === 1,
+);
 
 const search = ref("");
 const items = ref<any[]>([]);
@@ -120,7 +127,11 @@ const selectItem = (item: any) => {
           :value="search"
           @input="onSearch(($event.target as HTMLInputElement).value)"
           type="text"
-          placeholder="Cari kode atau nama supplier..."
+          :placeholder="
+            canLihatSup
+              ? 'Cari kode atau nama supplier...'
+              : 'Cari kode atau kota supplier...'
+          "
           class="search-input"
           autofocus
         />
@@ -144,8 +155,8 @@ const selectItem = (item: any) => {
           <thead>
             <tr>
               <th style="width: 100px">KODE</th>
-              <th>NAMA SUPPLIER</th>
-              <th>ALAMAT</th>
+              <th v-if="canLihatSup">NAMA SUPPLIER</th>
+              <th v-if="canLihatSup">ALAMAT</th>
               <th style="width: 120px">KOTA</th>
               <template v-if="adaRekening">
                 <th style="width: 120px">BANK</th>
@@ -166,10 +177,12 @@ const selectItem = (item: any) => {
               @click="selectItem(item)"
             >
               <td class="td-kode">{{ isLanjutan(idx) ? "" : item.Kode }}</td>
-              <td class="font-weight-bold">
+              <td v-if="canLihatSup" class="font-weight-bold">
                 {{ isLanjutan(idx) ? "" : item.Nama }}
               </td>
-              <td>{{ isLanjutan(idx) ? "" : item.Alamat || "-" }}</td>
+              <td v-if="canLihatSup">
+                {{ isLanjutan(idx) ? "" : item.Alamat || "-" }}
+              </td>
               <td>{{ isLanjutan(idx) ? "" : item.Kota || "-" }}</td>
               <template v-if="adaRekening">
                 <td>{{ item.Bank || "-" }}</td>
