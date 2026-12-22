@@ -446,16 +446,26 @@ const detailHeaders = [
 ];
 
 // ── Filter state restore ───────────────────────────────────────────────
+// Cabang tersimpan hanya dipulihkan saat halaman pertama dibuka. Tabel garmen dan tabel MMT
+// memakai kunci simpan yang sama; tanpa batas ini, ganti cabang dari P05 membuat tabel baru
+// memulihkan "P05" lagi dan pilihan user terpental kembali.
+let bolehPulihCab = true;
 const onFilterStateRestored = (saved: Record<string, any>) => {
   if (saved.tglAwal) filterState.value.tglAwal = saved.tglAwal;
   if (saved.tglAkhir) filterState.value.tglAkhir = saved.tglAkhir;
   // Nilai lama (mis. "ALL") diabaikan; query ?cab= dari redirect menang.
-  if (!cabLocked.value && cabangBoleh.value.includes(saved.cab) && !route.query.cab)
+  if (
+    bolehPulihCab &&
+    !cabLocked.value &&
+    cabangBoleh.value.includes(saved.cab) &&
+    !route.query.cab
+  )
     filterState.value.cab = saved.cab;
 };
 
 // ── Lifecycle ──────────────────────────────────────────────────────────
 onMounted(async () => {
+  bolehPulihCab = false; // child sudah selesai memulihkan state saat mount
   if (!isMmt.value) await fetchData();
 });
 
