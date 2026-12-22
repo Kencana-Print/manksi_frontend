@@ -121,6 +121,7 @@ const baseHeaders = [
   { title: "Jenis", key: "Jenis", width: "100px" },
   { title: "Tanggal", key: "Tanggal", width: "90px" },
   { title: "Jam", key: "Jam", width: "75px" },
+  { title: "Status", key: "Tahap", width: "100px" },
   { title: "Cab", key: "Cab", width: "60px" },
   { title: "Gdg Peminta", key: "GdgPeminta", width: "120px" },
   { title: "Divisi", key: "Divisi", width: "90px" },
@@ -128,7 +129,6 @@ const baseHeaders = [
   { title: "Nama SPK", key: "NamaSpk", minWidth: "160px" },
   { title: "Jml SPK", key: "JmlSpk", width: "80px", align: "end" },
   { title: "Keterangan", key: "Keterangan", minWidth: "130px" },
-  { title: "Status", key: "Status", width: "90px" },
   { title: "Alasan Close", key: "AlasanClose", minWidth: "120px" },
   { title: "Permintaan Pembelian", key: "PermintaanBeli", minWidth: "150px" },
   { title: "Approve", key: "Approve", width: "80px", align: "center" },
@@ -150,14 +150,39 @@ const headers = computed(() => {
   return list;
 });
 
+// Warna teks baris mengikuti tahap: OPEN merah, tahap berjalan biru.
+const TAHAP_BERJALAN = ["PROSES", "SEBAGIAN", "PR", "PC", "PO", "BPB"];
 const handleRowProps = (data: any) => {
   const item = data.item?.raw || data.item;
-  if (item.Status === "OPEN")
+  if (item.Tahap === "OPEN")
     return { style: "color:#d32f2f!important;font-weight:600" };
-  if (item.Status === "PROSES")
+  if (TAHAP_BERJALAN.includes(item.Tahap))
     return { style: "color:#1976d2!important;font-weight:600" };
   return {};
 };
+
+const TAHAP_KELAS: Record<string, string> = {
+  OPEN: "tahap-open",
+  PROSES: "tahap-sebagian",
+  SEBAGIAN: "tahap-sebagian",
+  PR: "tahap-pr",
+  PC: "tahap-pc",
+  PO: "tahap-po",
+  BPB: "tahap-bpb",
+  CLOSE: "tahap-close",
+  DICLOSE: "tahap-diclose",
+};
+const getTahapClass = (t: string) => TAHAP_KELAS[t] ?? "tahap-diclose";
+const legendTahap = [
+  "OPEN",
+  "SEBAGIAN",
+  "PR",
+  "PC",
+  "PO",
+  "BPB",
+  "CLOSE",
+  "DICLOSE",
+];
 
 const getNomorClass = (item: any) => {
   if (item.Ngedit === "WAIT") return "badge-wait";
@@ -406,7 +431,7 @@ const onExport = async () => {
       numFmt: "#,##0",
     },
     { header: "Keterangan", key: "Keterangan", width: 20 },
-    { header: "Status", key: "Status", width: 12, align: "center" },
+    { header: "Status", key: "Tahap", width: 12, align: "center" },
     { header: "Alasan Close", key: "AlasanClose", width: 20 },
     { header: "User", key: "Usr", width: 12 },
     { header: "Bagian", key: "Bagian", width: 14 },
@@ -442,7 +467,7 @@ const onExportDetail = async () => {
           GdgTujuan: master.GdgTujuan || "",
           SPK: master.SPK,
           NamaSpk: master.NamaSpk,
-          Status: master.Status,
+          Tahap: master.Tahap,
         };
         const blankMaster = {
           Nomor: "",
@@ -453,7 +478,7 @@ const onExportDetail = async () => {
           GdgTujuan: "",
           SPK: "",
           NamaSpk: "",
-          Status: "",
+          Tahap: "",
         };
         master.details.forEach((dtl: any, idx: number) => {
           combinedRows.push({
@@ -483,7 +508,7 @@ const onExportDetail = async () => {
         : []),
       { header: "SPK", key: "SPK", width: 16 },
       { header: "Nama SPK", key: "NamaSpk", width: 28 },
-      { header: "Status", key: "Status", width: 12, align: "center" },
+      { header: "Status", key: "Tahap", width: 12, align: "center" },
       { header: "Kode Barang", key: "Kode", width: 14 },
       { header: "Nama Barang", key: "Nama", width: 26 },
       { header: "Satuan", key: "Satuan", width: 10, align: "center" },
@@ -604,14 +629,13 @@ const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
       <!-- Legend -->
       <div class="legend-group">
         <span class="filter-label" style="color: #888">Status:</span>
-        <div class="legend-item">
-          <div class="ldot" style="background: #e53935"></div>
-          <span>OPEN</span>
-        </div>
-        <div class="legend-item">
-          <div class="ldot" style="background: #1976d2"></div>
-          <span>PROSES</span>
-        </div>
+        <span
+          v-for="t in legendTahap"
+          :key="t"
+          class="tahap-chip"
+          :class="getTahapClass(t)"
+          >{{ t }}</span
+        >
         <div class="legend-item">
           <div class="ldot" style="background: #fdd835"></div>
           <span>Blm Approve</span>
@@ -694,6 +718,11 @@ const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
     </template>
 
     <!-- ── Kolom custom ── -->
+    <template #item.Tahap="{ item }">
+      <span class="tahap-chip" :class="getTahapClass(item.Tahap)">{{
+        item.Tahap
+      }}</span>
+    </template>
     <template #item.Tanggal="{ item }">
       {{ formatTanggal(item.Tanggal) }}
     </template>
@@ -1330,5 +1359,45 @@ const num = (val: number) => new Intl.NumberFormat("id-ID").format(val || 0);
   object-fit: contain;
   background: white;
   cursor: zoom-out;
+}
+.tahap-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.tahap-open {
+  background: #ffebee;
+  color: #c62828;
+}
+.tahap-sebagian {
+  background: #fff3e0;
+  color: #e65100;
+}
+.tahap-pr {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+.tahap-pc {
+  background: #ede7f6;
+  color: #4527a0;
+}
+.tahap-po {
+  background: #e1f5fe;
+  color: #0277bd;
+}
+.tahap-bpb {
+  background: #e0f2f1;
+  color: #00695c;
+}
+.tahap-close {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.tahap-diclose {
+  background: #eceff1;
+  color: #546e7a;
 }
 </style>

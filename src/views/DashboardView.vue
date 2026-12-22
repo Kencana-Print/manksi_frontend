@@ -5012,8 +5012,29 @@ const OB_TABS = [
   { value: "OBAT", label: "Obat" },
   { value: "SPAREPART", label: "Sparepart" },
   { value: "ACCESORIS", label: "Accesoris" },
+  { value: "ASET", label: "Aset" },
   { value: "PENGAJUAN_DANA", label: "Pengajuan Dana" },
 ];
+// Tab Aset hanya untuk bagian ini dan kode user khusus (samakan dengan backend).
+const BAGIAN_OB_ASET = [
+  "PEMBELIAN",
+  "FINANCE",
+  "GA",
+  "EDP",
+  "IT",
+  "TEKNISI",
+  "AUDIT",
+  "DIREKSI",
+];
+const KODE_OB_SEMUA = ["ANTA"];
+const lihatAsetOb = computed(
+  () =>
+    BAGIAN_OB_ASET.includes(bagian.value) ||
+    KODE_OB_SEMUA.includes((authStore.user?.kode || "").toUpperCase().trim()),
+);
+const obTabs = computed(() =>
+  OB_TABS.filter((t) => t.value !== "ASET" || lihatAsetOb.value),
+);
 const OB_PAGE_SIZE = 20;
 const pembelianLoaded = ref(false);
 const isLoadingPembelian = ref(false);
@@ -5281,7 +5302,6 @@ const resetOb = () => {
 };
 
 const loadPembelianData = async () => {
-  if (!showPembelian.value) return;
   isLoadingPembelian.value = true;
   try {
     resetOb();
@@ -5289,7 +5309,10 @@ const loadPembelianData = async () => {
       .getOutstandingBeliSummary()
       .catch(() => null);
     obSummary.value = res?.data?.data ?? {};
-    await Promise.allSettled([loadMoreOb(), reloadPokk()]);
+    await Promise.allSettled([
+      loadMoreOb(),
+      showPembelian.value ? reloadPokk() : Promise.resolve(),
+    ]);
     pembelianLoaded.value = true;
   } finally {
     isLoadingPembelian.value = false;
@@ -5963,7 +5986,7 @@ const exportObExcel = async () => {
   isExportingOb.value = true;
   try {
     const hasil = await Promise.all(
-      OB_TABS.map(async (t) => ({ tab: t, rows: await fetchAllOb(t.value) })),
+      obTabs.value.map(async (t) => ({ tab: t, rows: await fetchAllOb(t.value) })),
     );
     if (!hasil.some((h) => h.rows.length)) {
       alert("Tidak ada data Outstanding Beli untuk diexport.");
@@ -6622,7 +6645,6 @@ const sisaClass = (item: any) => {
         Barang Jadi
       </v-tab>
       <v-tab
-        v-if="showPembelian"
         value="pembelian"
         class="text-caption font-weight-bold"
       >
@@ -13199,8 +13221,8 @@ const sisaClass = (item: any) => {
             </button>
           </div>
           <v-tabs v-model="obTab" density="compact" color="primary">
-            <v-tab
-              v-for="t in OB_TABS"
+                       <v-tab
+              v-for="t in obTabs"
               :key="t.value"
               :value="t.value"
               class="text-caption font-weight-bold"
@@ -13379,7 +13401,7 @@ const sisaClass = (item: any) => {
           </div>
         </div>
 
-        <div class="manksi-panel content-panel mt-2">
+        <div v-if="showPembelian" class="manksi-panel content-panel mt-2">
           <div class="panel-header panel-header--orange">
             <IconAlertTriangle :size="14" :stroke-width="1.7" class="mr-1" />
             PO Bahan Mendekati Komitmen Kirim
