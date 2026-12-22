@@ -8,11 +8,11 @@ import {
     IconTools,
     IconPrinter,
     IconTruckDelivery,
-    IconTableExport,
     IconAlertTriangle,
 } from "@tabler/icons-vue";
 import api from "@/services/api";
-import { exportExcelSingle } from "@/utils/excelExport";
+import { susunLaporanTarifMitra } from "@/utils/laporanTarifMitra";
+import { saveAs } from "file-saver";
 import { formatTanggal, formatTanggalJam } from "@/utils/dateFormat";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -325,117 +325,34 @@ const bukaCetak = (rute: "print" | "print-sj") => {
 };
 
 // ── Export ──
-const isExportingDetail = ref(false);
 
+// Laporan Tarif Mitra Finishing: PO terpilih, atau semua PO pada periode bila tidak ada yang dipilih
 const onExport = async () => {
-    try {
-        await exportExcelSingle(
-            `POJasaMMT_${startDate.value}_${endDate.value}.xlsx`,
-            "PO Jasa MMT",
-            [
-                { header: "Nomor", key: "Nomor", width: 18 },
-                { header: "Cab", key: "Cab", width: 6 },
-                { header: "Tanggal", key: "Tanggal", width: 12 },
-                { header: "Kode Supplier", key: "KdSup", width: 12 },
-                { header: "Supplier", key: "Supplier", width: 24 },
-                { header: "SPK", key: "SPK", width: 16 },
-                { header: "Nama SPK", key: "NamaSPK", width: 28 },
-                {
-                    header: "Jumlah",
-                    key: "QtyPO",
-                    width: 10,
-                    numFmt: "#,##0",
-                    align: "right",
-                },
-                {
-                    header: "Total Upah",
-                    key: "Nominal",
-                    width: 14,
-                    numFmt: "#,##0",
-                    align: "right",
-                },
-                {
-                    header: "Tagihan",
-                    key: "TagihanBersih",
-                    width: 16,
-                    numFmt: "#,##0",
-                    align: "right",
-                },
-                {
-                    header: "Voucher",
-                    key: "Voucher",
-                    width: 14,
-                    numFmt: "#,##0",
-                    align: "right",
-                },
-                { header: "Status", key: "Status", width: 10 },
-                { header: "User", key: "Usr", width: 12 },
-                { header: "Dibuat", key: "Created", width: 18 },
-            ],
-            items.value ?? [],
-            `PO Jasa MMT — ${startDate.value} s/d ${endDate.value}`,
-        );
-        toast.success("Export berhasil.");
-    } catch {
-        toast.error("Gagal export.");
-    }
-};
-
-const onExportDetail = async () => {
-    isExportingDetail.value = true;
     try {
         const res = await api.get(`${API}/export-detail`, {
             params: { startDate: startDate.value, endDate: endDate.value },
         });
-        await exportExcelSingle(
-            `POJasaMMTDetail_${startDate.value}_${endDate.value}.xlsx`,
-            "Detail",
-            [
-                { header: "Nomor", key: "Nomor", width: 18 },
-                { header: "Cab", key: "Cab", width: 6 },
-                { header: "Tanggal", key: "Tanggal", width: 12 },
-                { header: "Supplier", key: "Supplier", width: 24 },
-                { header: "SPK", key: "SPK", width: 16 },
-                { header: "Nama SPK", key: "NamaSPK", width: 28 },
-                { header: "Item Kerja", key: "Item", width: 16 },
-                { header: "Satuan", key: "Satuan", width: 8 },
-                {
-                    header: "Luas/Jml",
-                    key: "Basis",
-                    width: 10,
-                    numFmt: "#,##0.00",
-                    align: "right",
-                },
-                {
-                    header: "Tarif",
-                    key: "Tarif",
-                    width: 10,
-                    numFmt: "#,##0.00",
-                    align: "right",
-                },
-                {
-                    header: "Output",
-                    key: "Output",
-                    width: 10,
-                    numFmt: "#,##0",
-                    align: "right",
-                },
-                {
-                    header: "Upah",
-                    key: "Upah",
-                    width: 14,
-                    numFmt: "#,##0.00",
-                    align: "right",
-                },
-            ],
-            res.data?.data ?? [],
-            `Detail PO Jasa MMT — ${startDate.value} s/d ${endDate.value}`,
+        const dipilih = new Set(selectedRows.value.map((r: any) => r.Nomor));
+        const baris = (res.data?.data ?? []).filter(
+            (b: any) => dipilih.size === 0 || dipilih.has(b.Nomor),
         );
-        toast.success("Export detail berhasil.");
+        if (baris.length === 0) {
+            toast.warning("Tidak ada data untuk diexport.");
+            return;
+        }
+        const { default: ExcelJSLib } = await import("exceljs");
+        const wb = susunLaporanTarifMitra(new ExcelJSLib.Workbook(), baris, {
+            periode: endDate.value,
+            rekening: res.data?.rekening ?? {},
+            rekeningTerkunci: !!res.data?.rekeningTerkunci,
+        });
+        saveAs(
+            new Blob([await wb.xlsx.writeBuffer()]),
+            `UpahBorongMMT_${startDate.value}_${endDate.value}.xlsx`,
+        );
+        toast.success("Export laporan tarif mitra berhasil.");
     } catch {
-        toast.error("Gagal export detail.");
-    } finally {
-        isExportingDetail.value = false;
+        toast.error("Gagal export laporan tarif mitra.");
     }
 };
 </script>
@@ -523,18 +440,6 @@ const onExportDetail = async () => {
                     <IconTruckDelivery :size="15" :stroke-width="1.7" />
                 </template>
                 Cetak SJ
-            </v-btn>
-
-            <v-btn
-                size="small"
-                color="green-darken-2"
-                :loading="isExportingDetail"
-                @click="onExportDetail"
-            >
-                <template #prepend>
-                    <IconTableExport :size="15" :stroke-width="1.7" />
-                </template>
-                Export Detail
             </v-btn>
 
             <v-menu>
