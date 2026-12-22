@@ -7,9 +7,16 @@ import {
   IconDatabaseOff,
 } from "@tabler/icons-vue";
 import * as lhkForm from "@/services/spanduk/lhk/lhkTintaFormService";
-import type { CetakOption } from "@/services/spanduk/lhk/lhkTintaFormService";
+import type {
+  CetakOption,
+  CetakPage,
+} from "@/services/spanduk/lhk/lhkTintaFormService";
 
-const props = defineProps<{ modelValue: boolean }>();
+const props = defineProps<{
+  modelValue: boolean;
+  // Sumber data lookup; default = lookup LHK Tinta
+  fetcher?: (q: string, page: number, limit: number) => Promise<CetakPage>;
+}>();
 const emit = defineEmits<{
   (e: "update:modelValue", v: boolean): void;
   (e: "selected", v: CetakOption): void;
@@ -49,6 +56,11 @@ const visiblePages = computed(() => {
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 });
 
+// Kolom PMB hanya tampil bila sumber datanya menyertakan Nomor_PMB
+const adaKolomPmb = computed(() =>
+  items.value.some((i) => i.Nomor_PMB !== undefined),
+);
+
 let debounce: ReturnType<typeof setTimeout> | null = null;
 let urutan = 0; // abaikan respons lama yang tiba terlambat
 
@@ -62,11 +74,8 @@ const fetchData = async () => {
   const saya = ++urutan;
   isLoading.value = true;
   try {
-    const res = await lhkForm.getLookupCetak(
-      search.value,
-      currentPage.value,
-      perPage.value,
-    );
+    const ambil = props.fetcher ?? lhkForm.getLookupCetak;
+    const res = await ambil(search.value, currentPage.value, perPage.value);
     if (saya !== urutan) {
       return;
     }
@@ -167,6 +176,7 @@ const selectItem = (item: CetakOption) => {
               <th style="width: 80px">LOKASI</th>
               <th style="width: 60px; text-align: right">SPK</th>
               <th>SPK / MAP</th>
+              <th v-if="adaKolomPmb" style="width: 130px">PMB</th>
             </tr>
           </thead>
           <tbody>
@@ -183,6 +193,7 @@ const selectItem = (item: CetakOption) => {
               <td class="td-daftar" :title="item.Daftar_SPK ?? ''">
                 {{ item.Daftar_SPK }}
               </td>
+              <td v-if="adaKolomPmb">{{ item.Nomor_PMB ?? "" }}</td>
             </tr>
           </tbody>
         </table>

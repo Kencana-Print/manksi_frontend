@@ -13,16 +13,16 @@ interface ApiResponse<T> {
 export interface PemakaianBahanRow {
   Nomor: string;
   Tanggal: string;
-  Nomor_SPK: string;
-  Nama_SPK: string | null;
-  Jumlah_Order: number | null;
-  Kode_Bahan_SPK: string | null;
-  Kebutuhan_Yard: number | null;
-  Jumlah_Bahan: number | string;
+  Nomor_LHK: string;
+  Daftar_SPK: string;
+  Jumlah_SPK: number;
+  Jumlah_Roll: number;
+  Jumlah_Retur: number;
+  Yard_Retur: number;
+  No_Retur: string;
+  No_Approve: string;
   Total_Pakai: number;
   Total_Waste: number;
-  Total_Diterima: number;
-  Total_Sisa: number;
   Keterangan: string | null;
   User_Input: string | null;
   Tgl_Input: string | null;
@@ -30,15 +30,21 @@ export interface PemakaianBahanRow {
 
 export interface PemakaianBahanDetailRow {
   Nomor: string;
+  Nomor_LHK: string;
   Nomor_SPK: string;
+  Nama_SPK: string | null;
   Kode_Bahan: string;
   Nama_Bahan: string | null;
   Satuan: string | null;
   Kebutuhan_Yard: number | null;
+  Minta: number;
   Diterima: number;
   Pakai: number;
   Waste: number;
   Sisa: number;
+  Jumlah_Roll: number;
+  Jumlah_Retur: number;
+  Info_Retur: string | null;
   Keterangan: string | null;
 }
 

@@ -1,4 +1,5 @@
 import api from "@/services/api";
+import type { CetakPage } from "@/services/spanduk/lhk/lhkTintaFormService";
 
 export { pesanError } from "@/services/spanduk/daftar/masterBahanService";
 
@@ -10,82 +11,138 @@ interface ApiResponse<T> {
   message?: string;
 }
 
-export interface SpkInfo {
+export interface LhkInfo {
+  nomor: string;
+  tanggal: string;
+  pabrik: string | null;
+  sesi: string | null;
+  apv_status: string | null;
+}
+
+/** SPK atau MAP di LHK Cetak. rolls = barcode roll dari Realisasi yang dialokasikan ke SPK/MAP ini. */
+export interface SpkLhk {
   nomor: string;
   nama: string | null;
   jumlah: number | null;
-  bahan_kode: string | null;
-  kebutuhan_yard: number | null;
+  jenis: "SPK" | "MAP" | "";
+  ada: boolean;
+  bahan_kode: string;
+  butuh_yard: number | null;
+  qty_cetak: number;
+  rolls: string[];
 }
 
-export interface RollOption {
+export interface RollLhk {
   barcode: string;
   bhn_kode: string;
-  nama_bahan: string | null;
-  satuan: string | null;
+  nama_bahan: string;
+  satuan: string;
+  promin: string;
   diterima_yard: number;
   saldo_yard: number;
+  tertutup_oleh: string | null;
 }
 
-export interface Kumulatif {
-  pakai_yard: number;
-  waste_yard: number;
+export interface MintaLhk {
+  spk: string;
+  bhn_kode: string;
+  jumlah: number;
 }
 
-export interface FormSpkResponse {
-  spk: SpkInfo;
-  rolls: RollOption[];
-  kumulatif: Kumulatif;
-  bahan: BahanOption[];
-  tanggal_wajib_roll: string;
+export interface AlokasiSpk {
+  spk: string;
+  jumlah: number;
+  terpakai_lain: number;
+}
+
+export interface RealisasiAlokasi {
+  nomor: string;
+  alokasi: AlokasiSpk[];
+}
+
+export interface FormLhkResponse {
+  lhk: LhkInfo;
+  spk: SpkLhk[];
+  rolls: RollLhk[];
+  minta: MintaLhk[];
+  realisasi: RealisasiAlokasi[];
+  nomor_pmb: string | null;
 }
 
 export interface PemakaianHeader {
   pmb_nomor: string;
   pmb_tanggal: string;
-  pmb_spk_nomor: string;
-  pmb_keterangan: string;
+  pmb_lhk_nomor: string;
+  pmb_keterangan: string | null;
 }
 
 export interface PemakaianDetailRow {
-  barcode: string;
-  bhn_kode: string;
-  nama_bahan: string | null;
-  pakai: number | string;
-  waste: number | string;
-  ket: string | null;
-}
-
-export interface BahanOption {
-  kode: string;
-  nama: string | null;
-  satuan: string | null;
-}
-
-export interface PemakaianDetailResponse extends FormSpkResponse {
-  header: PemakaianHeader;
-  details: PemakaianDetailRow[];
-}
-
-export interface PemakaianBaris {
+  spk: string;
   barcode: string;
   bhn_kode: string;
   pakai: number;
   waste: number;
+  retur: boolean;
+  ket: string | null;
+}
+
+export interface ReturInfo {
+  retl: string;
+  retp: string | null;
+}
+
+export interface BuatReturResult {
+  nomor: string;
+  jumlah_roll: number;
+  jumlah_yard: number;
+  roll_tanpa_sisa: string[];
+}
+
+export interface PemakaianDetailResponse extends Omit<
+  FormLhkResponse,
+  "nomor_pmb"
+> {
+  header: PemakaianHeader;
+  details: PemakaianDetailRow[];
+  spk_hilang: string[];
+  tanggal_berubah: boolean;
+  retur: ReturInfo | null;
+}
+
+export interface PemakaianBaris {
+  spk: string;
+  barcode: string;
+  pakai: number;
+  waste: number;
+  retur: boolean;
   ket: string;
 }
 
 export interface PemakaianPayload {
-  tanggal: string;
-  spk: string;
+  lhk: string;
   keterangan: string;
   details: PemakaianBaris[];
 }
 
-export const getSpk = async (nomorSpk: string): Promise<FormSpkResponse> => {
-  const res = await api.get<ApiResponse<FormSpkResponse>>(
-    `${BASE}/spk/${encodeURIComponent(nomorSpk)}`,
-  );
+/** Data grid untuk satu LHK Cetak. pmb = dokumen yang sedang diedit (sinkron ulang). */
+export const getLhk = async (
+  lhk: string,
+  pmb?: string,
+): Promise<FormLhkResponse> => {
+  const res = await api.get<ApiResponse<FormLhkResponse>>(`${BASE}/lhk`, {
+    params: { lhk, pmb },
+  });
+  return res.data.data;
+};
+
+export const getLookupLhk = async (
+  q: string,
+  page: number,
+  limit: number,
+): Promise<CetakPage> => {
+  const res = await api.get<ApiResponse<CetakPage>>(`${BASE}/lookups/lhk`, {
+    params: { q, page, limit },
+  });
   return res.data.data;
 };
 
@@ -118,4 +175,12 @@ export const update = async (
 
 export const remove = async (nomor: string): Promise<void> => {
   await api.delete(`${BASE}/${encodeURIComponent(nomor)}`);
+};
+
+/** Buat RETL dari roll bertanda Retur di dokumen yang sudah tersimpan. */
+export const buatRetur = async (nomor: string): Promise<BuatReturResult> => {
+  const res = await api.post<ApiResponse<BuatReturResult>>(
+    `${BASE}/${encodeURIComponent(nomor)}/retur`,
+  );
+  return res.data.data;
 };

@@ -51,18 +51,29 @@ const {
     });
     return res.data.data || [];
   },
-  // Batal Approve di-mapping ke deleteApi
-  deleteApi: async (nomor) => {
-    if (!items.value) return;
-
-    const item = items.value.find((i: any) => i.Nomor === nomor);
-    // VALIDASI: Jika tidak ada NoApprov (berarti belum di-approve) -> Error
-    if (!item?.NoApprov || item.NoApprov.trim() === "") {
-      throw new Error("No. Retur tersebut belum di-approve.");
-    }
-    await approveReturBahanService.batalApprove(item.NoApprov);
-  },
 });
+
+// Batal Approve: dipanggil dari event @delete BaseBrowse (setelah konfirmasi)
+const onDelete = async (item: { Nomor: string; NoApprov?: string }) => {
+  if (!item?.NoApprov || item.NoApprov.trim() === "") {
+    return toast.warning("No. Retur tersebut belum di-approve.");
+  }
+  try {
+    await approveReturBahanService.batalApprove(item.NoApprov);
+    toast.success(`Approve ${item.NoApprov} berhasil dibatalkan.`);
+    await fetchData();
+  } catch (e) {
+    const err = e as {
+      response?: { data?: { message?: string } };
+      message?: string;
+    };
+    toast.error(
+      err.response?.data?.message ||
+        err.message ||
+        "Gagal membatalkan approve.",
+    );
+  }
+};
 
 const headers = [
   { title: "Nomor", key: "Nomor", width: "150px" },
@@ -216,6 +227,7 @@ const onCetakBarcode = (item: any) => {
     :can-export="canExport"
     :row-props-fn="getRowProps"
     @refresh="fetchData"
+    @delete="onDelete"
     @export="exportToExcel('Approve_Retur_Bahan')"
   >
     <!-- Filter Bar -->

@@ -3,15 +3,27 @@ import { ref, computed, onMounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
-import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
+import LhkCetakSearchModal from "@/components/lookups/LhkCetakSearchModal.vue";
 import { useForm } from "@/composables/useForm";
-import { IconBoxMultiple, IconSearch } from "@tabler/icons-vue";
+import {
+  IconBoxMultiple,
+  IconSearch,
+  IconRefresh,
+  IconArrowBackUp,
+} from "@tabler/icons-vue";
 import * as formSvc from "@/services/spanduk/pemakaianBahanFormService";
 import type {
-  BahanOption,
+  FormLhkResponse,
+  LhkInfo,
+  MintaLhk,
   PemakaianPayload,
-  RollOption,
+  RealisasiAlokasi,
+  ReturInfo,
+  RollLhk,
+  SpkLhk,
 } from "@/services/spanduk/pemakaianBahanFormService";
+import type { CetakOption } from "@/services/spanduk/lhk/lhkTintaFormService";
+import { formatTanggal } from "@/utils/dateFormat";
 
 const route = useRoute();
 const router = useRouter();
@@ -19,36 +31,35 @@ const toast = useToast();
 
 const isEditMode = computed(() => !!route.params.nomor);
 
-const formatDateLocal = (d: Date) => {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-const todayLocal = formatDateLocal(new Date());
-
 // ── Model data ──
+// Satu baris = satu pasangan SPK/MAP x roll. Hanya baris yang terisi disimpan.
 interface RowState {
+  spk: string;
   barcode: string;
   bhnKode: string;
-  namaBahan: string;
-  saldoYard: number; // saldo roll sebelum dokumen ini
-  pakai: number;
-  waste: number;
+  pakai: number | string;
+  waste: number | string;
   ket: string;
 }
 
 interface FormState {
   header: {
     nomor: string;
-    tanggal: string;
-    spk: string;
-    namaSpk: string;
-    jumlahOrder: number;
+    lhk: string;
     keterangan: string;
   };
-  kebutuhanYard: number | null;
-  kumulatif: { pakai: number; waste: number }; // dokumen lain pada SPK yang sama
+  rows: RowState[];
+}
+
+interface Grup {
+  key: string;
+  spk: string;
+  bhnKode: string;
+  namaBahan: string;
+  satuan: string;
+  info: SpkLhk | null; // null = SPK/MAP sudah tidak ada di LHK Cetak
+  butuh: number | null;
+  minta: number | null;
   rows: RowState[];
 }
 
@@ -61,41 +72,262 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const TOLERANSI = 0.01;
 
 const defaultData = (): FormState => ({
-  header: {
-    nomor: "",
-    tanggal: todayLocal,
-    spk: "",
-    namaSpk: "",
-    jumlahOrder: 0,
-    keterangan: "",
-  },
-  kebutuhanYard: null,
-  kumulatif: { pakai: 0, waste: 0 },
+  header: { nomor: "", lhk: "", keterangan: "" },
   rows: [],
 });
 
-const rolls = ref<RollOption[]>([]);
-const showSpkModal = ref(false);
+// Data referensi dari server (bukan isian user)
+const lhkInfo = ref<LhkInfo | null>(null);
+const daftarSpk = ref<SpkLhk[]>([]);
+const rolls = ref<RollLhk[]>([]);
+const mintaList = ref<MintaLhk[]>([]);
+const realisasi = ref<RealisasiAlokasi[]>([]);
+const spkHilang = ref<string[]>([]);
+const tanggalBerubah = ref(false);
+
+// Retur sisa roll: dokumen yang sudah punya RETL terkunci
+const returInfo = ref<ReturInfo | null>(null);
+const terkunci = computed(() => returInfo.value !== null);
+const tersimpanJson = ref("");
+const showRetur = ref(false);
+const isBuatRetur = ref(false);
+
+// Pilihan "kembalikan sisa" per roll. Tidak ada = ikut tebakan otomatis.
+const returPilihan = ref<Record<string, boolean>>({});
+const tutupGrup = ref<Record<string, boolean>>({});
+
+const isMuat = ref(false);
+const showLhkModal = ref(false);
 const showSelesai = ref(false);
 const nomorTerakhir = ref("");
 const scanInput = ref("");
-const pilihRoll = ref("");
-const bahanSpk = ref<BahanOption[]>([]);
-const tanggalWajibRoll = ref("");
-const pilihBahan = ref("");
+
+const kunciBaris = (r: { spk: string; barcode: string }) =>
+  `${r.spk}|${r.barcode}`;
+
+// ── Peta rujukan ──
+const petaRoll = computed(() => new Map(rolls.value.map((r) => [r.barcode, r])));
+const petaSpk = computed(() => new Map(daftarSpk.value.map((s) => [s.nomor, s])));
+
+const petaMinta = computed(() => {
+  const p = new Map<string, number>();
+  for (const m of mintaList.value) {
+    p.set(`${m.spk}|${m.bhn_kode}`, m.jumlah);
+  }
+  return p;
+});
+
+// Total aktual + waste per roll di dokumen ini (semua SPK)
+const terpakaiPerRoll = computed(() => {
+  const p = new Map<string, number>();
+  for (const r of formData.value.rows) {
+    p.set(r.barcode, round2((p.get(r.barcode) ?? 0) + num(r.pakai) + num(r.waste)));
+  }
+  return p;
+});
+
+// Total aktual + waste dokumen ini per (Realisasi, SPK)
+const terpakaiPerRealisasiSpk = computed(() => {
+  const p = new Map<string, number>();
+  for (const r of formData.value.rows) {
+    const promin = petaRoll.value.get(r.barcode)?.promin;
+    if (!promin) {
+      continue;
+    }
+    const k = `${promin}|${r.spk}`;
+    p.set(k, round2((p.get(k) ?? 0) + num(r.pakai) + num(r.waste)));
+  }
+  return p;
+});
+
+const saldoRoll = (barcode: string): number =>
+  petaRoll.value.get(barcode)?.saldo_yard ?? 0;
+
+const sisaRoll = (barcode: string): number =>
+  round2(saldoRoll(barcode) - (terpakaiPerRoll.value.get(barcode) ?? 0));
+
+// ── Kembalikan sisa roll ──
+// Boleh dicentang bila roll terisi di dokumen ini, masih bersisa, dan belum
+// ditutup dokumen lain.
+const bolehRetur = (barcode: string): boolean =>
+  !petaRoll.value.get(barcode)?.tertutup_oleh &&
+  (terpakaiPerRoll.value.get(barcode) ?? 0) > 0 &&
+  sisaRoll(barcode) > TOLERANSI;
+
+// Tebakan: roll dikembalikan bila semua SPK/MAP yang dialokasikan di Realisasi
+// roll itu sudah memakai sedikitnya sebesar alokasinya (termasuk dokumen ini).
+const tebakRetur = (barcode: string): boolean => {
+  if (!bolehRetur(barcode)) {
+    return false;
+  }
+  const promin = petaRoll.value.get(barcode)?.promin;
+  const real = realisasi.value.find((x) => x.nomor === promin);
+  if (!real) {
+    return false;
+  }
+  return real.alokasi.every((a) => {
+    if (a.jumlah <= 0) {
+      return true;
+    }
+    const sudah =
+      a.terpakai_lain +
+      (terpakaiPerRealisasiSpk.value.get(`${real.nomor}|${a.spk}`) ?? 0);
+    return sudah + TOLERANSI >= a.jumlah;
+  });
+};
+
+const returEfektif = (barcode: string): boolean => {
+  if (!bolehRetur(barcode)) {
+    return false;
+  }
+  return returPilihan.value[barcode] ?? tebakRetur(barcode);
+};
+
+const onToggleRetur = (barcode: string, nilai: boolean) => {
+  returPilihan.value[barcode] = nilai;
+};
+
+// ── Grid: pasangan SPK x roll ──
+const barisBaru = (spk: string, barcode: string): RowState => ({
+  spk,
+  barcode,
+  bhnKode: petaRoll.value.get(barcode)?.bhn_kode ?? "",
+  pakai: "",
+  waste: "",
+  ket: "",
+});
+
+// Bangun ulang baris dari data server, mempertahankan isian yang sudah ada.
+// Baris SPK/MAP yang sudah tidak ada di LHK dipertahankan hanya bila terisi,
+// supaya user melihat dan mengosongkannya sendiri.
+const susunBaris = (lama: RowState[]): RowState[] => {
+  const peta = new Map(lama.map((r) => [kunciBaris(r), r]));
+  const hasil: RowState[] = [];
+  const dipakai = new Set<string>();
+  for (const s of daftarSpk.value) {
+    for (const barcode of s.rolls) {
+      const k = kunciBaris({ spk: s.nomor, barcode });
+      hasil.push(peta.get(k) ?? barisBaru(s.nomor, barcode));
+      dipakai.add(k);
+    }
+  }
+  for (const r of lama) {
+    if (!dipakai.has(kunciBaris(r)) && (num(r.pakai) > 0 || num(r.waste) > 0)) {
+      hasil.push(r);
+    }
+  }
+  return hasil.sort((a, b) => {
+    const ia = daftarSpk.value.findIndex((s) => s.nomor === a.spk);
+    const ib = daftarSpk.value.findIndex((s) => s.nomor === b.spk);
+    const oa = ia < 0 ? Number.MAX_SAFE_INTEGER : ia;
+    const ob = ib < 0 ? Number.MAX_SAFE_INTEGER : ib;
+    return (
+      oa - ob ||
+      a.spk.localeCompare(b.spk) ||
+      a.bhnKode.localeCompare(b.bhnKode) ||
+      a.barcode.localeCompare(b.barcode)
+    );
+  });
+};
+
+const terapkanServer = (d: FormLhkResponse) => {
+  lhkInfo.value = d.lhk;
+  daftarSpk.value = d.spk;
+  rolls.value = d.rolls;
+  mintaList.value = d.minta;
+  realisasi.value = d.realisasi;
+};
+
+const grupList = computed<Grup[]>(() => {
+  const peta = new Map<string, Grup>();
+  for (const r of formData.value.rows) {
+    const key = `${r.spk}|${r.bhnKode}`;
+    let g = peta.get(key);
+    if (!g) {
+      const info = petaSpk.value.get(r.spk) ?? null;
+      const roll = petaRoll.value.get(r.barcode);
+      g = {
+        key,
+        spk: r.spk,
+        bhnKode: r.bhnKode,
+        namaBahan: roll?.nama_bahan ?? "",
+        satuan: roll?.satuan ?? "",
+        info,
+        butuh: info && info.bahan_kode === r.bhnKode ? info.butuh_yard : null,
+        minta: petaMinta.value.get(key) ?? null,
+        rows: [],
+      };
+      peta.set(key, g);
+    }
+    g.rows.push(r);
+  }
+  return [...peta.values()];
+});
+
+const aktualGrup = (g: Grup) =>
+  round2(g.rows.reduce((a, r) => a + num(r.pakai), 0));
+const wasteGrup = (g: Grup) =>
+  round2(g.rows.reduce((a, r) => a + num(r.waste), 0));
+
+const barisTampil = computed(() =>
+  grupList.value.flatMap((g) => (tutupGrup.value[g.key] ? [] : g.rows)),
+);
+
+const bukaSemua = () => {
+  tutupGrup.value = {};
+};
+const tutupSemua = () => {
+  tutupGrup.value = Object.fromEntries(grupList.value.map((g) => [g.key, true]));
+};
+const toggleGrup = (key: string) => {
+  tutupGrup.value[key] = !tutupGrup.value[key];
+};
+
+// ── Form ──
+const kosongkanReferensi = () => {
+  lhkInfo.value = null;
+  daftarSpk.value = [];
+  rolls.value = [];
+  mintaList.value = [];
+  realisasi.value = [];
+  spkHilang.value = [];
+  tanggalBerubah.value = false;
+  returPilihan.value = {};
+  tutupGrup.value = {};
+  scanInput.value = "";
+};
 
 const bangunPayload = (data: FormState): PemakaianPayload => ({
-  tanggal: data.header.tanggal,
-  spk: data.header.spk,
+  lhk: data.header.lhk,
   keterangan: data.header.keterangan.trim(),
-  details: data.rows.map((r) => ({
-    barcode: r.barcode,
-    bhn_kode: r.bhnKode,
-    pakai: num(r.pakai),
-    waste: num(r.waste),
-    ket: r.ket.trim(),
-  })),
+  details: data.rows
+    .filter((r) => num(r.pakai) > 0 || num(r.waste) > 0)
+    .map((r) => ({
+      spk: r.spk,
+      barcode: r.barcode,
+      pakai: num(r.pakai),
+      waste: num(r.waste),
+      retur: returEfektif(r.barcode),
+      ket: r.ket.trim(),
+    })),
 });
+
+// Bentuk baku isian untuk mendeteksi perubahan yang belum disimpan
+const jsonDetail = (details: PemakaianPayload["details"]): string =>
+  JSON.stringify(
+    details
+      .map((d) => ({
+        spk: d.spk,
+        barcode: d.barcode,
+        pakai: d.pakai,
+        waste: d.waste,
+        retur: d.retur,
+        ket: d.ket,
+      }))
+      .sort((a, b) =>
+        `${a.spk}|${a.barcode}`.localeCompare(`${b.spk}|${b.barcode}`),
+      ),
+  );
 
 const {
   isLoading,
@@ -113,33 +345,45 @@ const {
   initialData: defaultData(),
   fetchApi: async (): Promise<FormState> => {
     const d = await formSvc.getById(String(route.params.nomor));
-    rolls.value = d.rolls;
-    bahanSpk.value = d.bahan;
-    tanggalWajibRoll.value = d.tanggal_wajib_roll;
-    const peta = new Map(d.rolls.map((r) => [r.barcode, r]));
+    terapkanServer({ ...d, nomor_pmb: d.header.pmb_nomor });
+    spkHilang.value = d.spk_hilang;
+    tanggalBerubah.value = d.tanggal_berubah;
+
+    // Pilihan retur tersimpan dianggap pilihan user
+    const pilihan: Record<string, boolean> = {};
+    for (const x of d.details) {
+      pilihan[x.barcode] = x.retur;
+    }
+    returPilihan.value = pilihan;
+    returInfo.value = d.retur;
+    tersimpanJson.value = jsonDetail(
+      d.details.map((x) => ({
+        spk: x.spk,
+        barcode: x.barcode,
+        pakai: x.pakai,
+        waste: x.waste,
+        retur: x.retur,
+        ket: (x.ket ?? "").trim(),
+      })),
+    );
+
+    const isian = d.details.map(
+      (x): RowState => ({
+        spk: x.spk,
+        barcode: x.barcode,
+        bhnKode: x.bhn_kode,
+        pakai: x.pakai,
+        waste: x.waste,
+        ket: x.ket ?? "",
+      }),
+    );
     return {
       header: {
         nomor: d.header.pmb_nomor,
-        tanggal: d.header.pmb_tanggal,
-        spk: d.header.pmb_spk_nomor,
-        namaSpk: d.spk.nama ?? "",
-        jumlahOrder: num(d.spk.jumlah),
+        lhk: d.header.pmb_lhk_nomor,
         keterangan: d.header.pmb_keterangan ?? "",
       },
-      kebutuhanYard: d.spk.kebutuhan_yard,
-      kumulatif: {
-        pakai: num(d.kumulatif.pakai_yard),
-        waste: num(d.kumulatif.waste_yard),
-      },
-      rows: d.details.map((x) => ({
-        barcode: x.barcode,
-        bhnKode: x.bhn_kode,
-        namaBahan: x.nama_bahan ?? "",
-        saldoYard: peta.get(x.barcode)?.saldo_yard ?? 0,
-        pakai: num(x.pakai),
-        waste: num(x.waste),
-        ket: x.ket ?? "",
-      })),
+      rows: susunBaris(isian),
     };
   },
   submitApi: async (data: FormState): Promise<SaveResult> => {
@@ -153,11 +397,10 @@ const {
     nomorTerakhir.value = res.nomor ?? "";
     formData.value.header.nomor = res.nomor ?? "";
     showSelesai.value = true;
+    tersimpanJson.value = jsonDetail(bangunPayload(formData.value).details);
   },
   onFormReset: () => {
-    rolls.value = [];
-    scanInput.value = "";
-    pilihRoll.value = "";
+    kosongkanReferensi();
   },
 });
 
@@ -168,34 +411,30 @@ const totalPakai = computed(() =>
 const totalWaste = computed(() =>
   round2(formData.value.rows.reduce((a, r) => a + num(r.waste), 0)),
 );
-const pakaiReal = computed(() =>
-  round2(formData.value.kumulatif.pakai + totalPakai.value),
+const jumlahRollTerisi = computed(
+  () => [...terpakaiPerRoll.value.values()].filter((v) => v > 0).length,
 );
-const wasteReal = computed(() =>
-  round2(formData.value.kumulatif.waste + totalWaste.value),
-);
-// Selisih = Kebutuhan - Pemakaian real (waste ditampilkan terpisah)
-const selisih = computed<number | null>(() =>
-  formData.value.kebutuhanYard === null
-    ? null
-    : round2(formData.value.kebutuhanYard - pakaiReal.value),
+const jumlahRollRetur = computed(
+  () =>
+    [...terpakaiPerRoll.value.keys()].filter((b) => returEfektif(b)).length,
 );
 
-const sisaRoll = (r: RowState): number =>
-  round2(r.saldoYard - num(r.pakai) - num(r.waste));
-
-const rollTersisa = computed(() =>
-  rolls.value.filter(
-    (r) =>
-      r.saldo_yard > 0 &&
-      !formData.value.rows.some(
-        (x) => x.barcode.toUpperCase() === r.barcode.toUpperCase(),
-      ),
+const adaPerubahan = computed(
+  () =>
+    jsonDetail(bangunPayload(formData.value).details) !== tersimpanJson.value,
+);
+const yardRetur = computed(() =>
+  round2(
+    [...terpakaiPerRoll.value.keys()]
+      .filter((b) => returEfektif(b))
+      .reduce((a, b) => a + Math.max(sisaRoll(b), 0), 0),
   ),
 );
 
-const fmt = (v: number | null): string =>
-  v === null ? "-" : v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+const fmt = (v: number | null | undefined): string =>
+  v === null || v === undefined
+    ? "-"
+    : v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
 // ── Fokus dan Enter ──
 const fieldRefs = ref<Record<string, HTMLInputElement>>({});
@@ -215,50 +454,90 @@ const fokusKunci = async (kunci: string) => {
   }
 };
 
-// ── SPK ──
-const muatSpk = async (nomorInput: string): Promise<boolean> => {
+// ── LHK Cetak ──
+const muatLhk = async (nomorInput: string): Promise<boolean> => {
   const nomor = nomorInput.trim();
   if (!nomor) {
     return false;
   }
+  isMuat.value = true;
   try {
-    const d = await formSvc.getSpk(nomor);
-    const f = formData.value;
-    f.header.spk = d.spk.nomor;
-    f.header.namaSpk = d.spk.nama ?? "";
-    f.header.jumlahOrder = num(d.spk.jumlah);
-    f.kebutuhanYard = d.spk.kebutuhan_yard;
-    f.kumulatif = {
-      pakai: num(d.kumulatif.pakai_yard),
-      waste: num(d.kumulatif.waste_yard),
-    };
-    f.rows = []; // roll milik SPK sebelumnya tidak berlaku
-    rolls.value = d.rolls;
-    bahanSpk.value = d.bahan;
-    tanggalWajibRoll.value = d.tanggal_wajib_roll;
-    if (d.rolls.length === 0) {
-      toast.warning("SPK ini belum punya roll di Realisasi Permintaan Bahan.");
+    const d = await formSvc.getLhk(nomor);
+    if (d.nomor_pmb) {
+      toast.warning(
+        `LHK Cetak ${d.lhk.nomor} sudah punya Pemakaian Bahan ${d.nomor_pmb}. Membuka dokumen itu.`,
+      );
+      router.replace({
+        name: "SpandukPemakaianBahanEdit",
+        params: { nomor: d.nomor_pmb },
+      });
+      return false;
+    }
+    terapkanServer(d);
+    spkHilang.value = [];
+    tanggalBerubah.value = false;
+    returPilihan.value = {};
+    tutupGrup.value = {};
+    formData.value.header.lhk = d.lhk.nomor;
+    formData.value.rows = susunBaris([]);
+    if (d.spk.length === 0) {
+      toast.warning("LHK Cetak ini tidak punya SPK/MAP.");
+    } else if (d.rolls.length === 0) {
+      toast.warning(
+        "Belum ada roll dari Realisasi Permintaan Bahan untuk SPK/MAP di LHK ini.",
+      );
     }
     return true;
   } catch (e) {
-    toast.error(formSvc.pesanError(e, "Gagal memuat data SPK."));
+    toast.error(formSvc.pesanError(e, "Gagal memuat LHK Cetak."));
     return false;
+  } finally {
+    isMuat.value = false;
   }
 };
 
-const openLookupSpk = () => {
+// Ambil ulang daftar SPK/MAP, roll, dan saldo; isian yang sudah ada dipertahankan
+const sinkronUlang = async () => {
+  const lhk = formData.value.header.lhk;
+  if (!lhk) {
+    return;
+  }
+  isMuat.value = true;
+  try {
+    const d = await formSvc.getLhk(
+      lhk,
+      isEditMode.value ? String(route.params.nomor) : undefined,
+    );
+    terapkanServer(d);
+    const adaDiLhk = new Set(d.spk.map((s) => s.nomor));
+    formData.value.rows = susunBaris(formData.value.rows);
+    spkHilang.value = [
+      ...new Set(
+        formData.value.rows.map((r) => r.spk).filter((s) => !adaDiLhk.has(s)),
+      ),
+    ];
+    tanggalBerubah.value = false;
+    toast.success("Data disinkronkan dari LHK Cetak.");
+  } catch (e) {
+    toast.error(formSvc.pesanError(e, "Gagal sinkron ulang dari LHK Cetak."));
+  } finally {
+    isMuat.value = false;
+  }
+};
+
+const openLookupLhk = () => {
   if (!isEditMode.value) {
-    showSpkModal.value = true;
+    showLhkModal.value = true;
   }
 };
 
-const onSpkSelected = async (v: { Nomor?: string }) => {
-  if (await muatSpk(String(v?.Nomor ?? ""))) {
+const onLhkSelected = async (v: CetakOption) => {
+  if (await muatLhk(String(v?.Nomor ?? ""))) {
     await fokusKunci("scan");
   }
 };
 
-const onEnterSpk = async (e: KeyboardEvent) => {
+const onEnterLhk = async (e: KeyboardEvent) => {
   if (isEditMode.value) {
     return;
   }
@@ -266,148 +545,108 @@ const onEnterSpk = async (e: KeyboardEvent) => {
   if (!el.value.trim()) {
     return;
   }
-  if (await muatSpk(el.value)) {
+  if (await muatLhk(el.value)) {
     await fokusKunci("scan");
   } else {
-    el.value = formData.value.header.spk;
+    el.value = formData.value.header.lhk;
     el.select();
   }
 };
 
 // Keluar dari field tanpa Enter: buang ketikan yang belum divalidasi
-const onBlurSpk = (e: FocusEvent) => {
-  (e.target as HTMLInputElement).value = formData.value.header.spk;
+const onBlurLhk = (e: FocusEvent) => {
+  (e.target as HTMLInputElement).value = formData.value.header.lhk;
 };
 
-// ── Roll ──
-const tambahRoll = async (barcodeInput: string): Promise<boolean> => {
-  const kode = barcodeInput.trim().toUpperCase();
-  if (!kode) {
-    return false;
-  }
-  if (!formData.value.header.spk) {
-    toast.warning("Pilih SPK terlebih dahulu.");
-    return false;
-  }
-  const r = rolls.value.find((x) => x.barcode.toUpperCase() === kode);
-  if (!r) {
-    toast.warning(`Roll ${kode} tidak ada di Realisasi aktif SPK ini.`);
-    return false;
-  }
-  if (formData.value.rows.some((x) => x.barcode.toUpperCase() === kode)) {
-    toast.warning(`Roll ${kode} sudah ada di tabel.`);
-    return false;
-  }
-  if (r.saldo_yard <= 0) {
-    toast.warning(`Roll ${kode} sudah tidak punya saldo.`);
-    return false;
-  }
-  formData.value.rows.push({
-    barcode: r.barcode,
-    bhnKode: r.bhn_kode,
-    namaBahan: r.nama_bahan ?? "",
-    saldoYard: r.saldo_yard,
-    pakai: 0,
-    waste: 0,
-    ket: "",
-  });
-  await fokusKunci(`${formData.value.rows.length - 1}_pakai`);
-  return true;
-};
-
+// ── Scan roll: loncat ke baris roll itu ──
 const onEnterScan = async () => {
-  if (await tambahRoll(scanInput.value)) {
-    scanInput.value = "";
-  } else {
-    fieldRefs.value["scan"]?.select();
-  }
-};
-
-const onPilihRoll = async () => {
-  const kode = pilihRoll.value;
-  pilihRoll.value = "";
-  await tambahRoll(kode);
-};
-
-// Sebelum tanggal wajib roll, baris boleh tanpa roll (pilih bahan SPK)
-const bolehTanpaRoll = computed(
-  () =>
-    !tanggalWajibRoll.value ||
-    formData.value.header.tanggal < tanggalWajibRoll.value,
-);
-
-const tambahTanpaRoll = async () => {
-  const kode = pilihBahan.value;
-  pilihBahan.value = "";
+  const kode = scanInput.value.trim().toUpperCase();
   if (!kode) {
     return;
   }
-  if (!bolehTanpaRoll.value) {
-    toast.warning("Pada tanggal ini pemakaian wajib memilih roll.");
+  const baris = formData.value.rows.filter(
+    (r) => r.barcode.toUpperCase() === kode,
+  );
+  if (baris.length === 0) {
+    toast.warning(`Roll ${kode} tidak ada di grid.`);
+    fieldRefs.value["scan"]?.select();
     return;
   }
-  if (formData.value.rows.some((r) => !r.barcode && r.bhnKode === kode)) {
-    toast.warning("Bahan ini sudah ada di tabel (tanpa roll).");
-    return;
+  for (const r of baris) {
+    tutupGrup.value[`${r.spk}|${r.bhnKode}`] = false;
   }
-  const b = bahanSpk.value.find((x) => x.kode === kode);
-  formData.value.rows.push({
-    barcode: "",
-    bhnKode: kode,
-    namaBahan: b?.nama ?? "",
-    saldoYard: 0,
-    pakai: 0,
-    waste: 0,
-    ket: "",
-  });
-  await fokusKunci(`${formData.value.rows.length - 1}_pakai`);
+  scanInput.value = "";
+  await fokusKunci(`${kunciBaris(baris[0])}_pakai`);
 };
 
-const removeRow = (idx: number) => {
-  formData.value.rows.splice(idx, 1);
+const kosongkanBaris = (r: RowState) => {
+  r.pakai = "";
+  r.waste = "";
 };
 
-// Urutan Enter: Pakai → Waste → Keterangan → kembali ke scan
-const onEnterPakai = (i: number) => fokusKunci(`${i}_waste`);
-const onEnterWaste = (i: number) => fokusKunci(`${i}_ket`);
-const onEnterKet = () => fokusKunci("scan");
+// Urutan Enter: Aktual → Waste → Aktual baris berikutnya (Keterangan lewat Tab)
+const onEnterPakai = (r: RowState) => fokusKunci(`${kunciBaris(r)}_waste`);
+const onEnterWaste = (r: RowState) => {
+  const i = barisTampil.value.findIndex((x) => kunciBaris(x) === kunciBaris(r));
+  const berikut = barisTampil.value[i + 1];
+  return fokusKunci(berikut ? `${kunciBaris(berikut)}_pakai` : "scan");
+};
+
+// ── Buat Retur dari roll bertanda (RETL) ──
+const jalankanRetur = async () => {
+  isBuatRetur.value = true;
+  try {
+    const r = await formSvc.buatRetur(String(route.params.nomor));
+    showRetur.value = false;
+    returInfo.value = { retl: r.nomor, retp: null };
+    toast.success(
+      `Retur ${r.nomor} dibuat: ${r.jumlah_roll} roll, ${fmt(r.jumlah_yard)} yd.`,
+    );
+  } catch (e) {
+    toast.error(formSvc.pesanError(e, "Gagal membuat Retur."));
+  } finally {
+    isBuatRetur.value = false;
+  }
+};
 
 // ── Validasi sebelum konfirmasi simpan ──
 const validateSave = () => {
-  const { tanggal, spk } = formData.value.header;
-  if (!tanggal) {
-    toast.warning("Tanggal tidak boleh kosong.");
+  if (terkunci.value) {
+    toast.warning(
+      `Dokumen terkunci karena sudah punya Retur ${returInfo.value?.retl}.`,
+    );
     return;
   }
-  if (tanggal > todayLocal) {
-    toast.warning("Tanggal pemakaian tidak boleh lebih dari hari ini.");
+  if (!formData.value.header.lhk) {
+    toast.warning("LHK Cetak belum dipilih.");
     return;
   }
-  if (!spk) {
-    toast.warning("SPK belum dipilih.");
+  const terisi = formData.value.rows.filter(
+    (r) => num(r.pakai) > 0 || num(r.waste) > 0,
+  );
+  if (terisi.length === 0) {
+    toast.warning("Isi minimal satu baris (aktual atau waste).");
     return;
   }
-  if (formData.value.rows.length === 0) {
-    toast.warning("Pilih minimal satu roll.");
-    return;
-  }
-  for (const [i, r] of formData.value.rows.entries()) {
-    const no = i + 1;
-    if (!r.barcode && !bolehTanpaRoll.value) {
-      toast.warning(`Baris ${no}: pada tanggal ini wajib memilih roll.`);
-      return;
-    }
+  for (const r of formData.value.rows) {
     if (num(r.pakai) < 0 || num(r.waste) < 0) {
-      toast.warning(`Baris ${no}: nilai tidak boleh negatif.`);
+      toast.warning(`Roll ${r.barcode} (${r.spk}): nilai tidak boleh negatif.`);
       return;
     }
-    if (num(r.pakai) + num(r.waste) <= 0) {
-      toast.warning(`Baris ${no}: isi pakai atau waste.`);
-      return;
-    }
-    if (r.barcode && sisaRoll(r) < -TOLERANSI) {
+  }
+  const hilang = terisi
+    .map((r) => r.spk)
+    .filter((s) => !petaSpk.value.has(s));
+  if (hilang.length > 0) {
+    toast.warning(
+      `SPK/MAP ${[...new Set(hilang)].join(", ")} sudah tidak ada di LHK Cetak. Kosongkan isiannya.`,
+    );
+    return;
+  }
+  for (const [barcode, total] of terpakaiPerRoll.value) {
+    if (total > 0 && sisaRoll(barcode) < -TOLERANSI) {
       toast.warning(
-        `Baris ${no}: pakai + waste melebihi saldo roll ${r.barcode}.`,
+        `Roll ${barcode}: total aktual + waste melebihi saldo roll (${fmt(saldoRoll(barcode))} yd).`,
       );
       return;
     }
@@ -423,8 +662,8 @@ const resetBaru = () => {
     return;
   }
   formData.value = defaultData();
-  rolls.value = [];
-  scanInput.value = "";
+  kosongkanReferensi();
+  fokusKunci("lhk");
 };
 
 const tutupSetelahSimpan = () => {
@@ -434,7 +673,7 @@ const tutupSetelahSimpan = () => {
 
 onMounted(() => {
   if (!isEditMode.value) {
-    fokusKunci("spk");
+    fokusKunci("lhk");
   }
 });
 </script>
@@ -462,8 +701,7 @@ onMounted(() => {
           <input
             :value="formData.header.nomor"
             readonly
-            class="inp ro"
-            style="flex: 1"
+            class="inp ro grow"
             placeholder="Otomatis"
           />
         </div>
@@ -471,37 +709,36 @@ onMounted(() => {
         <div class="fr">
           <label class="lbl">Tanggal</label>
           <input
-            type="date"
-            v-model="formData.header.tanggal"
-            :max="todayLocal"
-            class="idate"
-            style="width: 150px"
+            :value="lhkInfo ? formatTanggal(lhkInfo.tanggal) : ''"
+            readonly
+            class="inp ro w-110"
+            title="Mengikuti tanggal LHK Cetak"
           />
         </div>
 
         <div class="sep" />
 
         <div class="fr">
-          <label class="lbl">SPK</label>
-          <div class="spk-grp">
+          <label class="lbl">LHK Cetak</label>
+          <div class="grp">
             <input
-              :value="formData.header.spk"
+              :value="formData.header.lhk"
               class="inp"
               :class="{ ro: isEditMode }"
               :readonly="isEditMode"
               placeholder="Ketik nomor + Enter / F1 cari"
               autocomplete="off"
-              :ref="(el) => simpanRef(el, 'spk')"
-              @keydown.enter.prevent="onEnterSpk"
-              @keydown.f1.prevent="openLookupSpk"
-              @blur="onBlurSpk"
+              :ref="(el) => simpanRef(el, 'lhk')"
+              @keydown.enter.prevent="onEnterLhk"
+              @keydown.f1.prevent="openLookupLhk"
+              @blur="onBlurLhk"
             />
             <button
               v-if="!isEditMode"
               type="button"
               class="ci-btn"
-              title="Cari SPK"
-              @click="openLookupSpk"
+              title="Cari LHK Cetak"
+              @click="openLookupLhk"
             >
               <IconSearch :size="11" />
             </button>
@@ -509,23 +746,13 @@ onMounted(() => {
         </div>
 
         <div class="fr">
-          <label class="lbl">Nama SPK</label>
+          <label class="lbl">Lokasi / Sesi</label>
           <input
-            :value="formData.header.namaSpk"
+            :value="
+              lhkInfo ? `${lhkInfo.pabrik ?? '-'} / ${lhkInfo.sesi ?? '-'}` : ''
+            "
             readonly
-            class="inp ro"
-            style="flex: 1"
-            :title="formData.header.namaSpk"
-          />
-        </div>
-
-        <div class="fr">
-          <label class="lbl">Jml Order</label>
-          <input
-            :value="formData.header.jumlahOrder"
-            readonly
-            class="inp ro tr"
-            style="width: 90px"
+            class="inp ro grow"
           />
         </div>
 
@@ -533,55 +760,89 @@ onMounted(() => {
           <label class="lbl">Keterangan</label>
           <input
             v-model="formData.header.keterangan"
-            class="inp bg-yellow-light"
-            style="flex: 1"
+            :disabled="terkunci"
+            class="inp bg-yellow-light grow"
             maxlength="255"
           />
         </div>
 
         <div class="sep" />
 
-        <div class="grp-title">Kebutuhan vs Pemakaian (Yard)</div>
+        <button
+          type="button"
+          class="btn-sinkron"
+          :disabled="!formData.header.lhk || isMuat || terkunci"
+          title="Ambil ulang SPK/MAP, roll, dan saldo dari LHK Cetak. Isian tidak hilang."
+          @click="sinkronUlang"
+        >
+          <IconRefresh :size="12" />
+          <span>Sinkron ulang dari LHK</span>
+        </button>
+
+        <div v-if="tanggalBerubah" class="warn">
+          Tanggal LHK Cetak berubah sejak dokumen ini disimpan. Simpan ulang
+          untuk menyamakan tanggal.
+        </div>
+        <div v-if="spkHilang.length > 0" class="warn">
+          SPK/MAP berikut sudah tidak ada di LHK Cetak: {{ spkHilang.join(", ") }}.
+          Kosongkan isiannya sebelum simpan.
+        </div>
+
+        <template v-if="isEditMode">
+          <div class="sep" />
+          <div class="grp-title">Retur sisa roll</div>
+          <div v-if="returInfo" class="retur-box">
+            <div>
+              RETL: <b>{{ returInfo.retl }}</b>
+            </div>
+            <div v-if="returInfo.retp">
+              RETP: <b>{{ returInfo.retp }}</b> (sudah di-approve Gudang)
+            </div>
+            <div v-else>Menunggu approve Gudang.</div>
+            <div class="retur-kunci">
+              Dokumen terkunci. Untuk mengubahnya, hapus Retur lewat menu Retur
+              Bahan (hanya bisa sebelum di-approve).
+            </div>
+          </div>
+          <template v-else>
+            <button
+              type="button"
+              class="btn-retur"
+              :disabled="
+                adaPerubahan || jumlahRollRetur === 0 || isMuat || isLoading
+              "
+              title="Buat Retur dari roll yang bertanda Retur"
+              @click="showRetur = true"
+            >
+              <IconArrowBackUp :size="12" />
+              <span>Buat Retur ({{ jumlahRollRetur }} roll)</span>
+            </button>
+            <div v-if="adaPerubahan" class="warn">
+              Ada perubahan yang belum disimpan. Simpan dulu, lalu buat Retur.
+            </div>
+            <div v-else-if="jumlahRollRetur === 0" class="retur-info">
+              Belum ada roll bertanda Retur.
+            </div>
+          </template>
+        </template>
+
+        <div class="sep" />
+
+        <div class="grp-title">Ringkasan dokumen ini</div>
         <div class="tri">
           <div class="tri-col">
-            <div class="tri-h">Kebutuhan</div>
-            <div class="tri-v">{{ fmt(formData.kebutuhanYard) }}</div>
+            <div class="tri-h">Aktual (yd)</div>
+            <div class="tri-v">{{ fmt(totalPakai) }}</div>
           </div>
           <div class="tri-col">
-            <div class="tri-h">Pemakaian real</div>
-            <div
-              class="tri-v"
-              :class="{
-                over:
-                  formData.kebutuhanYard !== null &&
-                  pakaiReal > formData.kebutuhanYard,
-              }"
-            >
-              {{ fmt(pakaiReal) }}
-            </div>
-            <small class="tri-s">
-              lalu {{ fmt(formData.kumulatif.pakai) }} + ini
-              {{ fmt(totalPakai) }}
-            </small>
+            <div class="tri-h">Waste (yd)</div>
+            <div class="tri-v">{{ fmt(totalWaste) }}</div>
           </div>
           <div class="tri-col">
-            <div class="tri-h">Waste</div>
-            <div class="tri-v">{{ fmt(wasteReal) }}</div>
-            <small class="tri-s">
-              lalu {{ fmt(formData.kumulatif.waste) }} + ini
-              {{ fmt(totalWaste) }}
-            </small>
+            <div class="tri-h">Roll diretur</div>
+            <div class="tri-v">{{ jumlahRollRetur }}</div>
+            <small class="tri-s">dari {{ jumlahRollTerisi }} roll terisi</small>
           </div>
-        </div>
-        <div class="fr">
-          <label class="lbl">Selisih</label>
-          <span
-            class="fw"
-            :class="{ 'txt-over': selisih !== null && selisih < 0 }"
-            title="Kebutuhan - Pemakaian real"
-          >
-            {{ fmt(selisih) }}
-          </span>
         </div>
       </div>
     </template>
@@ -590,152 +851,198 @@ onMounted(() => {
     <template #right-column>
       <div class="pmb-right">
         <div class="tbl-header">
-          <span class="tbl-title">Roll yang dipakai</span>
+          <span class="tbl-title">
+            SPK/MAP dan roll ({{ daftarSpk.length }} SPK/MAP)
+          </span>
+          <span class="tbl-tools">
+            <button type="button" class="btn-mini" @click="bukaSemua">
+              Buka semua
+            </button>
+            <button type="button" class="btn-mini" @click="tutupSemua">
+              Tutup semua
+            </button>
+          </span>
         </div>
 
         <div class="scan-bar">
           <label class="lbl">Scan roll</label>
           <input
             v-model="scanInput"
-            class="inp"
-            style="width: 190px"
+            class="inp w-220"
             placeholder="Scan / ketik barcode + Enter"
             autocomplete="off"
-            :disabled="!formData.header.spk"
+            :disabled="!formData.header.lhk || terkunci"
             :ref="(el) => simpanRef(el, 'scan')"
             @keydown.enter.prevent="onEnterScan"
           />
-          <span class="scan-atau">atau</span>
-          <select
-            v-model="pilihRoll"
-            class="inp"
-            style="width: 260px"
-            :disabled="!formData.header.spk"
-            @change="onPilihRoll"
-          >
-            <option value="">Pilih dari daftar roll...</option>
-            <option
-              v-for="r in rollTersisa"
-              :key="r.barcode"
-              :value="r.barcode"
-            >
-              {{ r.barcode }} — {{ r.nama_bahan }} (saldo
-              {{ fmt(r.saldo_yard) }}
-              yd)
-            </option>
-          </select>
-
-          <template v-if="bolehTanpaRoll">
-            <span class="scan-atau">atau tanpa roll</span>
-            <select
-              v-model="pilihBahan"
-              class="inp"
-              style="width: 220px"
-              :disabled="!formData.header.spk"
-              @change="tambahTanpaRoll"
-            >
-              <option value="">Pilih bahan SPK...</option>
-              <option v-for="b in bahanSpk" :key="b.kode" :value="b.kode">
-                {{ b.kode }} — {{ b.nama }}
-              </option>
-            </select>
-          </template>
+          <span class="scan-atau">
+            loncat ke baris roll di grid; roll yang dipakai beberapa SPK muncul
+            di tiap SPK
+          </span>
         </div>
 
-        <div class="tbl-wrap" style="flex: 1; min-height: 200px">
-          <table class="gt" style="min-width: 960px">
+        <div class="tbl-wrap">
+          <v-skeleton-loader v-if="isMuat" type="table-row@8" />
+          <table v-else class="gt">
+            <colgroup>
+              <col class="c-roll" />
+              <col class="c-real" />
+              <col class="c-num" />
+              <col class="c-num" />
+              <col class="c-num" />
+              <col class="c-in" />
+              <col class="c-in" />
+              <col class="c-num" />
+              <col class="c-chk" />
+              <col class="c-ket" />
+              <col class="c-del" />
+            </colgroup>
             <thead>
               <tr>
-                <th style="width: 32px" class="tc">No</th>
-                <th style="width: 150px">Barcode</th>
-                <th style="width: 110px">Kode Bahan</th>
-                <th style="width: 220px">Nama Bahan</th>
-                <th style="width: 90px" class="tr">Saldo (Yd)</th>
-                <th style="width: 90px" class="tr bg-yellow">Pakai (Yd)</th>
-                <th style="width: 90px" class="tr bg-yellow">Waste (Yd)</th>
-                <th style="width: 90px" class="tr">Sisa Roll</th>
-                <th style="width: 200px" class="bg-yellow">Keterangan</th>
-                <th style="width: 32px" class="tc"></th>
+                <th>Roll (barcode)</th>
+                <th>Realisasi</th>
+                <th class="tr">Butuh (Yd)</th>
+                <th class="tr">Minta (Yd)</th>
+                <th class="tr">Saldo roll</th>
+                <th class="tr bg-yellow">Aktual (Yd)</th>
+                <th class="tr bg-yellow">Waste (Yd)</th>
+                <th class="tr">Sisa roll</th>
+                <th class="tc" title="Kembalikan sisa roll lewat Retur">Retur</th>
+                <th class="bg-yellow">Keterangan</th>
+                <th class="tc"></th>
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="(row, idx) in formData.rows"
-                :key="`${row.barcode}|${row.bhnKode}`"
-              >
-                <td class="tc gt-lbl">{{ idx + 1 }}</td>
-                <td class="gt-lbl">{{ row.barcode || "tanpa roll" }}</td>
-                <td class="gt-lbl">{{ row.bhnKode }}</td>
-                <td class="gt-lbl" :title="row.namaBahan">
-                  {{ row.namaBahan }}
-                </td>
-                <td class="tr gt-lbl">
-                  {{ row.barcode ? fmt(row.saldoYard) : "-" }}
-                </td>
-                <td class="p0">
-                  <input
-                    v-model.number="row.pakai"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    class="ci tr bg-yellow-light"
-                    :ref="(el) => simpanRef(el, `${idx}_pakai`)"
-                    @keydown.enter.prevent="onEnterPakai(idx)"
-                    v-select-on-focus
-                  />
-                </td>
-                <td class="p0">
-                  <input
-                    v-model.number="row.waste"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    class="ci tr bg-yellow-light"
-                    :ref="(el) => simpanRef(el, `${idx}_waste`)"
-                    @keydown.enter.prevent="onEnterWaste(idx)"
-                    v-select-on-focus
-                  />
-                </td>
-                <td
-                  class="tr gt-lbl"
-                  :class="{
-                    'txt-over': row.barcode && sisaRoll(row) < -TOLERANSI,
-                  }"
-                >
-                  {{ row.barcode ? fmt(sisaRoll(row)) : "-" }}
-                </td>
-                <td class="p0">
-                  <input
-                    v-model="row.ket"
-                    class="ci bg-yellow-light"
-                    maxlength="255"
-                    :title="row.ket"
-                    :ref="(el) => simpanRef(el, `${idx}_ket`)"
-                    @keydown.enter.prevent="onEnterKet"
-                  />
-                </td>
-                <td class="tc">
-                  <button type="button" class="btn-del" @click="removeRow(idx)">
-                    ✕
-                  </button>
-                </td>
-              </tr>
-              <tr v-if="formData.rows.length === 0">
-                <td colspan="10" class="kosong">
+              <template v-for="g in grupList" :key="g.key">
+                <tr class="grp-row" @click="toggleGrup(g.key)">
+                  <td
+                    colspan="2"
+                    class="grp-label"
+                    :class="{ 'txt-over': !g.info }"
+                    :title="`${g.spk} ${g.info?.nama ?? ''} | ${g.bhnKode} ${g.namaBahan}`"
+                  >
+                    <div class="grp-l1">
+                      <span class="caret">{{
+                        tutupGrup[g.key] ? "▸" : "▾"
+                      }}</span>
+                      {{ g.spk }}
+                      <template v-if="g.info">— {{ g.info.nama }}</template>
+                      <template v-else>(tidak ada di LHK)</template>
+                    </div>
+                    <div class="grp-l2">{{ g.bhnKode }} {{ g.namaBahan }}</div>
+                  </td>
+                  <td class="tr">{{ fmt(g.butuh) }}</td>
+                  <td class="tr">{{ fmt(g.minta) }}</td>
+                  <td></td>
+                  <td
+                    class="tr"
+                    :class="{
+                      'txt-over': g.butuh !== null && aktualGrup(g) > g.butuh,
+                    }"
+                  >
+                    {{ fmt(aktualGrup(g)) }}
+                  </td>
+                  <td class="tr">{{ fmt(wasteGrup(g)) }}</td>
+                  <td colspan="4"></td>
+                </tr>
+                <template v-if="!tutupGrup[g.key]">
+                  <tr v-for="row in g.rows" :key="kunciBaris(row)">
+                    <td class="gt-lbl">{{ row.barcode }}</td>
+                    <td class="gt-lbl">
+                      {{ petaRoll.get(row.barcode)?.promin ?? "-" }}
+                    </td>
+                    <td class="gt-lbl"></td>
+                    <td class="gt-lbl"></td>
+                    <td class="tr gt-lbl">{{ fmt(saldoRoll(row.barcode)) }}</td>
+                    <td class="p0">
+                      <input
+                        v-model.number="row.pakai"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="ci tr bg-yellow-light"
+                        :disabled="terkunci"
+                        :ref="(el) => simpanRef(el, `${kunciBaris(row)}_pakai`)"
+                        @keydown.enter.prevent="onEnterPakai(row)"
+                        v-select-on-focus
+                      />
+                    </td>
+                    <td class="p0">
+                      <input
+                        v-model.number="row.waste"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="ci tr bg-yellow-light"
+                        :disabled="terkunci"
+                        :ref="(el) => simpanRef(el, `${kunciBaris(row)}_waste`)"
+                        @keydown.enter.prevent="onEnterWaste(row)"
+                        v-select-on-focus
+                      />
+                    </td>
+                    <td
+                      class="tr gt-lbl"
+                      :class="{ 'txt-over': sisaRoll(row.barcode) < -TOLERANSI }"
+                    >
+                      {{ fmt(sisaRoll(row.barcode)) }}
+                    </td>
+                    <td class="tc">
+                      <input
+                        type="checkbox"
+                        :checked="returEfektif(row.barcode)"
+                        :disabled="terkunci || !bolehRetur(row.barcode)"
+                        :title="
+                          petaRoll.get(row.barcode)?.tertutup_oleh
+                            ? `Roll sudah ditutup di ${petaRoll.get(row.barcode)?.tertutup_oleh}`
+                            : 'Kembalikan sisa roll ini lewat Retur'
+                        "
+                        @change="
+                          onToggleRetur(
+                            row.barcode,
+                            ($event.target as HTMLInputElement).checked,
+                          )
+                        "
+                      />
+                    </td>
+                    <td class="p0">
+                      <input
+                        v-model="row.ket"
+                        :disabled="terkunci"
+                        class="ci bg-yellow-light"
+                        maxlength="255"
+                        :title="row.ket"
+                      />
+                    </td>
+                    <td class="tc">
+                      <button
+                        type="button"
+                        class="btn-del"
+                        title="Kosongkan baris"
+                        :disabled="terkunci"
+                        @click="kosongkanBaris(row)"
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                </template>
+              </template>
+              <tr v-if="grupList.length === 0">
+                <td colspan="11" class="kosong">
                   {{
-                    formData.header.spk
-                      ? "Scan atau pilih roll (atau bahan) untuk mulai mengisi."
-                      : "Pilih SPK terlebih dahulu."
+                    formData.header.lhk
+                      ? "LHK Cetak ini belum punya roll dari Realisasi untuk SPK/MAP-nya."
+                      : "Pilih LHK Cetak terlebih dahulu."
                   }}
                 </td>
               </tr>
             </tbody>
-            <tfoot v-if="formData.rows.length > 0">
+            <tfoot v-if="grupList.length > 0">
               <tr>
                 <td colspan="5" class="tr fw">Total</td>
                 <td class="tr fw">{{ fmt(totalPakai) }}</td>
                 <td class="tr fw">{{ fmt(totalWaste) }}</td>
-                <td colspan="3"></td>
+                <td colspan="4"></td>
               </tr>
             </tfoot>
           </table>
@@ -744,12 +1051,45 @@ onMounted(() => {
     </template>
   </BaseForm>
 
-  <SpkSearchModal
-    v-model="showSpkModal"
-    filter-mode="all"
-    :divisi="1"
-    @selected="onSpkSelected"
+  <LhkCetakSearchModal
+    v-model="showLhkModal"
+    :fetcher="formSvc.getLookupLhk"
+    @selected="onLhkSelected"
   />
+
+  <!-- Konfirmasi Buat Retur -->
+  <v-dialog v-model="showRetur" max-width="420" persistent>
+    <v-card class="rounded-lg">
+      <v-card-title class="bg-primary text-white d-flex align-center pa-3">
+        <IconArrowBackUp class="mr-2" :size="20" />
+        <span>Buat Retur</span>
+      </v-card-title>
+      <v-card-text class="pa-4">
+        <div class="text-body-1 mb-2">
+          Buat Retur untuk <b>{{ jumlahRollRetur }}</b> roll,
+          <b>{{ fmt(yardRetur) }}</b> yd?
+        </div>
+        <div class="text-body-2 text-grey-darken-1">
+          Setelah Retur dibuat, Pemakaian Bahan ini terkunci. Stok gudang bahan
+          baru bertambah setelah Gudang meng-approve Retur.
+        </div>
+      </v-card-text>
+      <v-card-actions class="pa-3 border-t">
+        <v-btn variant="text" :disabled="isBuatRetur" @click="showRetur = false">
+          Batal
+        </v-btn>
+        <v-spacer />
+        <v-btn
+          color="primary"
+          variant="elevated"
+          :loading="isBuatRetur"
+          @click="jalankanRetur"
+        >
+          Ya, Buat Retur
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 
   <!-- Setelah simpan: pengganti Save & New / Save & Close -->
   <v-dialog v-model="showSelesai" max-width="400" persistent>
@@ -826,6 +1166,15 @@ onMounted(() => {
   margin: 4px 0;
   width: 100%;
 }
+.grow {
+  flex: 1;
+}
+.w-110 {
+  width: 110px;
+}
+.w-220 {
+  width: 220px;
+}
 .fw {
   font-weight: 700;
 }
@@ -862,26 +1211,14 @@ onMounted(() => {
 .inp.bg-yellow-light {
   background: #fffde7;
 }
-.idate {
-  height: 24px;
-  border: 1px solid #a0a0a0;
-  padding: 0 4px;
-  font-size: 11px;
-  background: white;
-  outline: none;
-  box-sizing: border-box;
-}
-.idate:focus {
-  border-color: #1565c0;
-}
 
-.spk-grp {
+.grp {
   display: flex;
   align-items: center;
   flex: 1;
   min-width: 0;
 }
-.spk-grp .inp {
+.grp .inp {
   flex: 1;
 }
 .ci-btn {
@@ -898,6 +1235,71 @@ onMounted(() => {
 }
 .ci-btn:hover {
   background: #e0e0e0;
+}
+
+.btn-sinkron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  border: 1px solid #1565c0;
+  background: white;
+  color: #1565c0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-sinkron:hover:not(:disabled) {
+  background: #e3f2fd;
+}
+.btn-sinkron:disabled {
+  border-color: #bdbdbd;
+  color: #9e9e9e;
+  cursor: default;
+}
+.btn-retur {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  border: 1px solid #ef6c00;
+  background: white;
+  color: #ef6c00;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-retur:hover:not(:disabled) {
+  background: #fff3e0;
+}
+.btn-retur:disabled {
+  border-color: #bdbdbd;
+  color: #9e9e9e;
+  cursor: default;
+}
+.retur-box {
+  border: 1px solid #ffcc80;
+  background: #fff8e1;
+  color: #5d4037;
+  padding: 4px 6px;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.retur-kunci,
+.retur-info {
+  color: #757575;
+  font-size: 10px;
+}
+.warn {
+  border: 1px solid #ef9a9a;
+  background: #ffebee;
+  color: #c62828;
+  padding: 4px 6px;
+  font-size: 10.5px;
 }
 
 .grp-title {
@@ -931,7 +1333,6 @@ onMounted(() => {
   font-weight: 700;
   color: #212121;
 }
-.tri-v.over,
 .txt-over {
   color: #d32f2f;
   font-weight: 700;
@@ -958,6 +1359,22 @@ onMounted(() => {
   text-transform: uppercase;
   letter-spacing: 0.02em;
 }
+.tbl-tools {
+  display: flex;
+  gap: 6px;
+}
+.btn-mini {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  color: white;
+  font-size: 10px;
+  padding: 1px 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-mini:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
 .scan-bar {
   display: flex;
   align-items: center;
@@ -970,6 +1387,8 @@ onMounted(() => {
 }
 
 .tbl-wrap {
+  flex: 1;
+  min-height: 200px;
   overflow: auto;
   border: 1px solid #bdbdbd;
   background: white;
@@ -977,8 +1396,30 @@ onMounted(() => {
 }
 .gt {
   width: 100%;
+  min-width: 1040px;
   border-collapse: collapse;
   table-layout: fixed;
+}
+.c-roll {
+  width: 150px;
+}
+.c-real {
+  width: 130px;
+}
+.c-num {
+  width: 82px;
+}
+.c-in {
+  width: 88px;
+}
+.c-chk {
+  width: 46px;
+}
+.c-ket {
+  width: 190px;
+}
+.c-del {
+  width: 32px;
 }
 .gt thead th {
   background: #f0f4f8;
@@ -1001,12 +1442,35 @@ onMounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.gt tbody tr:nth-of-type(even) td {
-  background: #fafafa;
+  padding: 0 4px;
 }
 .gt tbody tr:hover td {
   background: #e3f2fd !important;
+}
+.grp-row td {
+  height: 38px;
+  background: #e8eef5 !important;
+  font-weight: 700;
+  color: #263238;
+  cursor: pointer;
+}
+.grp-label {
+  font-size: 11px;
+}
+.caret {
+  display: inline-block;
+  width: 12px;
+}
+.grp-l1,
+.grp-l2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grp-l2 {
+  font-weight: 400;
+  color: #546e7a;
+  padding-left: 12px;
 }
 .gt tfoot td {
   background: #eceff1;
@@ -1021,7 +1485,6 @@ onMounted(() => {
 .gt-lbl {
   background: #f5f5f5 !important;
   color: #555;
-  padding: 0 4px;
   font-size: 10px;
 }
 .kosong {

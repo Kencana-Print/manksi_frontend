@@ -102,6 +102,7 @@ export interface CetakOption {
   Kode_Pabrik: string | null;
   Jml_SPK: number;
   Daftar_SPK: string | null;
+  Nomor_PMB?: string | null; // hanya diisi lookup Pemakaian Bahan
 }
 
 export interface CetakPage {
