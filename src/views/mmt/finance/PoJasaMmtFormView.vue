@@ -413,7 +413,7 @@ const cariSupplier = async (q: string) => {
     const seq = ++supSeq;
     supMencari.value = true;
     try {
-        const res = await api.get("/lookups/supplier", {
+        const res = await api.get(`${API_URL}/mitra`, {
             params: { q, page: 1, limit: 30 },
         });
         if (seq !== supSeq) return; // hasil ketikan lama diabaikan
@@ -1010,6 +1010,7 @@ onUnmounted(() => {
     />
     <SupplierSearchModal
         v-model="isSupplierModalVisible"
+        :endpoint="`${API_URL}/mitra`"
         @selected="handleSupplierSelect"
     />
 </template>

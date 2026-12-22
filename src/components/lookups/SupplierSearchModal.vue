@@ -7,13 +7,15 @@ import { IconTruck, IconSearch, IconDatabaseOff } from "@tabler/icons-vue";
 const props = defineProps<{
   modelValue: boolean;
   jenis?: string;
+  // Endpoint khusus yang membuka nama supplier (server yang menentukan haknya)
+  endpoint?: string;
 }>();
 const emit = defineEmits(["update:modelValue", "selected"]);
 
 const authStore = useAuthStore();
 // Tanpa hak lihat supplier: hanya kode dan kota (backend juga mengosongkan nama)
 const canLihatSup = computed(
-  () => Number(authStore.user?.flags?.lihatSup) === 1,
+  () => !!props.endpoint || Number(authStore.user?.flags?.lihatSup) === 1,
 );
 
 const search = ref("");
@@ -55,9 +57,9 @@ const fetchData = async () => {
   isLoading.value = true;
   try {
     const q = search.value.trim();
-    const pakaiRiwayat = q !== "";
+    const pakaiRiwayat = q !== "" && !props.endpoint;
 
-    const res = await api.get("/lookups/supplier", {
+    const res = await api.get(props.endpoint || "/lookups/supplier", {
       params: {
         q,
         jenis: props.jenis,
