@@ -71,6 +71,17 @@ const CABANG_OPTIONS = ["P01", "P02", "P04"];
 const opname = ref(false);
 const supKode = ref("");
 const supNama = ref("");
+const canLihatSup = computed(
+  () => Number(authStore.user?.flags?.lihatSup) === 1,
+);
+
+// Field supplier: kode untuk semua user, nama hanya jika berhak lihat supplier
+const supTampil = computed(() => {
+  if (!supKode.value) return "";
+  return canLihatSup.value && supNama.value
+    ? `${supKode.value} - ${supNama.value}`
+    : supKode.value;
+});
 const poManual = ref("");
 const tglDatang = ref("");
 const cabangOpname = ref<string[]>(["P02"]);
@@ -596,7 +607,7 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
             <label class="lbl">Supplier</label>
             <div class="cell-grp fx">
               <input
-                :value="supKode ? `${supKode} - ${supNama}` : ''"
+                :value="supTampil"
                 readonly
                 class="inp inp-lookup fx"
                 placeholder="F1 = cari supplier"
@@ -801,7 +812,7 @@ const numFmt = (v: any) => (v ? Number(v).toLocaleString("id-ID") : "0");
     :satuan="activeSatuan"
     :tanggal="opname ? tglDatang : tanggal"
     :po="opname ? poManual : poNomor"
-    :supplier="opname ? supNama : ''"
+    :supplier="opname ? supKode : ''"
   />
 
   <!-- Dialog Konfirmasi Hapus Baris -->
