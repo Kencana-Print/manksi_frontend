@@ -349,7 +349,10 @@ const handleConvert = async () => {
   const isDivisiTanpaCekPpic = ["SPANDUK", "MMT"].includes(
     (item.Divisi || "").toUpperCase(),
   );
-  if (!isDivisiTanpaCekPpic && item.StatusPpic !== "SANGGUP") {
+  if (
+    !isDivisiTanpaCekPpic &&
+    !["SANGGUP", "PENDING"].includes(item.StatusPpic)
+  ) {
     toast.warning("PPIC belum menyatakan sanggup untuk order ini.");
     return;
   }

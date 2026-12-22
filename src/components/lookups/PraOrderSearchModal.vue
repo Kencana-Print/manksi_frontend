@@ -9,6 +9,7 @@ interface PraOrderItem {
   Customer: string;
   Tanggal: string;
   Status: string;
+  KetPpic: string;
 }
 
 const props = defineProps<{ modelValue: boolean }>();
@@ -28,6 +29,7 @@ const headers = [
   { title: "CUSTOMER", key: "Customer", minWidth: "180px" },
   { title: "TANGGAL", key: "Tanggal", width: "110px" },
   { title: "STATUS", key: "Status", width: "90px" },
+  { title: "PPIC", key: "KetPpic", minWidth: "190px" },
 ];
 
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
