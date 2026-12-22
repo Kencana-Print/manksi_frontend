@@ -515,7 +515,7 @@ const doNotPrint = () => {
             <thead>
               <tr>
                 <th width="40">No</th>
-                <th width="150">SPK / MAP</th>
+                <th width="220">SPK / MAP</th>
                 <th>Nama SPK</th>
                 <th width="80">Pcs</th>
                 <th width="90">Jumlah</th>
@@ -555,16 +555,6 @@ const doNotPrint = () => {
                     :value="item.pcs"
                     class="cell-input tr cell-ro"
                     readonly
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    v-model.number="item.pcs"
-                    class="cell-input tr"
-                    :class="{ 'cell-ro': item.terkunci }"
-                    :readonly="item.terkunci"
-                    v-select-on-focus
                   />
                 </td>
                 <td class="bg-yellow-lighten-5">
@@ -621,7 +611,7 @@ const doNotPrint = () => {
   <SpkSearchModal
     v-model="showSpkModal"
     filter-mode="spk-bahan"
-    :bahan="formData.bahan"
+    :bahan="formData.keterangan === 'BARU' ? formData.bahan : ''"
     @selected="onSpkSelected"
   />
   <BahanSearchModal

@@ -23,8 +23,7 @@ export interface RollOption {
   bhn_kode: string;
   nama_bahan: string | null;
   satuan: string | null;
-  diterima_mtr: number;
-  saldo_mtr: number;
+  diterima_yard: number;
   saldo_yard: number;
 }
 

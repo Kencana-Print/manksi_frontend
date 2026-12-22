@@ -43,7 +43,7 @@ const getLocalDate = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const jenisDivisiOptions = ["GARMEN", "MMT"] as const;
+const jenisDivisiOptions = ["GARMEN", "SPANDUK", "MMT"] as const;
 type JenisDivisi = (typeof jenisDivisiOptions)[number];
 
 const userCab = (authStore.userCabang || authStore.user?.cabang || "")
@@ -52,11 +52,14 @@ const userCab = (authStore.userCabang || authStore.user?.cabang || "")
 const CABANG_SPANDUK = ["P02"];
 const userDiv = authStore.user?.divisi;
 const queryDiv = String(route.query.divisi || "").toUpperCase();
-const defaultDivisi: JenisDivisi =
-  queryDiv === "MMT" || queryDiv === "GARMEN"
-    ? (queryDiv as JenisDivisi)
-    : userCab === "P05" || userDiv === 5
-      ? "MMT"
+const defaultDivisi: JenisDivisi = jenisDivisiOptions.includes(
+  queryDiv as JenisDivisi,
+)
+  ? (queryDiv as JenisDivisi)
+  : userCab === "P05" || userDiv === 5
+    ? "MMT"
+    : CABANG_SPANDUK.includes(userCab)
+      ? "SPANDUK"
       : "GARMEN";
 
 const filterState = ref({
@@ -121,6 +124,8 @@ const canExportActive = computed(() =>
 const onDivisiChange = () => {
   selected.value = [];
   expandedRows.value = [];
+  filterState.value.cabang =
+    filterState.value.divisi === "SPANDUK" ? CABANG_SPANDUK[0] : "ALL";
   fetchData();
 };
 
@@ -128,7 +133,7 @@ watch(
   () => route.query.divisi,
   (newDiv) => {
     const d = String(newDiv || "").toUpperCase();
-    if (d === "MMT" || d === "GARMEN") {
+    if (jenisDivisiOptions.includes(d as JenisDivisi)) {
       if (filterState.value.divisi !== d) {
         filterState.value.divisi = d as JenisDivisi;
         onDivisiChange();
@@ -1064,10 +1069,10 @@ const ringkasUkuran = (r: RowUkuran) =>
         />
       </div>
 
-      <div v-if="filterState.divisi === 'GARMEN'" class="filter-divider" />
+      <div v-if="filterState.divisi !== 'MMT'" class="filter-divider" />
 
       <!-- Legend -->
-      <div v-if="filterState.divisi === 'GARMEN'" class="legend-group">
+      <div v-if="filterState.divisi !== 'MMT'" class="legend-group">
         <span class="filter-label" style="color: #888">Status:</span>
         <div class="legend-item">
           <div class="ldot" style="background: #e53935"></div>
@@ -1096,7 +1101,7 @@ const ringkasUkuran = (r: RowUkuran) =>
     </template>
 
     <template #extra-actions="{ selected }">
-      <template v-if="filterState.divisi === 'GARMEN'">
+      <template v-if="filterState.divisi !== 'MMT'">
         <v-btn
           v-if="authStore.user?.bagian?.toUpperCase().includes('GUDANG')"
           size="small"
@@ -1149,7 +1154,7 @@ const ringkasUkuran = (r: RowUkuran) =>
         Cetak
       </v-btn>
 
-      <template v-if="filterState.divisi === 'GARMEN'">
+      <template v-if="filterState.divisi !== 'MMT'">
         <v-btn
           v-if="canEditActive"
           size="small"
@@ -1184,11 +1189,9 @@ const ringkasUkuran = (r: RowUkuran) =>
       {{ formatTanggal((item.raw || item).Tanggal) }}
     </template>
     <template #item.Nomor="{ item }">
-      <span
-        v-if="filterState.divisi === 'GARMEN'"
-        :class="getNomorClass(item)"
-        >{{ (item.raw || item).Nomor }}</span
-      >
+      <span v-if="filterState.divisi !== 'MMT'" :class="getNomorClass(item)">{{
+        (item.raw || item).Nomor
+      }}</span>
       <span v-else class="font-weight-bold">{{
         (item.raw || item).Nomor
       }}</span>
