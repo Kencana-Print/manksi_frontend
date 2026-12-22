@@ -54,6 +54,10 @@ export interface MonitoringCetakMmtRow {
   JUMLAH_METER?: number;
   jmlkurang?: number;
   KURANG_VARIANT?: number;
+  LEBIH_VARIANT?: number;
+  KIRIM_SJ?: number;
+  STATUS_SPK?: string;
+  PERLU_KOREKSI?: string;
 }
 
 export const monitoringCetakMmtService = {

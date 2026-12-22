@@ -10,7 +10,8 @@ import SpkPreviewDialog from "@/components/laporan/SpkPreviewDialog.vue";
 import PerusahaanSearchModal from "@/components/lookups/PerusahaanSearchModal.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { formatTanggal } from "@/utils/dateFormat";
-import { IconPrinter, IconSearch, IconX, IconInfoCircle } from "@tabler/icons-vue";
+import { IconPrinter, IconSearch, IconX, IconInfoCircle, IconMapRoute } from "@tabler/icons-vue";
+import { laporanLhkService } from "@/services/laporan/mmt/laporanLhkService";
 import {
   monitoringCetakMmtService,
   type MonitoringCetakMmtRow,
@@ -34,6 +35,7 @@ const filterState = ref({
   perusahaanKode: "",
   perusahaanNama: "",
   jenis: "SEMUA",
+  tampil: "SEMUA",
 });
 const showPerusahaan = ref(false);
 
@@ -110,6 +112,10 @@ const muatData = async (): Promise<MonitoringCetakMmtRow[]> => {
       METER_MT05: Number(r.METER_MT05 || r.jmt05 || 0),
       JUMLAH_METER: Number(r.JUMLAH_METER || r.total_meter || 0),
       KURANG_VARIANT: Number(r.KURANG_VARIANT || r.jmlkurang || 0),
+      LEBIH_VARIANT: Number(r.LEBIH_VARIANT || 0),
+      KIRIM_SJ: Number(r.KIRIM_SJ || 0),
+      STATUS_SPK: r.STATUS_SPK || "Open",
+      PERLU_KOREKSI: r.PERLU_KOREKSI || "-",
       TANGGAL_LHK: r.TANGGAL_LHK || r.tglLhk || "-",
     };
   });
@@ -120,6 +126,10 @@ const muatData = async (): Promise<MonitoringCetakMmtRow[]> => {
   }
   if (jenis && jenis !== "SEMUA") {
     data = data.filter((d: any) => String(d.JENIS).toUpperCase() === jenis.toUpperCase());
+  }
+
+  if (filterState.value.tampil === "KOREKSI") {
+    data = data.filter((d: any) => d.PERLU_KOREKSI === "Ya");
   }
 
   return data;
@@ -272,10 +282,51 @@ const kolom: LaporanKolom[] = [
     sorotPositif: true,
     negativeRed: true,
   },
+  {
+    key: "LEBIH_VARIANT",
+    title: "Lebih",
+    width: 80,
+    tipe: "number",
+    total: true,
+    sorotPositif: true,
+  },
+  { key: "KIRIM_SJ", title: "Kirim (SJ)", width: 85, tipe: "number", total: true },
+  { key: "STATUS_SPK", title: "Status SPK", width: 90 },
+  { key: "PERLU_KOREKSI", title: "Perlu Dikoreksi", width: 105 },
   { key: "TANGGAL_LHK", title: "Tgl LHK", width: 95, tipe: "date" },
 ];
 
 const tableRef = ref<LaporanTableApi | null>(null);
+
+// Lacak: LHK Cetak (Mesin) milik SPK terpilih, sumber sama dengan laporan ini
+const selectedRowSpk = ref<string | null>(null);
+const showLacak = ref(false);
+const lacakLoading = ref(false);
+const lacakError = ref("");
+const lacakData = ref<any>(null);
+
+const bukaLacak = async () => {
+  const spk = selectedRowSpk.value;
+  if (!spk) {
+    toast.warning("Pilih baris SPK terlebih dahulu.");
+    return;
+  }
+  lacakData.value = null;
+  lacakError.value = "";
+  showLacak.value = true;
+  lacakLoading.value = true;
+  try {
+    const res = await laporanLhkService.getLacakCetakMesin(spk);
+    lacakData.value = res.data?.data ?? null;
+  } catch (e: any) {
+    lacakError.value = e?.response?.data?.message || "Gagal memuat data lacak.";
+  } finally {
+    lacakLoading.value = false;
+  }
+};
+
+const warnaStatusLacak = (st: string) =>
+  st === "KURANG" ? "red" : st === "LEBIH" ? "orange" : "green";
 
 const onRowDblClick = (row: MonitoringCetakMmtRow) => {
   const spk = (row.NO_SPK || row.noSpk || "").trim();
@@ -332,6 +383,7 @@ const onExport = () => {
     :is-loading="isLoading"
     :can-export="canExport"
     row-key="NO_SPK"
+    v-model:selected-key="selectedRowSpk"
     search-placeholder="Cari SPK, perusahaan, order..."
     satuan="spk"
     @refresh="fetchData"
@@ -339,6 +391,16 @@ const onExport = () => {
     @row-dblclick="onRowDblClick"
   >
     <template #extra-actions>
+      <v-btn
+        size="small"
+        color="primary"
+        variant="tonal"
+        :disabled="!selectedRowSpk"
+        @click="bukaLacak"
+      >
+        <template #prepend><IconMapRoute :size="15" :stroke-width="2" /></template>
+        Lacak
+      </v-btn>
       <button
         type="button"
         class="lap-btn lap-btn-print"
@@ -403,6 +465,14 @@ const onExport = () => {
         </select>
       </div>
 
+      <div class="f-group">
+        <span class="f-label">Tampilkan</span>
+        <select v-model="filterState.tampil" class="f-inp f-select" title="Perlu dikoreksi = SPK sudah terkirim penuh (SJ) tapi total cetak tidak sama dengan order">
+          <option value="SEMUA">Semua SPK</option>
+          <option value="KOREKSI">Perlu dikoreksi</option>
+        </select>
+      </div>
+
       <div class="d-flex align-center text-grey-darken-1 ga-1 ml-2" style="font-size: 11px">
         <IconInfoCircle :size="14" class="text-info" />
         <span>Double-click baris untuk preview SPK.</span>
@@ -419,9 +489,141 @@ const onExport = () => {
     v-model="showSpkPreview"
     :no-spk="selectedSpk"
   />
+
+  <v-dialog v-model="showLacak" width="980" scrollable max-width="95vw">
+    <v-card>
+      <v-card-title class="d-flex align-center justify-space-between">
+        <span>Lacak LHK Cetak — {{ selectedRowSpk }}</span>
+        <v-chip
+          v-if="lacakData"
+          size="small"
+          :color="warnaStatusLacak(lacakData.status)"
+          variant="flat"
+        >
+          {{
+            lacakData.status === "KURANG"
+              ? `Kurang ${lacakData.kurang}`
+              : lacakData.status === "LEBIH"
+                ? `Lebih ${lacakData.lebih}`
+                : "Lengkap"
+          }}
+        </v-chip>
+      </v-card-title>
+      <v-card-text>
+        <div v-if="lacakLoading" class="text-center py-6 text-grey">Memuat data LHK...</div>
+        <div v-else-if="lacakError" class="text-center py-6 text-error">{{ lacakError }}</div>
+        <template v-else-if="lacakData">
+          <div class="text-caption mb-2">{{ lacakData.nama }}</div>
+          <v-table density="compact" class="mb-3">
+            <thead>
+              <tr>
+                <th class="text-right">Order</th>
+                <th class="text-right">Realisasi (LHK POSTED)</th>
+                <th class="text-right">Cetak Luar</th>
+                <th class="text-right">Kurang</th>
+                <th class="text-right">Lebih</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="text-right">{{ lacakData.order }}</td>
+                <td class="text-right">{{ lacakData.dalam }}</td>
+                <td class="text-right">{{ lacakData.luar || "-" }}</td>
+                <td class="text-right font-weight-bold" :class="lacakData.kurang > 0 ? 'text-red-darken-2' : ''">{{ lacakData.kurang }}</td>
+                <td class="text-right font-weight-bold" :class="lacakData.lebih > 0 ? 'text-orange-darken-2' : ''">{{ lacakData.lebih }}</td>
+              </tr>
+            </tbody>
+          </v-table>
+          <v-alert
+            v-if="lacakData.tidakDihitung > 0"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            class="mb-3"
+          >
+            {{ lacakData.tidakDihitung }} pcs ada di LHK yang belum POSTED, tidak masuk hitungan laporan ini.
+          </v-alert>
+          <v-alert
+            v-if="lacakData.belumApproval > 0"
+            type="info"
+            variant="tonal"
+            density="compact"
+            class="mb-3"
+          >
+            {{ lacakData.belumApproval }} pcs sudah POSTED tapi belum masuk LHK Approval Cetak (kolom "LHK Approval" = Belum). LMKP baru menghitungnya setelah approval dibuat.
+          </v-alert>
+          <v-table v-if="lacakData.rows.length || lacakData.luarRows.length" density="compact">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>No. LHK Mesin</th>
+                <th>Tanggal</th>
+                <th>Shift</th>
+                <th>Operator / Supplier</th>
+                <th>Mesin / Sumber</th>
+                <th class="text-right">Realisasi</th>
+                <th class="text-right">Kurang</th>
+                <th>Status</th>
+                <th>LHK Approval</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(r, i) in lacakData.luarRows" :key="'l' + i" class="lacak-luar">
+                <td>{{ i + 1 }}</td>
+                <td>{{ r.Nomor }}</td>
+                <td>{{ r.Tanggal }}</td>
+                <td>-</td>
+                <td>{{ r.Operator || "-" }}</td>
+                <td>{{ r.Mesin }}</td>
+                <td class="text-right">{{ r.Qty }}</td>
+                <td class="text-right">-</td>
+                <td>{{ r.Status || "-" }}</td>
+                <td>-</td>
+              </tr>
+              <tr
+                v-for="(r, i) in lacakData.rows"
+                :key="'d' + i"
+                :class="{ 'lacak-abaikan': !r.Dihitung }"
+              >
+                <td>{{ lacakData.luarRows.length + i + 1 }}</td>
+                <td>{{ r.Nomor }}</td>
+                <td>{{ r.Tanggal }}</td>
+                <td>{{ r.Shift || "-" }}</td>
+                <td>{{ r.Operator || "-" }}</td>
+                <td>{{ r.Mesin || "-" }}</td>
+                <td class="text-right font-weight-medium">{{ r.Qty }}</td>
+                <td
+                  class="text-right font-weight-bold"
+                  :class="r.Sisa > 0 ? 'text-red-darken-2' : 'text-green-darken-2'"
+                >
+                  {{ r.Dihitung ? r.Sisa : "-" }}
+                </td>
+                <td>{{ r.Status }}</td>
+                <td>{{ r.Approval || "Belum" }}</td>
+              </tr>
+            </tbody>
+          </v-table>
+          <v-alert v-else type="warning" variant="tonal" density="compact">
+            Belum ada LHK Cetak (Mesin) untuk SPK ini.
+          </v-alert>
+        </template>
+      </v-card-text>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn variant="tonal" @click="showLacak = false">Tutup</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
+.lacak-luar {
+  background: #e3f2fd;
+}
+.lacak-abaikan {
+  background: #fafafa;
+  color: #9e9e9e;
+}
 .f-group {
   display: flex;
   align-items: center;
