@@ -35,9 +35,24 @@ const KEY_BAHAN_HP: readonly SlotBahan["key"][] = [
   "caustik",
 ];
 
-export const SLOT_BAHAN_HP: SlotBahan[] = SLOT_BAHAN.filter((s) =>
-  KEY_BAHAN_HP.includes(s.key),
-);
+// Slot HP boleh lebih lebar dari SlotBahan: ada bahan yang hanya dipakai di
+// Hapus Plankan dan tidak ada di LHK Afdruk (mis. Teepol).
+export interface SlotBahanHp {
+  key: string;
+  kolom: string;
+  label: string;
+  kode: string | null;
+}
+
+// Bahan khusus Hapus Plankan, tidak ada di SLOT_BAHAN
+const SLOT_TAMBAHAN_HP: SlotBahanHp[] = [
+  { key: "teepol", kolom: "Teepol", label: "Teepol", kode: "S0094" },
+];
+
+export const SLOT_BAHAN_HP: SlotBahanHp[] = [
+  ...SLOT_BAHAN.filter((s) => KEY_BAHAN_HP.includes(s.key)),
+  ...SLOT_TAMBAHAN_HP,
+];
 
 // Bahan khusus Afdruk (lima sisanya)
 export const SLOT_BAHAN_AFDRUK: SlotBahan[] = SLOT_BAHAN.filter(

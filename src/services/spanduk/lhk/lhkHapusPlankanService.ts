@@ -30,6 +30,7 @@ export interface LhkHapusPlankanRow {
   M46: number;
   Kaporit: number;
   Caustik: number;
+  Teepol: number;
 }
 
 const uraiBahan = (raw: string | null): Map<string, number> => {
@@ -61,6 +62,8 @@ export const qtyBahanRow = (r: LhkHapusPlankanRow, key: string): number => {
       return r.Kaporit;
     case "caustik":
       return r.Caustik;
+    case "teepol":
+      return r.Teepol;
     default:
       return 0;
   }
@@ -94,6 +97,7 @@ export const getBrowse = async (
       M46: qtyDi(peta, "m46"),
       Kaporit: qtyDi(peta, "kaporit"),
       Caustik: qtyDi(peta, "caustik"),
+      Teepol: qtyDi(peta, "teepol"),
     };
   });
 };

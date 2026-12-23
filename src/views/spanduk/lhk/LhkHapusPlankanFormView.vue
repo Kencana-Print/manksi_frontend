@@ -20,7 +20,7 @@ import {
 } from "@/services/spanduk/lhk/lhkAfdrukFormService";
 import {
   SLOT_BAHAN_HP,
-  type SlotBahan,
+  type SlotBahanHp,
 } from "@/services/spanduk/lhk/lhkAfdrukBahan";
 import type { LhkHapusPlankanBahan } from "@/services/spanduk/lhk/lhkHapusPlankanFormService";
 
@@ -306,15 +306,15 @@ onMounted(async () => {
 const infoBahan = (kode: string | null): BahanOption | undefined =>
   kode === null ? undefined : bahanOpts.value.find((o) => o.Kode === kode);
 
-const namaSlot = (s: SlotBahan): string => infoBahan(s.kode)?.Nama ?? s.label;
+const namaSlot = (s: SlotBahanHp): string => infoBahan(s.kode)?.Nama ?? s.label;
 
-const satuanSlot = (s: SlotBahan): string => infoBahan(s.kode)?.Satuan ?? "";
+const satuanSlot = (s: SlotBahanHp): string => infoBahan(s.kode)?.Satuan ?? "";
 
 // null = bahan tidak ada di daftar lookup (belum termuat / bukan master spanduk)
-const stokSlot = (s: SlotBahan): number | null =>
+const stokSlot = (s: SlotBahanHp): number | null =>
   infoBahan(s.kode)?.Stok ?? null;
 
-const fmtStok = (s: SlotBahan): string => {
+const fmtStok = (s: SlotBahanHp): string => {
   const stok = stokSlot(s);
   return stok === null
     ? "belum tercatat"
