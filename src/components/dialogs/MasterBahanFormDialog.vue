@@ -19,6 +19,7 @@ const props = defineProps<{
   modelValue: boolean;
   isNewMode: boolean;
   bahanData?: any;
+  tipeAwal?: string;
 }>();
 
 const emit = defineEmits(["update:modelValue", "saved"]);
@@ -108,6 +109,7 @@ const buatFormKosong = () => ({
   kdSetting: "",
   nmSetting: "",
   project: "REGULER",
+  Bhn_warna: "",
   Bhn_konstruksi: "",
   Bhn_panjang: "",
   Bhn_lebar: "",
@@ -132,17 +134,21 @@ const isGarmen = computed(() => formData.value.Tipe === "GARMEN");
 const isSpanduk = computed(() => formData.value.Tipe === "SPANDUK");
 const isMmt = computed(() => formData.value.Tipe === "MMT");
 const namaLengkapSpanduk = computed(() => {
-  const dasar = String(formData.value.Bhn_name || "")
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, " ");
+  const rapikan = (v: unknown) =>
+    String(v ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, " ");
+  const dasar = rapikan(formData.value.Bhn_name);
   const lebar = Number(formData.value.Bhn_lebar);
   if (!dasar || !(lebar > 0)) return "";
-  const k = String(formData.value.Bhn_konstruksi || "")
-    .trim()
-    .toUpperCase();
+  const warna = rapikan(formData.value.Bhn_warna);
+  const konstruksi = rapikan(formData.value.Bhn_konstruksi);
+  const panjang = Number(formData.value.Bhn_panjang);
   const bagian = [dasar];
-  if (!["", "0", "-"].includes(k)) bagian.push(k);
+  if (warna) bagian.push(warna);
+  if (!["", "0", "-"].includes(konstruksi)) bagian.push(konstruksi);
+  if (panjang > 0) bagian.push(String(panjang));
   bagian.push(String(Math.round(lebar * 100)));
   return bagian.join(" ");
 });
@@ -314,6 +320,7 @@ watch(
         bhn_hrgjual: Number(b.bhn_hrgjual || b.Bhn_hrgjual) || 0,
         Bhn_buffer: Number(b.Bhn_buffer) || 0,
         Bhn_dead: b.Bhn_dead ?? 0,
+        Bhn_warna: b.Bhn_warna ?? "",
         Bhn_konstruksi: b.Bhn_konstruksi ?? "",
         Bhn_panjang: String(b.Bhn_panjang ?? ""),
         Bhn_lebar: String(b.Bhn_lebar ?? ""),
@@ -334,6 +341,17 @@ watch(
       };
     }
     await loadOptions();
+    // Mode tambah: tipe awal mengikuti filter Tipe Bahan di browse, selama
+    // tipe itu boleh dipakai cabang user (tipeOptions sudah dibatasi server)
+    if (
+      props.isNewMode &&
+      props.tipeAwal &&
+      props.tipeAwal !== formData.value.Tipe &&
+      tipeOptions.value.some((t) => t.Kode === props.tipeAwal)
+    ) {
+      formData.value.Tipe = props.tipeAwal;
+      await gantiTipe(props.tipeAwal);
+    }
     if (
       props.isNewMode &&
       !tipeOptions.value.some((t) => t.Kode === formData.value.Tipe)
@@ -671,7 +689,7 @@ const executeSave = async () => {
 
             <!-- ================= SPANDUK FIELDS ================= -->
             <template v-else-if="isSpanduk">
-              <v-col cols="12">
+              <v-col cols="12" md="8">
                 <v-text-field
                   v-model="formData.Bhn_name"
                   label="Nama Dasar"
@@ -679,6 +697,16 @@ const executeSave = async () => {
                   density="compact"
                   hide-details="auto"
                   :rules="[wajibIsi]"
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-text-field
+                  v-model="formData.Bhn_warna"
+                  label="Keterangan / Warna (opsional)"
+                  variant="outlined"
+                  density="compact"
+                  hide-details="auto"
+                  maxlength="50"
                 />
               </v-col>
               <v-col cols="12" md="4">

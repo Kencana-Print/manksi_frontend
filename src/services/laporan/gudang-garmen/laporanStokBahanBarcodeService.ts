@@ -1,8 +1,11 @@
 import api from "@/services/api";
 
 export const laporanStokBahanBarcodeService = {
-  getBrowse: (params: { endDate: string; tampilkanKosong: boolean }) =>
-    api.get("/laporan/gudang-garmen/stok-bahan-barcode", { params }),
+  getBrowse: (params: {
+    endDate: string;
+    tampilkanKosong: boolean;
+    jenis?: string;
+  }) => api.get("/laporan/gudang-garmen/stok-bahan-barcode", { params }),
 
   getBrowseDetail: (
     kode: string,

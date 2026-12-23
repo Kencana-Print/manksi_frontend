@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import api from "@/services/api";
 import { useToast } from "vue-toastification";
 import { useBrowse } from "@/composables/useBrowse";
@@ -30,43 +30,73 @@ const {
   },
 });
 
-// 1. Konfigurasi Header (kolom mengikuti tipe bahan yang tampil)
+// 1. Filter Tipe Bahan + Konfigurasi Header
 interface BahanRow {
   Kode: string;
   Tipe: "GARMEN" | "SPANDUK" | "MMT";
 }
+type FilterTipe = "ALL" | BahanRow["Tipe"];
+
+const filterTipe = ref<FilterTipe>("ALL");
+const opsiTipe: { value: FilterTipe; title: string }[] = [
+  { value: "ALL", title: "Semua" },
+  { value: "GARMEN", title: "Garmen" },
+  { value: "SPANDUK", title: "Spanduk" },
+  { value: "MMT", title: "MMT" },
+];
 
 const rows = computed(() => (items.value ?? []) as BahanRow[]);
-const adaSpanduk = computed(() => rows.value.some((r) => r.Tipe === "SPANDUK"));
-const adaMmt = computed(() => rows.value.some((r) => r.Tipe === "MMT"));
-const adaGarmen = computed(
-  () =>
-    rows.value.some((r) => r.Tipe === "GARMEN") ||
-    (!adaSpanduk.value && !adaMmt.value),
+const itemsTampil = computed(() =>
+  filterTipe.value === "ALL"
+    ? rows.value
+    : rows.value.filter((r) => r.Tipe === filterTipe.value),
 );
+
+// Semua = semua kolom; Garmen tanpa Konstruksi/Panjang/Lebar;
+// Spanduk tanpa Gramasi/Setting; MMT tetap seperti sebelumnya.
+const adaMmt = computed(() => rows.value.some((r) => r.Tipe === "MMT"));
+const tampil = computed(() => {
+  const t = filterTipe.value;
+  const semua = t === "ALL";
+  return {
+    warna: semua || t === "GARMEN" || t === "SPANDUK",
+    gramasiSetting: semua || t === "GARMEN",
+    ukuran: semua || t === "SPANDUK" || t === "MMT",
+    konstruksi: semua || t === "SPANDUK",
+    mmt: t === "MMT" || (semua && adaMmt.value),
+  };
+});
+
+// Selection ikut dibersihkan saat filter berganti, supaya baris yang
+// sudah tersembunyi tidak ikut ter-Edit/Hapus
+watch(filterTipe, () => {
+  selected.value = [];
+});
 
 const headers = computed(() => [
   { title: "KODE", key: "Kode", width: "100px", sortable: true },
   { title: "NAMA", key: "Nama", width: "280px" },
   { title: "TIPE", key: "Tipe", width: "90px", align: "center" },
   { title: "SATUAN", key: "Satuan", width: "70px", align: "center" },
-  ...(adaGarmen.value
+  ...(tampil.value.warna
+    ? [{ title: "WARNA", key: "Warna", width: "120px" }]
+    : []),
+  ...(tampil.value.gramasiSetting
     ? [
-        { title: "WARNA", key: "Warna", width: "120px" },
         { title: "GRAMASI", key: "Gramasi", width: "80px" },
         { title: "SETTING", key: "Setting", width: "70px" },
       ]
     : []),
-  ...(adaSpanduk.value || adaMmt.value
+  ...(tampil.value.ukuran
     ? [
         { title: "LEBAR", key: "Lebar", width: "70px", align: "end" },
         { title: "PANJANG", key: "Panjang", width: "70px", align: "end" },
       ]
     : []),
-  ...(adaSpanduk.value
+  ...(tampil.value.konstruksi
     ? [{ title: "KONSTRUKSI", key: "Konstruksi", width: "90px" }]
     : []),
-  ...(adaMmt.value
+  ...(tampil.value.mmt
     ? [
         { title: "STATUS", key: "Status", width: "70px", align: "center" },
         { title: "KATEGORI", key: "Kategori", width: "110px" },
@@ -143,7 +173,7 @@ const handleDelete = async (item: any) => {
     menu-id="11"
     :icon="IconBox"
     :headers="headers"
-    :items="items ?? []"
+    :items="itemsTampil"
     :is-loading="isLoading"
     v-model:selected="selected"
     :can-insert="canInsert"
@@ -156,8 +186,19 @@ const handleDelete = async (item: any) => {
     @add="handleAdd"
     @edit="handleEdit"
     @delete="handleDelete"
-    @export="exportToExcel('Data_Master_Bahan')"
+    @export="exportToExcel('Data_Master_Bahan', { getData: () => itemsTampil })"
   >
+    <template #filter-left>
+      <div class="f-group">
+        <span class="f-label">Tipe Bahan</span>
+        <select v-model="filterTipe" class="f-select">
+          <option v-for="o in opsiTipe" :key="o.value" :value="o.value">
+            {{ o.title }}
+          </option>
+        </select>
+      </div>
+    </template>
+
     <template #filter-right-prepend>
       <div class="d-flex align-center mr-6">
         <div class="dead-stock-box mr-2"></div>
@@ -210,11 +251,33 @@ const handleDelete = async (item: any) => {
     v-model="showDialog"
     :is-new-mode="isNewMode"
     :bahan-data="selectedBahanData"
+    :tipe-awal="filterTipe === 'ALL' ? undefined : filterTipe"
     @saved="fetchData"
   />
 </template>
 
 <style scoped>
+.f-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.f-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #555;
+  white-space: nowrap;
+}
+.f-select {
+  height: 28px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: white;
+  outline: none;
+}
 /* 1. Warna Legend & Baris Dead Stock */
 .text-dead-stock {
   color: #d32f2f;

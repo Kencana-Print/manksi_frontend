@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
@@ -28,11 +28,20 @@ const getLocalDate = () => {
   return `${year}-${month}-${day}`;
 };
 
+type JenisBahan = "ALL" | "GARMEN" | "SPANDUK";
+
 const filterState = ref({
   endDate: getLocalDate(),
   tampilkanKosong: false,
   janganTampilkanKosongDetail: true,
+  jenis: "ALL" as JenisBahan,
 });
+
+const opsiJenis: { title: string; value: JenisBahan }[] = [
+  { title: "Semua", value: "ALL" },
+  { title: "Garmen", value: "GARMEN" },
+  { title: "Spanduk", value: "SPANDUK" },
+];
 
 // Cache & Loading State Expand Detail
 const expandedRows = ref<any[]>([]);
@@ -47,13 +56,16 @@ const isLoadingKeterangan = ref(false);
 const barcodeItems = ref<any[]>([]);
 const selectedBahan = ref({ kode: "", nama: "" });
 
-const headers = [
+const semuaHeaders = [
   { title: "KODE", key: "Kode", width: "120px" },
   { title: "NAMA BAHAN", key: "Nama", minWidth: "250px" },
   { title: "SATUAN", key: "Satuan", width: "90px", align: "center" },
   { title: "WARNA", key: "Warna", width: "130px" },
   { title: "GRAMASI", key: "Gramasi", width: "100px" },
   { title: "SETTING", key: "Setting", width: "100px" },
+  { title: "KONSTRUKSI", key: "Konstruksi", width: "110px" },
+  { title: "PANJANG", key: "Panjang", width: "90px", align: "right" },
+  { title: "LEBAR", key: "Lebar", width: "80px", align: "right" },
   { title: "BUFFER", key: "Buffer", width: "90px", align: "right" },
   { title: "IN", key: "Masuk_In", width: "100px", align: "right" },
   { title: "OUT", key: "Keluar_Out", width: "100px", align: "right" },
@@ -72,12 +84,34 @@ const headers = [
   },
 ];
 
+// Spanduk tidak punya Gramasi dan Setting (sama seperti Master Bahan).
+// Satu daftar ini dipakai browse dan kedua export.
+const kolomTersembunyi = computed<string[]>(() => {
+  if (filterState.value.jenis === "SPANDUK") return ["Gramasi", "Setting"];
+  if (filterState.value.jenis === "GARMEN")
+    return ["Konstruksi", "Panjang", "Lebar"];
+  return [];
+});
+
+const headers = computed(() =>
+  semuaHeaders.filter((h) => !kolomTersembunyi.value.includes(h.key)),
+);
+
+const sesuaikanKolom = (kolom: ExcelColumn[]): ExcelColumn[] =>
+  kolom.filter((c) => !kolomTersembunyi.value.includes(c.key));
+
+const labelJenis = computed(() => {
+  const o = opsiJenis.find((x) => x.value === filterState.value.jenis);
+  return o && o.value !== "ALL" ? `  |  Jenis: ${o.title}` : "";
+});
+
 const fetchApi = async () => {
   const res = await laporanStokBahanBarcodeService.getBrowse({
     endDate: filterState.value.endDate,
     tampilkanKosong: filterState.value.tampilkanKosong,
+    jenis: filterState.value.jenis === "ALL" ? "" : filterState.value.jenis,
   });
-  detailsCache.value = {}; // Reset cache saat master di-refresh
+  detailsCache.value = {};
   expandedRows.value = [];
   return res.data?.data || [];
 };
@@ -92,6 +126,14 @@ onMounted(() => fetchData());
 
 // Trigger reload otomatis saat filter berubah
 watch(filterState, () => fetchData(), { deep: true });
+
+// Baris terpilih (Update Keterangan) dari jenis lain tidak boleh terbawa
+watch(
+  () => filterState.value.jenis,
+  () => {
+    selected.value = [];
+  },
+);
 
 // Handler Rincian Barcode saat Baris di-Expand
 const onUpdateExpanded = async (newExpanded: any[]) => {
@@ -166,6 +208,10 @@ const saveKeterangan = async () => {
 const fmtNum = (val: any) =>
   new Intl.NumberFormat("id-ID").format(Number(val) || 0);
 
+// Panjang/Lebar kosong tetap kosong di Excel (bukan 0)
+const angkaAtauKosong = (v: string | number | null | undefined) =>
+  v === null || v === undefined || v === "" ? "" : Number(v);
+
 const isExporting = ref(false);
 const onExport = async () => {
   const dataExport = (browseRef.value?.getFilteredItems() ??
@@ -183,6 +229,21 @@ const onExport = async () => {
       { header: "Warna", key: "Warna", width: 16 },
       { header: "Gramasi", key: "Gramasi", width: 14 },
       { header: "Setting", key: "Setting", width: 14 },
+      { header: "Konstruksi", key: "Konstruksi", width: 14 },
+      {
+        header: "Panjang",
+        key: "Panjang",
+        width: 10,
+        align: "right",
+        numFmt: "#,##0.##",
+      },
+      {
+        header: "Lebar",
+        key: "Lebar",
+        width: 9,
+        align: "right",
+        numFmt: "0.00",
+      },
       {
         header: "Buffer",
         key: "Buffer",
@@ -234,6 +295,9 @@ const onExport = async () => {
       Warna: it.Warna,
       Gramasi: it.Gramasi,
       Setting: it.Setting,
+      Konstruksi: it.Konstruksi,
+      Panjang: angkaAtauKosong(it.Panjang),
+      Lebar: angkaAtauKosong(it.Lebar),
       Buffer: Number(it.Buffer) || 0,
       Masuk_In: Number(it.Masuk_In) || 0,
       Keluar_Out: Number(it.Keluar_Out) || 0,
@@ -244,9 +308,9 @@ const onExport = async () => {
     await exportExcelSingle(
       `Laporan_Stok_Bahan_Barcode_${filterState.value.endDate}.xlsx`,
       "Stok Bahan Barcode",
-      columns,
+      sesuaikanKolom(columns),
       rows,
-      `Laporan Stok Bahan Barcode  |  Per Tanggal: ${formatTanggal(filterState.value.endDate)}`,
+      `Laporan Stok Bahan Barcode  |  Per Tanggal: ${formatTanggal(filterState.value.endDate)}${labelJenis.value}`,
     );
 
     toast.success("Berhasil export data.");
@@ -265,6 +329,9 @@ interface MasterRow {
   Warna: string;
   Gramasi: string | number;
   Setting: string | number;
+  Konstruksi: string;
+  Panjang: string | number | null;
+  Lebar: string | number | null;
   Buffer: number;
   Masuk_In: number;
   Keluar_Out: number;
@@ -345,6 +412,21 @@ const onExportDetail = async () => {
       { header: "Warna", key: "Warna", width: 16 },
       { header: "Gramasi", key: "Gramasi", width: 12 },
       { header: "Setting", key: "Setting", width: 12 },
+      { header: "Konstruksi", key: "Konstruksi", width: 12 },
+      {
+        header: "Panjang",
+        key: "Panjang",
+        width: 9,
+        align: "right",
+        numFmt: "#,##0.##",
+      },
+      {
+        header: "Lebar",
+        key: "Lebar",
+        width: 8,
+        align: "right",
+        numFmt: "0.00",
+      },
       {
         header: "Buffer",
         key: "Buffer",
@@ -397,6 +479,9 @@ const onExportDetail = async () => {
       Warna: m.Warna,
       Gramasi: m.Gramasi,
       Setting: m.Setting,
+      Konstruksi: m.Konstruksi,
+      Panjang: angkaAtauKosong(m.Panjang),
+      Lebar: angkaAtauKosong(m.Lebar),
       Buffer: Number(m.Buffer) || 0,
       Masuk_In: Number(m.Masuk_In) || 0,
       Keluar_Out: Number(m.Keluar_Out) || 0,
@@ -504,12 +589,12 @@ const onExportDetail = async () => {
       });
     }
 
-    const judul = `Laporan Stok Bahan Barcode (Detail)  |  Per Tanggal: ${formatTanggal(filterState.value.endDate)}`;
+    const judul = `Laporan Stok Bahan Barcode (Detail)  |  Per Tanggal: ${formatTanggal(filterState.value.endDate)}${labelJenis.value}`;
     const sheets = [
       {
         sheetName: "Rincian Barcode",
         title: judul,
-        columns: [...kolomMaster, ...kolomBarcode],
+        columns: sesuaikanKolom([...kolomMaster, ...kolomBarcode]),
         rows: rowsBarcode,
       },
     ];
@@ -517,7 +602,7 @@ const onExportDetail = async () => {
       sheets.push({
         sheetName: "SO Belum Realisasi",
         title: judul,
-        columns: [...kolomMaster, ...kolomSo],
+        columns: sesuaikanKolom([...kolomMaster, ...kolomSo]),
         rows: rowsSo,
       });
     }
@@ -563,6 +648,12 @@ const onExportDetail = async () => {
     <template #filter-left>
       <div class="filter-group">
         <input type="date" v-model="filterState.endDate" class="date-inp" />
+
+        <select v-model="filterState.jenis" class="date-inp">
+          <option v-for="o in opsiJenis" :key="o.value" :value="o.value">
+            {{ o.title }}
+          </option>
+        </select>
 
         <label class="chk-lbl">
           <input type="checkbox" v-model="filterState.tampilkanKosong" />
