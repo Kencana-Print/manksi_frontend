@@ -598,6 +598,9 @@ const openPreview = (url: string) => {
           </div>
 
           <div v-if="tampilWorkshop" class="tp-row">
+            <label class="tp-lbl"
+              >Workshop <b style="color: #e53935">*</b></label
+            >
             <v-select
               v-model="formData.Workshop"
               :items="workshopOptions"
