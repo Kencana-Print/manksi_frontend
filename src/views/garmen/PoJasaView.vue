@@ -74,7 +74,7 @@ const today = todayWIB();
 // Cabang P05 = PO Jasa MMT (tabel dan form sendiri); selain itu garmen.
 // Batas cabang: user HQ (ADMIN/ALL/HO*) bebas memilih; user lain hanya cabang
 // loginnya sendiri (terkunci). Server menegakkan aturan yang sama.
-const CABANG_OPSI = ["P01", "P04", "P05"];
+const CABANG_OPSI = ["P01", "P02", "P04", "P05"];
 const isHQ = computed(() => {
   if (String(authStore.user?.bagian || "").toUpperCase() === "FINANCE")
     return true; // finance membuat PO untuk semua cabang
@@ -84,7 +84,9 @@ const isHQ = computed(() => {
 // Grup MMT (P05, P02, MT1) saling mengakses (server: cabScopeMmt); user grup ini
 // memilih di antara ketiganya dan semuanya memakai tabel PO Jasa MMT.
 const CAB_MMT = ["P05", "P02", "MT1"];
-const isGrupMmt = computed(() => CAB_MMT.includes(userCab.value.trim().toUpperCase()));
+const isGrupMmt = computed(() =>
+  CAB_MMT.includes(userCab.value.trim().toUpperCase()),
+);
 const cabangBoleh = computed(() =>
   isHQ.value
     ? CABANG_OPSI
@@ -100,7 +102,9 @@ const getDefaultCab = () => {
   const c = userCab.value.toUpperCase();
   return CABANG_OPSI.includes(c) ? c : "P01";
 };
-const isMmt = computed(() => CAB_MMT.includes(filterState.value.cab));
+// P02 sekarang PO Jasa spanduk (tabel garmen); PO MMT lama cabang P02 tetap
+// terlihat lewat opsi P05 (seluruh grup MMT).
+const isMmt = computed(() => ["P05", "MT1"].includes(filterState.value.cab));
 
 const filterState = ref({
   tglAwal: today,
@@ -140,6 +144,10 @@ const {
 // ── Selected item ──────────────────────────────────────────────────────
 const selectedItem = computed(() =>
   selected.value.length === 1 ? selected.value[0] : null,
+);
+// Cetak PO spanduk belum tersedia
+const cetakDisabled = computed(
+  () => !selectedItem.value || selectedItem.value.Cab === "P02",
 );
 
 // ── Detail expand ──────────────────────────────────────────────────────
@@ -575,7 +583,7 @@ const num = (v: any, d = 0) =>
       <v-btn
         size="small"
         color="teal"
-        :disabled="!selectedItem"
+        :disabled="cetakDisabled"
         @click="selectedItem && onCetakSJ(selectedItem)"
       >
         <template #prepend>

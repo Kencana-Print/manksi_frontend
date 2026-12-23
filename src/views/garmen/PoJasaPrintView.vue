@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import api from "@/services/api";
 
@@ -63,9 +63,87 @@ onMounted(async () => {
 const komponen = (detail: any[]) =>
   (detail || []).filter((r) => r.pojd_statuspotong !== 1);
 
-// Kalkulasi total
+// ── PO Jasa Spanduk (P02): rincian upah dari tabel samping ─────────────
+type Num = number | string;
+interface BarisUpah {
+  uraian: string;
+  qty: number;
+  tarif: number;
+  jumlah: number;
+}
+interface JasaCetak {
+  spj_jasa: string;
+  spj_pcs: Num;
+  spj_tarif_dasar: Num;
+  spj_tarif_listrik: Num;
+  spj_pjg_tambah: Num;
+  spj_tarif_tambah: Num;
+  spj_pcs_tambah: Num;
+  spj_pcs_tali: Num;
+  spj_tarif_tali: Num;
+  spj_jml_plong: Num;
+  spj_pcs_plong: Num;
+  spj_tarif_plong: Num;
+}
+interface LainCetak {
+  spl_nama: string;
+  spl_jumlah: Num;
+  spl_nominal: Num;
+}
+
+const rincian = computed<BarisUpah[]>(() => {
+  const s = data.value?.spanduk;
+  if (!s) return [];
+  const out: BarisUpah[] = [];
+  const tambah = (uraian: string, qty: Num, tarif: Num) => {
+    const q = Number(qty) || 0;
+    const t = Number(tarif) || 0;
+    if (q <= 0) return;
+    out.push({ uraian, qty: q, tarif: t, jumlah: q * t });
+  };
+  for (const j of s.jasa as JasaCetak[]) {
+    if (j.spj_jasa === "JAHIT") {
+      tambah("Upah jahit", j.spj_pcs, j.spj_tarif_dasar);
+      if (Number(j.spj_tarif_listrik) > 0)
+        tambah("Upah listrik (jahit)", j.spj_pcs, j.spj_tarif_listrik);
+      tambah(
+        `Jahit tambahan (panjang tambah ${fmt(j.spj_pjg_tambah, 2)})`,
+        j.spj_pcs_tambah,
+        j.spj_tarif_tambah,
+      );
+      tambah("Tambah tali", j.spj_pcs_tali, j.spj_tarif_tali);
+    } else {
+      tambah("Upah lipat", j.spj_pcs, j.spj_tarif_dasar);
+      if (Number(j.spj_tarif_listrik) > 0)
+        tambah("Upah listrik (lipat)", j.spj_pcs, j.spj_tarif_listrik);
+      tambah(
+        `Plong / kemplong (${Number(j.spj_jml_plong) || 0} plong)`,
+        j.spj_pcs_plong,
+        j.spj_tarif_plong,
+      );
+    }
+  }
+  for (const l of s.lain as LainCetak[])
+    tambah(l.spl_nama, l.spl_jumlah, l.spl_nominal);
+  return out;
+});
+
+const jasaSpanduk = computed(() =>
+  ((data.value?.spanduk?.jasa || []) as JasaCetak[])
+    .map((j) => (j.spj_jasa === "JAHIT" ? "Jahit" : "Lipat"))
+    .join(" + "),
+);
+
+// Baris banyak: tiap copy dicetak satu halaman penuh supaya tidak terpotong
+const tinggi = computed(() => rincian.value.length > 8);
+const fmtQty = (v: number) => fmt(v, Number.isInteger(v) ? 0 : 2);
+const desimal = (d: any) => (d.spanduk ? 2 : 0);
+
+// Kalkulasi total (PO spanduk: total dari rincian upah yang tersimpan)
 const total = (d: any) =>
-  Number(d.pojh_jumlah || 0) * Number(d.pojh_tarif || 0);
+  d.spanduk
+    ? Number(d.spanduk.ringkasan.sph_total || 0)
+    : Number(d.pojh_jumlah || 0) * Number(d.pojh_tarif || 0);
 const ppnNominal = (d: any) =>
   d.pojh_status_ppn ? (total(d) * Number(d.pojh_ppn || 0)) / 100 : 0;
 const grandTotal = (d: any) => total(d) + ppnNominal(d);
@@ -76,7 +154,7 @@ const grandTotal = (d: any) => total(d) + ppnNominal(d);
   <div v-else-if="error" class="state err">{{ error }}</div>
 
   <!-- Bungkus dengan kontainer berukuran pasti A4 -->
-  <div v-else-if="data" class="page-a4">
+  <div v-else-if="data" class="page-a4" :class="{ tall: tinggi }">
     <!-- 2 copy dalam 1 halaman A4 -->
     <div v-for="copy in [1, 2]" :key="copy" class="copy">
       <!-- Kop surat -->
@@ -132,10 +210,15 @@ const grandTotal = (d: any) => total(d) + ppnNominal(d);
             <td>:</td>
             <td>{{ data.spk_ukuran }}</td>
           </tr>
+          <tr v-if="data.spanduk">
+            <td class="lbl">Panjang</td>
+            <td>:</td>
+            <td>{{ fmt(data.spanduk.ringkasan.sph_spk_panjang, 2) }}</td>
+          </tr>
           <tr>
             <td class="lbl">Jasa</td>
             <td>:</td>
-            <td>{{ data.jasa_nama }}</td>
+            <td>{{ data.spanduk ? jasaSpanduk : data.jasa_nama }}</td>
           </tr>
         </table>
 
@@ -152,7 +235,7 @@ const grandTotal = (d: any) => total(d) + ppnNominal(d);
               <td>:</td>
               <td>{{ fmt(data.pojh_jumlah) }}</td>
             </tr>
-            <tr>
+            <tr v-if="!data.spanduk">
               <td class="lbl">Tarif</td>
               <td>:</td>
               <td>{{ fmt(data.pojh_tarif) }}</td>
@@ -162,8 +245,31 @@ const grandTotal = (d: any) => total(d) + ppnNominal(d);
       </div>
 
       <!-- Tabel detail bahan -->
-      <div class="dtbl-lbl">Bahan yang disertakan :</div>
-      <table class="dtbl">
+      <template v-if="data.spanduk">
+        <div class="dtbl-lbl">Rincian upah jasa :</div>
+        <table class="dtbl">
+          <thead>
+            <tr>
+              <th class="c-no">No</th>
+              <th>Uraian</th>
+              <th class="c-qty">Qty</th>
+              <th class="c-tarif">Tarif</th>
+              <th class="c-jml">Jumlah</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in rincian" :key="i">
+              <td class="tc">{{ i + 1 }}</td>
+              <td>{{ r.uraian }}</td>
+              <td class="tr">{{ fmtQty(r.qty) }}</td>
+              <td class="tr">{{ fmt(r.tarif, 2) }}</td>
+              <td class="tr">{{ fmt(r.jumlah, 2) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+      <div v-if="!data.spanduk" class="dtbl-lbl">Bahan yang disertakan :</div>
+      <table v-if="!data.spanduk" class="dtbl">
         <thead>
           <tr>
             <th class="c-no">No</th>
@@ -210,15 +316,15 @@ const grandTotal = (d: any) => total(d) + ppnNominal(d);
           <table class="ttotal">
             <tr>
               <td>Total</td>
-              <td class="tr">{{ fmt(total(data)) }}</td>
+              <td class="tr">{{ fmt(total(data), desimal(data)) }}</td>
             </tr>
             <tr>
               <td>Ppn</td>
-              <td class="tr">{{ fmt(ppnNominal(data)) }}</td>
+              <td class="tr">{{ fmt(ppnNominal(data), desimal(data)) }}</td>
             </tr>
             <tr class="gt">
               <td>Grand Total</td>
-              <td class="tr">{{ fmt(grandTotal(data)) }}</td>
+              <td class="tr">{{ fmt(grandTotal(data), desimal(data)) }}</td>
             </tr>
           </table>
         </div>
@@ -394,6 +500,23 @@ body {
 .c-sat {
   width: 16mm;
 }
+.c-tarif {
+  width: 24mm;
+  text-align: right;
+}
+.c-jml {
+  width: 28mm;
+  text-align: right;
+}
+/* PO spanduk dengan banyak baris: tiap copy satu halaman penuh */
+.page-a4.tall .copy {
+  max-height: none;
+  min-height: 140mm;
+  overflow: visible;
+}
+.page-a4.tall .cut-line {
+  display: none;
+}
 .tc {
   text-align: center;
 }
@@ -462,6 +585,9 @@ body {
   }
   .copy {
     page-break-inside: avoid;
+  }
+  .page-a4.tall .copy:first-child {
+    page-break-after: always;
   }
 }
 </style>

@@ -7,6 +7,15 @@ import { useForm } from "@/composables/useForm";
 import BaseForm from "@/components/BaseForm.vue";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
+import PoJasaSpandukPanel, {
+  buatSpandukKosong,
+  petaSpandukDariServer,
+  terapkanSpandukSpk,
+  bentukPayloadSpanduk,
+  validasiSpanduk,
+  type SpandukState,
+} from "@/views/garmen/PoJasaSpandukPanel.vue";
+import type { AxiosError } from "axios";
 import BahanSearchModal from "@/components/lookups/BahanSearchModal.vue";
 import GudangBahanSearchModal from "@/components/lookups/GudangBahanSearchModal.vue";
 import api from "@/services/api";
@@ -81,6 +90,8 @@ interface FormData {
   PlanJumlah: number;
   KomponenRows: KomponenRow[];
   BahanRows: BahanRow[];
+  IsSpanduk: boolean;
+  Spanduk: SpandukState;
 }
 
 // ── Store ──────────────────────────────────────────────────────────────
@@ -127,6 +138,7 @@ const resetFormNew = () => {
     userCab.value && userCab.value !== "HO-" ? userCab.value : "P01";
   fd.value.KomponenRows = [mkK()];
   fd.value.BahanRows = [mkB()];
+  fd.value.IsSpanduk = fd.value.Cab === "P02";
   planList.value = [];
   activeTab.value = "komponen";
   savedNomor.value = "";
@@ -174,6 +186,8 @@ const init: FormData = {
   PlanJumlah: 0,
   KomponenRows: [mkK()],
   BahanRows: [mkB()],
+  IsSpanduk: false,
+  Spanduk: buatSpandukKosong(),
 };
 
 // ── State ──────────────────────────────────────────────────────────────
@@ -266,9 +280,33 @@ const {
       PlanJumlah: Number(h.pojh_plan_jumlah) || 0,
       KomponenRows: komponen,
       BahanRows: bahan,
+      IsSpanduk: !!d.spanduk,
+      Spanduk: d.spanduk
+        ? petaSpandukDariServer(d.spanduk)
+        : buatSpandukKosong(),
     };
   },
   submitApi: async (data): Promise<any> => {
+    if (data.IsSpanduk) {
+      const body = {
+        Nomor: data.Nomor,
+        Tanggal: data.Tanggal,
+        Dateline: data.Dateline,
+        Cab: data.Cab,
+        Keterangan: data.Keterangan,
+        Note: data.Note,
+        SupKode: data.SupKode,
+        SpkNomor: data.SpkNomor,
+        StatusPPN: data.StatusPPN,
+        PPN: data.PPN,
+        pin5Status: data.pin5Status,
+        pin5Urut: data.pin5Urut,
+        ...bentukPayloadSpanduk(data.Spanduk),
+      };
+      return isEditMode.value
+        ? api.put("/garmen/po-jasa-form/by-nomor", body)
+        : api.post("/garmen/po-jasa-form", body);
+    }
     const planSel = planList.value.find((p) => p.ambil);
     const payload = {
       ...data,
@@ -302,11 +340,62 @@ const canEdit = computed(
   () => !["MINTA", "WAIT", "TOLAK"].includes(fd.value.pin5Status),
 );
 
+// Ganti cabang (hanya mode tambah): P02 = form spanduk. SPK dikosongkan
+// karena sumber dan aturannya beda.
+watch(
+  () => fd.value.Cab,
+  (cab) => {
+    if (isEditMode.value) return;
+    const spanduk = cab === "P02";
+    if (fd.value.IsSpanduk === spanduk) return;
+    fd.value.IsSpanduk = spanduk;
+    fd.value.SpkNomor = "";
+    fd.value.SpkNama = "";
+    fd.value.SpkJumlah = 0;
+    fd.value.SpkUkuran = "";
+    fd.value.Spanduk = buatSpandukKosong();
+    fd.value.KomponenRows = [mkK()];
+    fd.value.BahanRows = [mkB()];
+    planList.value = [];
+  },
+);
+
 // ── SPK ────────────────────────────────────────────────────────────────
 const showSpkModal = ref(false);
 const spkDirty = ref(false);
 
+// SPK spanduk: hanya divisi 1; panjang, sisa pcs per jasa, dan tarif awal dari server
+const applySpandukSpk = async (nomor: string) => {
+  try {
+    const r = await api.get("/garmen/po-jasa-form/spanduk/spk", {
+      params: {
+        nomor,
+        tanggal: fd.value.Tanggal,
+        excludeNomor: fd.value.Nomor,
+      },
+    });
+    const s = r.data.data;
+    if (Number(s.divisi) !== 1) {
+      toast.error("SPK harus divisi 1 (Spanduk).");
+      fd.value.SpkNomor = "";
+      return;
+    }
+    fd.value.SpkNomor = s.nomor || nomor;
+    fd.value.SpkNama = s.nama || "";
+    fd.value.SpkJumlah = Number(s.jumlah) || 0;
+    fd.value.SpkUkuran = "";
+    terapkanSpandukSpk(fd.value.Spanduk, s);
+  } catch (e) {
+    toast.error(
+      (e as AxiosError<{ message?: string }>).response?.data?.message ||
+        "SPK tidak ditemukan.",
+    );
+    fd.value.SpkNomor = "";
+  }
+};
+
 const applySpk = async (nomor: string) => {
+  if (fd.value.IsSpanduk) return applySpandukSpk(nomor);
   try {
     const r = await api.get("/garmen/po-jasa-form/spk-info", {
       params: { nomor },
@@ -715,6 +804,19 @@ const validateSave = () => {
     toast.warning("Isi SPK dengan benar.");
     return;
   }
+  if (fd.value.IsSpanduk) {
+    if (!fd.value.SupKode) {
+      toast.warning("Isi Supplier dengan benar.");
+      return;
+    }
+    const pesan = validasiSpanduk(fd.value.Spanduk);
+    if (pesan) {
+      toast.warning(pesan);
+      return;
+    }
+    showSaveDialog.value = true;
+    return;
+  }
   if (!fd.value.JasaKode) {
     toast.warning("Jasa harus diisi.");
     return;
@@ -750,6 +852,11 @@ const doCetak = () => {
     "_blank",
   );
   showPrintDialog.value = false;
+  if (fd.value.IsSpanduk) {
+    // SJ spanduk belum tersedia
+    setTimeout(() => router.push({ name: "PoJasaBrowse" }), 100);
+    return;
+  }
   showPrintSjDialog.value = true;
 };
 
@@ -792,7 +899,8 @@ onMounted(async () => {
 
   if (isEditMode.value) {
     await fetchData();
-    if (fd.value.SpkNomor && fd.value.JasaKode) await loadPlanning();
+    if (!fd.value.IsSpanduk && fd.value.SpkNomor && fd.value.JasaKode)
+      await loadPlanning();
   }
 });
 
@@ -867,6 +975,9 @@ onActivated(() => {
             </option>
             <option v-if="!userCab || userCab === 'HO-'" value="P04">
               P04
+            </option>
+            <option v-if="!userCab || userCab === 'HO-'" value="P02">
+              P02
             </option>
             <option v-if="userCab && userCab !== 'HO-'" :value="userCab">
               {{ userCab }}
@@ -1017,427 +1128,455 @@ onActivated(() => {
          RIGHT COLUMN — split: kiri=Jasa/Gdg/Jumlah+Grid, kanan=Planning
          ══════════════════════════════════════════════════════ -->
     <template #right-column>
-      <!-- Atas: Jasa/Gdg/Jumlah kiri + Planning kanan (side-by-side) -->
-      <div class="desktop-form-section top-split">
-        <!-- Kiri: Jasa, Gdg, Jumlah PO, PPN -->
-        <div class="top-left">
-          <div class="fg">
-            <label class="lb w80">Jasa</label>
-            <div class="ig" style="flex: 1">
+      <PoJasaSpandukPanel
+        v-if="fd.IsSpanduk"
+        v-model="fd.Spanduk"
+        v-model:status-ppn="fd.StatusPPN"
+        v-model:ppn="fd.PPN"
+        :tanggal="fd.Tanggal"
+        :can-edit="canEdit"
+      />
+      <template v-else>
+        <!-- Atas: Jasa/Gdg/Jumlah kiri + Planning kanan (side-by-side) -->
+        <div class="desktop-form-section top-split">
+          <!-- Kiri: Jasa, Gdg, Jumlah PO, PPN -->
+          <div class="top-left">
+            <div class="fg">
+              <label class="lb w80">Jasa</label>
+              <div class="ig" style="flex: 1">
+                <input
+                  v-model="fd.JasaKode"
+                  class="inp"
+                  style="width: 50px; flex-shrink: 0"
+                  :readonly="!canEdit"
+                  placeholder="(F1)"
+                  @input="jasaDirty = true"
+                  @keydown.enter.prevent="onJasaExit"
+                  @keydown.f1.prevent="openJasaModal"
+                  @blur="onJasaExit"
+                />
+                <input
+                  :value="fd.JasaNama"
+                  readonly
+                  class="inp ro"
+                  style="flex: 1; min-width: 0"
+                />
+                <button
+                  v-if="canEdit"
+                  class="ibtn"
+                  style="flex-shrink: 0"
+                  @click="openJasaModal"
+                >
+                  <IconSearch :size="11" color="#1565c0" />
+                </button>
+              </div>
+            </div>
+            <div class="fg mt4">
+              <label class="lb w80">Gdg Asal</label>
+              <div class="ig" style="flex: 1">
+                <input
+                  :value="fd.GdgpKode"
+                  readonly
+                  class="inp ro"
+                  style="width: 60px; flex-shrink: 0"
+                  @keydown.f1.prevent="canEdit && openGdg()"
+                  tabindex="0"
+                />
+                <input
+                  :value="fd.GdgpNama"
+                  readonly
+                  class="inp ro"
+                  style="flex: 1; min-width: 0"
+                />
+                <button
+                  v-if="canEdit"
+                  class="ibtn"
+                  style="flex-shrink: 0"
+                  @click="openGdg"
+                >
+                  <IconSearch :size="11" color="#1565c0" />
+                </button>
+              </div>
+            </div>
+            <div class="fg mt4">
+              <label class="lb w80">Jumlah PO</label>
               <input
-                v-model="fd.JasaKode"
-                class="inp"
-                style="width: 50px; flex-shrink: 0"
+                v-model.number="fd.JumlahPO"
+                type="number"
+                class="inp tr hl"
+                style="width: 90px"
                 :readonly="!canEdit"
-                placeholder="(F1)"
-                @input="jasaDirty = true"
-                @keydown.enter.prevent="onJasaExit"
-                @keydown.f1.prevent="openJasaModal"
-                @blur="onJasaExit"
+                @focus="sel"
+              />
+              <label class="lb ml16">Tarif</label>
+              <input
+                v-model.number="fd.Tarif"
+                type="number"
+                class="inp tr hl"
+                style="width: 90px"
+                :readonly="!canEdit"
+                @focus="sel"
+              />
+            </div>
+            <div class="fg mt4">
+              <label class="lb w80">PPN</label>
+              <input
+                type="checkbox"
+                v-model="fd.StatusPPN"
+                :true-value="1"
+                :false-value="0"
+                :disabled="!canEdit"
+                style="width: 14px; height: 14px"
+                @change="onPpnChange"
               />
               <input
-                :value="fd.JasaNama"
-                readonly
-                class="inp ro"
-                style="flex: 1; min-width: 0"
+                v-if="fd.StatusPPN"
+                v-model.number="fd.PPN"
+                type="number"
+                class="inp tr"
+                style="width: 60px; margin-left: 6px"
+                :readonly="!canEdit"
+                @focus="sel"
               />
-              <button
-                v-if="canEdit"
-                class="ibtn"
-                style="flex-shrink: 0"
-                @click="openJasaModal"
-              >
-                <IconSearch :size="11" color="#1565c0" />
-              </button>
+              <span v-if="fd.StatusPPN" class="note ml4">%</span>
+              <label class="lb ml16">Set</label>
+              <input
+                type="checkbox"
+                v-model="fd.IsSet"
+                :disabled="!canEdit"
+                style="width: 14px; height: 14px"
+                @change="onSetChange"
+              />
+              <span class="note ml4">Auto-fill dari mutasi</span>
             </div>
           </div>
-          <div class="fg mt4">
-            <label class="lb w80">Gdg Asal</label>
-            <div class="ig" style="flex: 1">
-              <input
-                :value="fd.GdgpKode"
-                readonly
-                class="inp ro"
-                style="width: 60px; flex-shrink: 0"
-                @keydown.f1.prevent="canEdit && openGdg()"
-                tabindex="0"
-              />
-              <input
-                :value="fd.GdgpNama"
-                readonly
-                class="inp ro"
-                style="flex: 1; min-width: 0"
-              />
+          <!-- Kanan: Planning PPIC -->
+          <div class="top-right">
+            <div class="plan-hdr">
+              <span class="sec-title" style="margin: 0">Planning PPIC</span>
               <button
-                v-if="canEdit"
-                class="ibtn"
-                style="flex-shrink: 0"
-                @click="openGdg"
+                v-if="fd.SpkNomor && fd.JasaKode"
+                class="plan-ref"
+                @click="loadPlanning"
               >
-                <IconSearch :size="11" color="#1565c0" />
+                <IconRefresh :size="11" />
               </button>
             </div>
-          </div>
-          <div class="fg mt4">
-            <label class="lb w80">Jumlah PO</label>
-            <input
-              v-model.number="fd.JumlahPO"
-              type="number"
-              class="inp tr hl"
-              style="width: 90px"
-              :readonly="!canEdit"
-              @focus="sel"
-            />
-            <label class="lb ml16">Tarif</label>
-            <input
-              v-model.number="fd.Tarif"
-              type="number"
-              class="inp tr hl"
-              style="width: 90px"
-              :readonly="!canEdit"
-              @focus="sel"
-            />
-          </div>
-          <div class="fg mt4">
-            <label class="lb w80">PPN</label>
-            <input
-              type="checkbox"
-              v-model="fd.StatusPPN"
-              :true-value="1"
-              :false-value="0"
-              :disabled="!canEdit"
-              style="width: 14px; height: 14px"
-              @change="onPpnChange"
-            />
-            <input
-              v-if="fd.StatusPPN"
-              v-model.number="fd.PPN"
-              type="number"
-              class="inp tr"
-              style="width: 60px; margin-left: 6px"
-              :readonly="!canEdit"
-              @focus="sel"
-            />
-            <span v-if="fd.StatusPPN" class="note ml4">%</span>
-            <label class="lb ml16">Set</label>
-            <input
-              type="checkbox"
-              v-model="fd.IsSet"
-              :disabled="!canEdit"
-              style="width: 14px; height: 14px"
-              @change="onSetChange"
-            />
-            <span class="note ml4">Auto-fill dari mutasi</span>
+            <div v-if="!fd.SpkNomor || !fd.JasaKode" class="plan-empty">
+              Pilih SPK dan Jasa
+            </div>
+            <div v-else-if="isLoadingPlan" class="plan-empty">Memuat...</div>
+            <div v-else-if="!planList.length" class="plan-empty">
+              Tidak ada planning
+            </div>
+            <div v-else class="plan-scroll">
+              <table class="ptbl">
+                <thead>
+                  <tr>
+                    <th style="width: 28px">Ambil</th>
+                    <th>No Planning</th>
+                    <th style="width: 80px">Tanggal</th>
+                    <th style="width: 50px" class="tr">Jml</th>
+                    <th style="width: 55px">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(p, i) in planList"
+                    :key="i"
+                    :class="p.ambil ? 'plan-sel' : ''"
+                    @click="canEdit && selPlan(i)"
+                    style="cursor: pointer"
+                  >
+                    <td class="tc">
+                      <input
+                        type="checkbox"
+                        :checked="p.ambil"
+                        @click.stop="canEdit && selPlan(i)"
+                        :disabled="!canEdit"
+                      />
+                    </td>
+                    <td style="font-size: 10px">{{ p.no_planning }}</td>
+                    <td>{{ p.tanggal }}</td>
+                    <td class="tr">{{ num(p.jumlah) }}</td>
+                    <td style="font-size: 10px">{{ p.status }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
-        <!-- Kanan: Planning PPIC -->
-        <div class="top-right">
-          <div class="plan-hdr">
-            <span class="sec-title" style="margin: 0">Planning PPIC</span>
-            <button
-              v-if="fd.SpkNomor && fd.JasaKode"
-              class="plan-ref"
-              @click="loadPlanning"
-            >
-              <IconRefresh :size="11" />
-            </button>
-          </div>
-          <div v-if="!fd.SpkNomor || !fd.JasaKode" class="plan-empty">
-            Pilih SPK dan Jasa
-          </div>
-          <div v-else-if="isLoadingPlan" class="plan-empty">Memuat...</div>
-          <div v-else-if="!planList.length" class="plan-empty">
-            Tidak ada planning
-          </div>
-          <div v-else class="plan-scroll">
-            <table class="ptbl">
-              <thead>
-                <tr>
-                  <th style="width: 28px">Ambil</th>
-                  <th>No Planning</th>
-                  <th style="width: 80px">Tanggal</th>
-                  <th style="width: 50px" class="tr">Jml</th>
-                  <th style="width: 55px">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(p, i) in planList"
-                  :key="i"
-                  :class="p.ambil ? 'plan-sel' : ''"
-                  @click="canEdit && selPlan(i)"
-                  style="cursor: pointer"
-                >
-                  <td class="tc">
-                    <input
-                      type="checkbox"
-                      :checked="p.ambil"
-                      @click.stop="canEdit && selPlan(i)"
-                      :disabled="!canEdit"
-                    />
-                  </td>
-                  <td style="font-size: 10px">{{ p.no_planning }}</td>
-                  <td>{{ p.tanggal }}</td>
-                  <td class="tr">{{ num(p.jumlah) }}</td>
-                  <td style="font-size: 10px">{{ p.status }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
 
-      <!-- Bawah: Tab Komponen | Bahan — full width -->
-      <div
-        class="desktop-form-section"
-        style="flex: 1; min-height: 0; display: flex; flex-direction: column"
-      >
-        <div class="tabbar">
-          <button
-            :class="['tb', activeTab === 'komponen' ? 'tba' : '']"
-            @click="activeTab = 'komponen'"
-          >
-            Komponen
-            <span
-              v-if="fd.KomponenRows.filter((r) => r.kode).length"
-              class="tbadge"
-              >{{ fd.KomponenRows.filter((r) => r.kode).length }}</span
-            >
-          </button>
-          <button
-            :class="['tb', activeTab === 'bahan' ? 'tba' : '']"
-            @click="activeTab = 'bahan'"
-          >
-            Bahan
-            <span
-              v-if="fd.BahanRows.filter((r) => r.kode).length"
-              class="tbadge"
-              >{{ fd.BahanRows.filter((r) => r.kode).length }}</span
-            >
-          </button>
-        </div>
-        <!-- Tab Komponen -->
+        <!-- Bawah: Tab Komponen | Bahan — full width -->
         <div
-          v-show="activeTab === 'komponen'"
-          style="display: flex; flex-direction: column; flex: 1; min-height: 0"
+          class="desktop-form-section"
+          style="flex: 1; min-height: 0; display: flex; flex-direction: column"
         >
-          <div class="dtbar">
-            <button v-if="canEdit" class="btn-add" @click="addK">
-              <IconPlus :size="10" /> Tambah
-            </button>
-            <span class="dsum"
-              >Jml: <b>{{ num(totKomJml) }}</b></span
+          <div class="tabbar">
+            <button
+              :class="['tb', activeTab === 'komponen' ? 'tba' : '']"
+              @click="activeTab = 'komponen'"
             >
+              Komponen
+              <span
+                v-if="fd.KomponenRows.filter((r) => r.kode).length"
+                class="tbadge"
+                >{{ fd.KomponenRows.filter((r) => r.kode).length }}</span
+              >
+            </button>
+            <button
+              :class="['tb', activeTab === 'bahan' ? 'tba' : '']"
+              @click="activeTab = 'bahan'"
+            >
+              Bahan
+              <span
+                v-if="fd.BahanRows.filter((r) => r.kode).length"
+                class="tbadge"
+                >{{ fd.BahanRows.filter((r) => r.kode).length }}</span
+              >
+            </button>
           </div>
-          <div class="gwrap">
-            <table class="gtbl">
-              <thead>
-                <tr>
-                  <th style="width: 26px">#</th>
-                  <th style="width: 110px">Kode</th>
-                  <th style="min-width: 130px">Nama</th>
-                  <th style="width: 48px">Sat</th>
-                  <th style="width: 68px" class="tr">Jumlah</th>
-                  <th style="width: 65px" class="tr">Sudah PO</th>
-                  <th style="width: 65px" class="tr">Sudah LHK</th>
-                  <th style="width: 68px" class="tr">Total Sudah</th>
-                  <th style="width: 65px" class="tr">Kurang</th>
-                  <th v-if="canEdit" style="width: 24px"></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, i) in fd.KomponenRows"
-                  :key="row._key"
-                  :class="i % 2 === 1 ? 'rs' : ''"
-                >
-                  <td class="tc muted" style="font-size: 10px">{{ i + 1 }}</td>
-                  <td>
-                    <div class="kw">
+          <!-- Tab Komponen -->
+          <div
+            v-show="activeTab === 'komponen'"
+            style="
+              display: flex;
+              flex-direction: column;
+              flex: 1;
+              min-height: 0;
+            "
+          >
+            <div class="dtbar">
+              <button v-if="canEdit" class="btn-add" @click="addK">
+                <IconPlus :size="10" /> Tambah
+              </button>
+              <span class="dsum"
+                >Jml: <b>{{ num(totKomJml) }}</b></span
+              >
+            </div>
+            <div class="gwrap">
+              <table class="gtbl">
+                <thead>
+                  <tr>
+                    <th style="width: 26px">#</th>
+                    <th style="width: 110px">Kode</th>
+                    <th style="min-width: 130px">Nama</th>
+                    <th style="width: 48px">Sat</th>
+                    <th style="width: 68px" class="tr">Jumlah</th>
+                    <th style="width: 65px" class="tr">Sudah PO</th>
+                    <th style="width: 65px" class="tr">Sudah LHK</th>
+                    <th style="width: 68px" class="tr">Total Sudah</th>
+                    <th style="width: 65px" class="tr">Kurang</th>
+                    <th v-if="canEdit" style="width: 24px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(row, i) in fd.KomponenRows"
+                    :key="row._key"
+                    :class="i % 2 === 1 ? 'rs' : ''"
+                  >
+                    <td class="tc muted" style="font-size: 10px">
+                      {{ i + 1 }}
+                    </td>
+                    <td>
+                      <div class="kw">
+                        <input
+                          v-model="row.kode"
+                          class="ci"
+                          :readonly="!canEdit"
+                          placeholder="Kode... (F1)"
+                          @keydown.enter.prevent="onKodeBahan(row)"
+                          @blur="onKodeBahan(row)"
+                          @keydown.f1.prevent="openBahanModal(i, 'komponen')"
+                        />
+                        <button
+                          v-if="canEdit"
+                          class="csb"
+                          @click="openBahanModal(i, 'komponen')"
+                        >
+                          <IconSearch :size="9" />
+                        </button>
+                      </div>
+                    </td>
+                    <td><input :value="row.nama" readonly class="ci" /></td>
+                    <td>
+                      <input :value="row.satuan" readonly class="ci tc" />
+                    </td>
+                    <td>
                       <input
-                        v-model="row.kode"
-                        class="ci"
+                        v-model.number="row.jumlah"
+                        type="number"
+                        class="ci tr"
                         :readonly="!canEdit"
-                        placeholder="Kode... (F1)"
-                        @keydown.enter.prevent="onKodeBahan(row)"
-                        @blur="onKodeBahan(row)"
-                        @keydown.f1.prevent="openBahanModal(i, 'komponen')"
+                        @focus="sel"
+                        @change="onJumlahKomponenChange(row)"
                       />
-                      <button
-                        v-if="canEdit"
-                        class="csb"
-                        @click="openBahanModal(i, 'komponen')"
-                      >
-                        <IconSearch :size="9" />
+                    </td>
+                    <td>
+                      <input
+                        :value="num(row.sudah_po)"
+                        readonly
+                        class="ci tr ro"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        :value="num(row.sudah_lhk)"
+                        readonly
+                        class="ci tr ro"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        :value="num(row.total_sudah)"
+                        readonly
+                        class="ci tr ro"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        :value="num(row.kurang)"
+                        readonly
+                        class="ci tr ro"
+                        :style="
+                          row.kurang < 0 ? 'color:#c62828;font-weight:700' : ''
+                        "
+                      />
+                    </td>
+                    <td v-if="canEdit" class="tc">
+                      <button class="cdb" @click="delK(i)">
+                        <IconTrash :size="9" />
                       </button>
-                    </div>
-                  </td>
-                  <td><input :value="row.nama" readonly class="ci" /></td>
-                  <td><input :value="row.satuan" readonly class="ci tc" /></td>
-                  <td>
-                    <input
-                      v-model.number="row.jumlah"
-                      type="number"
-                      class="ci tr"
-                      :readonly="!canEdit"
-                      @focus="sel"
-                      @change="onJumlahKomponenChange(row)"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      :value="num(row.sudah_po)"
-                      readonly
-                      class="ci tr ro"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      :value="num(row.sudah_lhk)"
-                      readonly
-                      class="ci tr ro"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      :value="num(row.total_sudah)"
-                      readonly
-                      class="ci tr ro"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      :value="num(row.kurang)"
-                      readonly
-                      class="ci tr ro"
-                      :style="
-                        row.kurang < 0 ? 'color:#c62828;font-weight:700' : ''
-                      "
-                    />
-                  </td>
-                  <td v-if="canEdit" class="tc">
-                    <button class="cdb" @click="delK(i)">
-                      <IconTrash :size="9" />
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <!-- Tab Bahan -->
+          <div
+            v-show="activeTab === 'bahan'"
+            style="
+              display: flex;
+              flex-direction: column;
+              flex: 1;
+              min-height: 0;
+            "
+          >
+            <div class="dtbar">
+              <button v-if="canEdit" class="btn-add" @click="addB">
+                <IconPlus :size="10" /> Tambah
+              </button>
+              <span class="dsum"
+                >Jml: <b>{{ num(totBhnJml) }}</b> &nbsp;·&nbsp; Total:
+                <b>{{ num(totBhnTot, 2) }}</b></span
+              >
+            </div>
+            <div class="gwrap">
+              <table class="gtbl">
+                <thead>
+                  <tr>
+                    <th style="width: 26px">#</th>
+                    <th style="width: 110px">Kode</th>
+                    <th style="min-width: 130px">Nama</th>
+                    <th style="width: 48px">Sat</th>
+                    <th style="width: 70px" class="tr">Jumlah</th>
+                    <th style="width: 80px" class="tr">Harga</th>
+                    <th style="width: 90px" class="tr">Total</th>
+                    <th style="width: 80px">Gudang</th>
+                    <th v-if="canEdit" style="width: 24px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(row, i) in fd.BahanRows"
+                    :key="row._key"
+                    :class="i % 2 === 1 ? 'rs' : ''"
+                  >
+                    <td class="tc muted" style="font-size: 10px">
+                      {{ i + 1 }}
+                    </td>
+                    <td>
+                      <div class="kw">
+                        <input
+                          v-model="row.kode"
+                          class="ci"
+                          :readonly="!canEdit"
+                          placeholder="Kode... (F1)"
+                          @keydown.f1.prevent="openBahanModal(i, 'bahan')"
+                        />
+                        <button
+                          v-if="canEdit"
+                          class="csb"
+                          @click="openBahanModal(i, 'bahan')"
+                        >
+                          <IconSearch :size="9" />
+                        </button>
+                      </div>
+                    </td>
+                    <td><input :value="row.nama" readonly class="ci" /></td>
+                    <td>
+                      <input :value="row.satuan" readonly class="ci tc" />
+                    </td>
+                    <td>
+                      <input
+                        v-model.number="row.jumlah"
+                        type="number"
+                        class="ci tr"
+                        :readonly="!canEdit"
+                        @focus="sel"
+                        @change="onBahanCalc(row)"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        v-model.number="row.harga"
+                        type="number"
+                        class="ci tr"
+                        :readonly="!canEdit"
+                        @focus="sel"
+                        @change="onBahanCalc(row)"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        :value="num(row.total, 2)"
+                        readonly
+                        class="ci tr ro"
+                      />
+                    </td>
+                    <td>
+                      <div class="kw">
+                        <input
+                          v-model="row.gdg_kode"
+                          class="ci"
+                          :readonly="!canEdit"
+                          placeholder="(F1)"
+                          style="width: 55px"
+                          @keydown.f1.prevent="openGudangBahan(i)"
+                        />
+                        <button
+                          v-if="canEdit"
+                          class="csb"
+                          @click="openGudangBahan(i)"
+                        >
+                          <IconSearch :size="9" />
+                        </button>
+                      </div>
+                    </td>
+                    <td v-if="canEdit" class="tc">
+                      <button class="cdb" @click="delB(i)">
+                        <IconTrash :size="9" />
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
-        <!-- Tab Bahan -->
-        <div
-          v-show="activeTab === 'bahan'"
-          style="display: flex; flex-direction: column; flex: 1; min-height: 0"
-        >
-          <div class="dtbar">
-            <button v-if="canEdit" class="btn-add" @click="addB">
-              <IconPlus :size="10" /> Tambah
-            </button>
-            <span class="dsum"
-              >Jml: <b>{{ num(totBhnJml) }}</b> &nbsp;·&nbsp; Total:
-              <b>{{ num(totBhnTot, 2) }}</b></span
-            >
-          </div>
-          <div class="gwrap">
-            <table class="gtbl">
-              <thead>
-                <tr>
-                  <th style="width: 26px">#</th>
-                  <th style="width: 110px">Kode</th>
-                  <th style="min-width: 130px">Nama</th>
-                  <th style="width: 48px">Sat</th>
-                  <th style="width: 70px" class="tr">Jumlah</th>
-                  <th style="width: 80px" class="tr">Harga</th>
-                  <th style="width: 90px" class="tr">Total</th>
-                  <th style="width: 80px">Gudang</th>
-                  <th v-if="canEdit" style="width: 24px"></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, i) in fd.BahanRows"
-                  :key="row._key"
-                  :class="i % 2 === 1 ? 'rs' : ''"
-                >
-                  <td class="tc muted" style="font-size: 10px">{{ i + 1 }}</td>
-                  <td>
-                    <div class="kw">
-                      <input
-                        v-model="row.kode"
-                        class="ci"
-                        :readonly="!canEdit"
-                        placeholder="Kode... (F1)"
-                        @keydown.f1.prevent="openBahanModal(i, 'bahan')"
-                      />
-                      <button
-                        v-if="canEdit"
-                        class="csb"
-                        @click="openBahanModal(i, 'bahan')"
-                      >
-                        <IconSearch :size="9" />
-                      </button>
-                    </div>
-                  </td>
-                  <td><input :value="row.nama" readonly class="ci" /></td>
-                  <td><input :value="row.satuan" readonly class="ci tc" /></td>
-                  <td>
-                    <input
-                      v-model.number="row.jumlah"
-                      type="number"
-                      class="ci tr"
-                      :readonly="!canEdit"
-                      @focus="sel"
-                      @change="onBahanCalc(row)"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      v-model.number="row.harga"
-                      type="number"
-                      class="ci tr"
-                      :readonly="!canEdit"
-                      @focus="sel"
-                      @change="onBahanCalc(row)"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      :value="num(row.total, 2)"
-                      readonly
-                      class="ci tr ro"
-                    />
-                  </td>
-                  <td>
-                    <div class="kw">
-                      <input
-                        v-model="row.gdg_kode"
-                        class="ci"
-                        :readonly="!canEdit"
-                        placeholder="(F1)"
-                        style="width: 55px"
-                        @keydown.f1.prevent="openGudangBahan(i)"
-                      />
-                      <button
-                        v-if="canEdit"
-                        class="csb"
-                        @click="openGudangBahan(i)"
-                      >
-                        <IconSearch :size="9" />
-                      </button>
-                    </div>
-                  </td>
-                  <td v-if="canEdit" class="tc">
-                    <button class="cdb" @click="delB(i)">
-                      <IconTrash :size="9" />
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      </template>
     </template>
   </BaseForm>
 
@@ -1445,6 +1584,7 @@ onActivated(() => {
   <SpkSearchModal
     v-model="showSpkModal"
     filter-mode="mutasi"
+    :divisi="fd.IsSpanduk ? 1 : undefined"
     @selected="selectSpk"
   />
 
