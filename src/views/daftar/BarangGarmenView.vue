@@ -328,7 +328,7 @@ const handleEdit = async (item: any) => {
     :is-new-mode="isNewMode"
     :edit-data="editData"
     :jenis-garmen="selectedJenis"
-    :spanduk="isSpandukCabang && selectedJenis !== 'ASET'"
+    :spanduk="isSpandukCabang && !['ASET', 'SPAREPART'].includes(selectedJenis)"
     @saved="fetchData"
   />
 
