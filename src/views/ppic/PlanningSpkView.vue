@@ -747,8 +747,8 @@ const statusBahanClass = (s: string) => {
 };
 
 const statusMarkerClass = (s: string) => {
-  if (s === "Done") return "sb-ready";
-  if (s === "Selesai") return "sb-po";
+  if (s === "Done Serah Terima") return "sb-ready";
+  if (s === "Selesai Dikerjakan") return "sb-po";
   if (s === "Open") return "sb-none";
   return "sb-warn"; // Sedang Dikerjakan, Pending
 };
