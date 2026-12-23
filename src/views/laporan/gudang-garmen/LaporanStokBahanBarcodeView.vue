@@ -16,6 +16,7 @@ import {
   type ExcelColumn,
 } from "@/utils/excelExport";
 import { formatTanggal } from "@/utils/dateFormat";
+import { useAuthStore } from "@/stores/authStore";
 
 const toast = useToast();
 const browseRef = ref<InstanceType<typeof BaseBrowse> | null>(null);
@@ -30,18 +31,37 @@ const getLocalDate = () => {
 
 type JenisBahan = "ALL" | "GARMEN" | "SPANDUK";
 
+const authStore = useAuthStore();
+
+// Sama dengan backend: bagian GUDANG semua; P02 Spanduk; P01/P04 Garmen; lainnya (HO) semua
+const jenisDiizinkan = computed<JenisBahan>(() => {
+  if ((authStore.user?.bagian || "").toUpperCase().includes("GUDANG")) {
+    return "ALL";
+  }
+  const cab = (authStore.user?.cabang || "").toUpperCase();
+  if (cab === "P02") return "SPANDUK";
+  if (cab === "P01" || cab === "P04") return "GARMEN";
+  return "ALL";
+});
+
 const filterState = ref({
   endDate: getLocalDate(),
   tampilkanKosong: false,
   janganTampilkanKosongDetail: true,
-  jenis: "ALL" as JenisBahan,
+  jenis: jenisDiizinkan.value,
 });
 
-const opsiJenis: { title: string; value: JenisBahan }[] = [
+const semuaOpsiJenis: { title: string; value: JenisBahan }[] = [
   { title: "Semua", value: "ALL" },
   { title: "Garmen", value: "GARMEN" },
   { title: "Spanduk", value: "SPANDUK" },
 ];
+
+const opsiJenis = computed(() =>
+  jenisDiizinkan.value === "ALL"
+    ? semuaOpsiJenis
+    : semuaOpsiJenis.filter((o) => o.value === jenisDiizinkan.value),
+);
 
 // Cache & Loading State Expand Detail
 const expandedRows = ref<any[]>([]);
@@ -101,7 +121,7 @@ const sesuaikanKolom = (kolom: ExcelColumn[]): ExcelColumn[] =>
   kolom.filter((c) => !kolomTersembunyi.value.includes(c.key));
 
 const labelJenis = computed(() => {
-  const o = opsiJenis.find((x) => x.value === filterState.value.jenis);
+  const o = semuaOpsiJenis.find((x) => x.value === filterState.value.jenis);
   return o && o.value !== "ALL" ? `  |  Jenis: ${o.title}` : "";
 });
 
@@ -649,7 +669,11 @@ const onExportDetail = async () => {
       <div class="filter-group">
         <input type="date" v-model="filterState.endDate" class="date-inp" />
 
-        <select v-model="filterState.jenis" class="date-inp">
+        <select
+          v-model="filterState.jenis"
+          class="date-inp"
+          :disabled="jenisDiizinkan !== 'ALL'"
+        >
           <option v-for="o in opsiJenis" :key="o.value" :value="o.value">
             {{ o.title }}
           </option>
