@@ -1,5 +1,12 @@
 import api from "@/services/api";
 
+// Bawaan Workshop per Divisi Pra Order (Spanduk -> P02, MMT -> P05)
+export const WORKSHOP_DEFAULT: Record<string, string> = {
+  "1": "P02",
+  "5": "P05",
+};
+export const DIVISI_BER_WORKSHOP = ["1", "4", "5"];
+
 export const praOrderService = {
   getDivisi() {
     return api.get("/penjualan/pra-order/divisi");

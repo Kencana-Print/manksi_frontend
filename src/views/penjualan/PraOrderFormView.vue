@@ -2,7 +2,11 @@
 import { ref, computed, onMounted, nextTick } from "vue";
 import { useRouter } from "vue-router";
 import { useForm } from "@/composables/useForm";
-import { praOrderService } from "@/services/penjualan/praOrderService";
+import {
+  praOrderService,
+  WORKSHOP_DEFAULT,
+  DIVISI_BER_WORKSHOP,
+} from "@/services/penjualan/praOrderService";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
 import PraOrderTabRencana from "./components/PraOrderTabRencana.vue";
@@ -58,7 +62,7 @@ const initialData = {
   BahanSpandukNama: "",
   JoKode: "",
   JenisOrder: "",
-  Workshop: "",
+  Workshop: "P02", // Divisi awal = Spanduk; bawaan per divisi diatur di PraOrderTabRencana
   StatusBahan: "BELUM DICEK",
   StatusPpic: "PENDING",
   CatatanPpic: "",
@@ -133,7 +137,7 @@ const {
       BahanSpandukNama: d.BahanSpandukNama || "",
       JoKode: d.pro_jo_kode || "",
       JenisOrder: d.JenisOrderNama || "",
-      Workshop: d.pro_workshop || "",
+      Workshop: d.pro_workshop || WORKSHOP_DEFAULT[String(d.pro_divisi)] || "",
       StatusBahan: d.pro_status_bahan,
       StatusPpic: d.pro_status_ppic,
       CatatanPpic: d.pro_catatan_ppic,
@@ -288,7 +292,7 @@ const onValidateSave = () => {
     return;
   }
   if (
-    String(formData.value.Divisi) === "4" &&
+    DIVISI_BER_WORKSHOP.includes(String(formData.value.Divisi)) &&
     !formData.value.Workshop &&
     !(isEditMode.value && !workshopLama.value)
   ) {

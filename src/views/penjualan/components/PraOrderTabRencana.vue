@@ -2,6 +2,10 @@
 import { ref, watch, computed, onMounted } from "vue";
 import api from "@/services/api";
 import { praOrderService } from "@/services/penjualan/praOrderService";
+import {
+  WORKSHOP_DEFAULT,
+  DIVISI_BER_WORKSHOP,
+} from "@/services/penjualan/praOrderService";
 import { useToast } from "vue-toastification";
 import CustomerSearchModal from "@/components/lookups/CustomerSearchModal.vue";
 import SalesSearchModal from "@/components/lookups/SalesSearchModal.vue";
@@ -120,6 +124,10 @@ const isDivisiGarmen = computed(() => String(props.formData.Divisi) === "4");
 
 const isDivisiSpanduk = computed(() => String(props.formData.Divisi) === "1");
 
+const tampilWorkshop = computed(() =>
+  DIVISI_BER_WORKSHOP.includes(String(props.formData.Divisi)),
+);
+
 // Judul memuat kode: master Spanduk punya nama kembar dengan kode berbeda
 const detailBahan = (b: BahanSpandukItem) => {
   const p = Number(b.Panjang) || 0;
@@ -176,7 +184,22 @@ const statusBahanLabel = (s: string) => (s ? s : "MENUNGGU KONFIRMASI");
 watch(
   () => props.formData.Divisi,
   (newVal, oldVal) => {
-    if (String(newVal) !== "4") props.formData.Workshop = "";
+    // Workshop: Spanduk -> P02, MMT -> P05 (bawaan, boleh diganti); Garmen
+    // dipilih manual; divisi lain tidak dipakai. Di form baru, bawaan divisi
+    // lama ikut diganti; pilihan yang sudah diubah user dipertahankan.
+    {
+      const baru = String(newVal ?? "");
+      const lama = String(oldVal ?? "");
+      if (!DIVISI_BER_WORKSHOP.includes(baru)) {
+        props.formData.Workshop = "";
+      } else {
+        const ws = props.formData.Workshop;
+        const bawaanLama = WORKSHOP_DEFAULT[lama] ?? "";
+        if (!ws || (!props.formData.Nomor && ws === bawaanLama)) {
+          props.formData.Workshop = WORKSHOP_DEFAULT[baru] ?? "";
+        }
+      }
+    }
     if (String(newVal) !== "4" && props.formData.Bahan?.length) {
       props.formData.Bahan = [];
     }
@@ -574,10 +597,7 @@ const openPreview = (url: string) => {
             />
           </div>
 
-          <div v-if="isDivisiGarmen" class="tp-row">
-            <label class="tp-lbl"
-              >Workshop <b style="color: #e53935">*</b></label
-            >
+          <div v-if="tampilWorkshop" class="tp-row">
             <v-select
               v-model="formData.Workshop"
               :items="workshopOptions"
