@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from "vue";
 import { konfirmasiPraOrderService } from "@/services/ppic/konfirmasiPraOrderService";
+import { praOrderService } from "@/services/penjualan/praOrderService";
 import { useBrowse } from "@/composables/useBrowse";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
@@ -214,9 +215,16 @@ const openDetail = async (item: any) => {
   kirimKet.value = "";
   estDatang.value = "";
   modeTidakReady.value = false;
+  brgKodePilih.value = null;
   try {
     const res = await konfirmasiPraOrderService.getDetail(item.Nomor);
     detailData.value = res.data.data;
+    if (
+      Number(detailData.value.pro_divisi) === 1 &&
+      !detailData.value.pro_brg_kode
+    ) {
+      await muatBahanSpanduk();
+    }
     estDatang.value = detailData.value.pro_bahan_est_datang
       ? toLocalISO(new Date(detailData.value.pro_bahan_est_datang))
       : "";
@@ -333,6 +341,10 @@ const isSavingBahanSpanduk = ref(false);
 
 const setBahanSpandukStatus = async (status: string) => {
   if (!detailData.value || isSavingBahanSpanduk.value) return;
+  if (belumPilihBahan.value) {
+    toast.warning("Pilih bahan master dulu.");
+    return;
+  }
   if (status === "TIDAK READY" && !estDatang.value) {
     toast.warning("Estimasi kedatangan bahan wajib diisi.");
     return;
@@ -340,11 +352,22 @@ const setBahanSpandukStatus = async (status: string) => {
   isSavingBahanSpanduk.value = true;
   try {
     const est = status === "TIDAK READY" ? estDatang.value : undefined;
+    const nomor = detailData.value.pro_nomor;
+    const pilih = butuhPilihBahan.value
+      ? (brgKodePilih.value ?? undefined)
+      : undefined;
     await konfirmasiPraOrderService.confirmStatusBahanSpanduk(
-      detailData.value.pro_nomor,
+      nomor,
       status,
       est,
+      pilih,
     );
+    if (pilih) {
+      // Muat ulang supaya nama bahan, satuan, dan stok ikut terbaca
+      const res = await konfirmasiPraOrderService.getDetail(nomor);
+      detailData.value = res.data.data;
+      brgKodePilih.value = null;
+    }
     detailData.value.pro_bahan_status = status;
     detailData.value.pro_bahan_est_datang = est ?? null;
     if (status === "READY") estDatang.value = "";
@@ -370,6 +393,49 @@ const belumSemuaBahanDipilih = computed(() => {
 const isSpandukDetail = computed(
   () => String(detailData.value?.pro_divisi) === "1",
 );
+
+// Bahan master Spanduk: dipilih konfirmator bila Marketing mengosongkannya
+interface BahanSpandukItem {
+  Kode: string;
+  Nama: string;
+  Satuan: string;
+  Konstruksi?: string | null;
+  Panjang?: number | string | null;
+  Lebar?: number | string | null;
+}
+const bahanSpandukMaster = ref<BahanSpandukItem[]>([]);
+const brgKodePilih = ref<string | null>(null);
+
+const butuhPilihBahan = computed(
+  () => isSpandukDetail.value && !detailData.value?.pro_brg_kode,
+);
+const belumPilihBahan = computed(
+  () => butuhPilihBahan.value && !brgKodePilih.value,
+);
+
+const bahanSpandukOptions = computed(() =>
+  bahanSpandukMaster.value.map((b) => {
+    const p = Number(b.Panjang) || 0;
+    const l = Number(b.Lebar) || 0;
+    const d = [b.Konstruksi, p > 0 && l > 0 ? `${p} x ${l}` : ""]
+      .filter(Boolean)
+      .join(", ");
+    return {
+      value: b.Kode,
+      title: `${b.Kode} - ${b.Nama}${d ? ` [${d}]` : ""}${b.Satuan ? ` (${b.Satuan})` : ""}`,
+    };
+  }),
+);
+
+const muatBahanSpanduk = async () => {
+  if (bahanSpandukMaster.value.length > 0) return;
+  try {
+    const res = await praOrderService.getInitGrids();
+    bahanSpandukMaster.value = res.data.data.bahanSpanduk || [];
+  } catch {
+    toast.error("Gagal memuat daftar bahan.");
+  }
+};
 const ukuranPLDetail = computed(() => {
   const p = Number(detailData.value?.pro_panjang) || 0;
   const l = Number(detailData.value?.pro_lebar) || 0;
@@ -625,7 +691,7 @@ const statusBahanSpanduk = computed(() => {
                 <tr v-if="isSpandukDetail">
                   <td class="lbl">Kebutuhan Bahan</td>
                   <td class="val">
-                    {{ detailData.BahanSpandukNama || "—" }}
+                    {{ detailData.BahanSpandukNama || "Belum dipilih" }}
                     <span v-if="detailData.BahanSpandukSatuan">
                       ({{ detailData.BahanSpandukSatuan }})</span
                     >
@@ -677,6 +743,26 @@ const statusBahanSpanduk = computed(() => {
               <div v-if="isSpandukDetail" class="section-block">
                 <div class="section-title">Status Bahan</div>
                 <div class="bahan-status-list">
+                  <div v-if="butuhPilihBahan" class="est-row">
+                    <span class="est-lbl">Bahan master</span>
+                    <v-autocomplete
+                      v-model="brgKodePilih"
+                      :items="bahanSpandukOptions"
+                      item-title="title"
+                      item-value="value"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      clearable
+                      placeholder="Ketik kode atau nama bahan..."
+                      no-data-text="Bahan tidak ditemukan"
+                      class="bahan-pilih"
+                    />
+                  </div>
+                  <div v-if="butuhPilihBahan" class="bahan-ket">
+                    Ket. Bahan dari Marketing:
+                    <b>{{ detailData.pro_spesifikasi || "—" }}</b>
+                  </div>
                   <div class="bahan-row">
                     <span class="bahan-nama">
                       <template v-if="detailData.pro_bahan_status === 'READY'">
@@ -709,7 +795,7 @@ const statusBahanSpanduk = computed(() => {
                         :class="{
                           active: detailData.pro_bahan_status === 'READY',
                         }"
-                        :disabled="isSavingBahanSpanduk"
+                        :disabled="isSavingBahanSpanduk || belumPilihBahan"
                         @click="setBahanSpandukStatus('READY')"
                       >
                         Ready
@@ -722,7 +808,7 @@ const statusBahanSpanduk = computed(() => {
                             detailData.pro_bahan_status === 'TIDAK READY' ||
                             modeTidakReady,
                         }"
-                        :disabled="isSavingBahanSpanduk"
+                        :disabled="isSavingBahanSpanduk || belumPilihBahan"
                         @click="modeTidakReady = true"
                       >
                         Tidak Ready
@@ -1200,6 +1286,19 @@ const statusBahanSpanduk = computed(() => {
   font-size: 11px;
   font-weight: 600;
   color: #555;
+}
+.bahan-pilih {
+  flex: 1;
+  min-width: 0;
+}
+.bahan-pilih :deep(input),
+.bahan-pilih :deep(.v-autocomplete__selection-text) {
+  font-size: 11px;
+}
+.bahan-ket {
+  font-size: 11px;
+  color: #666;
+  padding: 2px 0 6px;
 }
 .stok-warn {
   color: #f57f17;

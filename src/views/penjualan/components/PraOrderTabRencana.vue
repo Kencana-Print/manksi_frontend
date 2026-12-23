@@ -660,9 +660,7 @@ const openPreview = (url: string) => {
             </div>
 
             <div class="tp-row">
-              <label class="tp-lbl"
-                >Kebutuhan Bahan <b style="color: #e53935">*</b></label
-              >
+              <label class="tp-lbl">Kebutuhan Bahan</label>
               <v-autocomplete
                 v-model="formData.BrgKode"
                 :items="bahanSpandukOptions"
@@ -707,8 +705,8 @@ const openPreview = (url: string) => {
               class="tp-img-hint"
               style="margin-left: 136px; margin-bottom: 6px"
             >
-              Diisi Marketing, dikonfirmasi PPIC/Produksi Spanduk. Mengubah
-              bahan akan mengulang konfirmasi.
+              Opsional. Bila dikosongkan, bahan dipilih PPIC/Produksi Spanduk
+              saat konfirmasi. Mengubah bahan akan mengulang konfirmasi.
             </div>
           </template>
 

@@ -40,9 +40,10 @@ export const konfirmasiPraOrderService = {
     nomor: string,
     status: string,
     estDatang?: string,
+    brgKode?: string,
   ) =>
     api.patch(
       `/ppic/konfirmasi-pra-order/${encodeURIComponent(nomor)}/bahan-spanduk`,
-      { status, estDatang },
+      { status, estDatang, brgKode },
     ),
 };

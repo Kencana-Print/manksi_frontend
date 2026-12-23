@@ -305,11 +305,6 @@ const onValidateSave = () => {
       currentTab.value = 0;
       return;
     }
-    if (!formData.value.BrgKode) {
-      toast.warning("Kebutuhan bahan wajib dipilih.");
-      currentTab.value = 0;
-      return;
-    }
   }
   showSaveDialog.value = true;
 };
