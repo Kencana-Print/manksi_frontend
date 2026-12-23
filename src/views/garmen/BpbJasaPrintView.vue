@@ -115,7 +115,7 @@ onMounted(async () => {
               <b>{{ fmt(data.bpj_jumlah) }}</b>
             </td>
           </tr>
-          <tr>
+          <tr v-if="!data.spanduk">
             <td class="lbl">Tarif</td>
             <td class="sep">:</td>
             <td>{{ fmt(data.pojh_tarif, 0) }}</td>
@@ -131,8 +131,54 @@ onMounted(async () => {
       </div>
 
       <!-- Detail -->
-      <div class="dtbl-lbl">Bahan yang disertakan :</div>
-      <table class="dtbl">
+      <template v-if="data.spanduk">
+        <div class="dtbl-lbl">Jasa yang diterima :</div>
+        <table class="dtbl">
+          <thead>
+            <tr>
+              <th class="c-no">No</th>
+              <th>Jasa</th>
+              <th class="c-qty">Qty (pcs)</th>
+              <th class="c-qty">Tarif @</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in data.spanduk.jasa" :key="r.jasa">
+              <td class="tc">{{ Number(i) + 1 }} .</td>
+              <td>{{ r.jasa }}</td>
+              <td class="tr">{{ fmt(r.jumlah) }}</td>
+              <td class="tr">{{ fmt(r.tarif, 2) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="dtbl-lbl">Rincian nilai :</div>
+        <table class="dtbl">
+          <thead>
+            <tr>
+              <th class="c-no">No</th>
+              <th>Uraian</th>
+              <th class="c-qty">Qty</th>
+              <th class="c-qty">Tarif @</th>
+              <th class="c-qty">Nilai</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in data.spanduk.rincian" :key="i">
+              <td class="tc">{{ Number(i) + 1 }} .</td>
+              <td>{{ r.uraian }}</td>
+              <td class="tr">{{ fmt(r.qtyBpb, 2) }}</td>
+              <td class="tr">{{ fmt(r.tarif, 2) }}</td>
+              <td class="tr">{{ fmt(r.nilai, 2) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="dtbl-lbl">
+          Nilai BPB (belum PPN, termasuk biaya lain-lain) :
+          <b>{{ fmt(data.spanduk.nilai, 0) }}</b>
+        </div>
+      </template>
+      <div v-if="!data.spanduk" class="dtbl-lbl">Bahan yang disertakan :</div>
+      <table v-if="!data.spanduk" class="dtbl">
         <thead>
           <tr>
             <th class="c-no">No</th>

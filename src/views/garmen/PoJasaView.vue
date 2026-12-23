@@ -145,10 +145,7 @@ const {
 const selectedItem = computed(() =>
   selected.value.length === 1 ? selected.value[0] : null,
 );
-// Cetak PO spanduk belum tersedia
-const cetakDisabled = computed(
-  () => !selectedItem.value || selectedItem.value.Cab === "P02",
-);
+const cetakDisabled = computed(() => !selectedItem.value);
 
 // ── Detail expand ──────────────────────────────────────────────────────
 const expanded = ref<PoJasaRow[]>([]);
@@ -442,7 +439,7 @@ const headers = [
   { title: "Keterangan", key: "Keterangan", width: "240px" },
   { title: "Kode Sup", key: "KodeSupplier", width: "80px" },
   { title: "Supplier", key: "Supplier", width: "180px" },
-  { title: "Gudang", key: "Gudang", width: "120px" },
+  { title: "Gudang", key: "Gudang", width: "170px" },
   { title: "SPK", key: "SPK", width: "140px" },
   { title: "Nama SPK", key: "spk_nama", width: "220px" },
   { title: "Tarif", key: "pojh_tarif", width: "80px", align: "end" },

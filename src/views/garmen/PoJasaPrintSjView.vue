@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import api from "@/services/api";
 
@@ -35,6 +35,21 @@ const fmtDate = (s: string) => {
   ];
   return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
 };
+
+// PO Jasa Spanduk: satu baris per jasa (pcs dari PO)
+const barisSpanduk = computed(() => {
+  const s = data.value?.spanduk;
+  if (!s) return [];
+  const panjang = Number(s.ringkasan?.sph_spk_panjang) || 0;
+  return (s.jasa as { spj_jasa: string; spj_pcs: number | string }[]).map(
+    (j) => ({
+      nama: `${data.value.spk_nama || ""} - panjang ${fmt(panjang, 2)} - Jasa ${
+        j.spj_jasa === "JAHIT" ? "Jahit" : "Lipat"
+      }`,
+      qty: Number(j.spj_pcs) || 0,
+    }),
+  );
+});
 
 const komponen = (detail: any[]) =>
   (detail || []).filter((r) => r.pojd_statuspotong !== 1);
@@ -114,6 +129,12 @@ onMounted(async () => {
         </tr>
       </thead>
       <tbody>
+        <tr v-for="(r, i) in barisSpanduk" :key="'sp' + i">
+          <td class="tc">{{ i + 1 }} .</td>
+          <td>{{ r.nama }}</td>
+          <td class="tr">{{ fmt(r.qty) }}</td>
+          <td>PCS</td>
+        </tr>
         <tr v-for="(r, i) in komponen(data.detail)" :key="i">
           <td class="tc">{{ i + 1 }} .</td>
           <td>{{ r.bhn_name }}</td>

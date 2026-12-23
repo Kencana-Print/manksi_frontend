@@ -36,7 +36,7 @@ const getDefaultCab = () => {
 };
 const filterCab = ref(getDefaultCab());
 
-const cabOptions = ["ALL", "P01", "P04", "P05"];
+const cabOptions = ["ALL", "P01", "P02", "P04", "P05"];
 
 // ── Browse ─────────────────────────────────────────────────────────────
 const {
