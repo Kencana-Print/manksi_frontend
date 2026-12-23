@@ -989,8 +989,8 @@ const statusBahanClass = (s: string) => {
 };
 
 const statusMarkerClass = (s: string) => {
-  if (s === "Done") return "sb-ready";
-  if (s === "Selesai") return "sb-po";
+  if (s === "Done Serah Terima") return "sb-ready";
+  if (s === "Selesai Dikerjakan") return "sb-po";
   if (s === "Open") return "sb-none";
   return "sb-warn"; // Sedang Dikerjakan, Pending
 };
@@ -2362,6 +2362,6 @@ input[type="number"]::-webkit-inner-spin-button {
   color: #c62828;
 }
 .w-marker {
-  width: 120px;
+  width: 140px;
 }
 </style>

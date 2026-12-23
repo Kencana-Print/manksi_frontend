@@ -209,7 +209,7 @@ const outputMenitHari = (d: DetailRow, qty: number): number | null =>
             <th colspan="2">WIP Bahan</th>
             <th rowspan="2" width="105">Status Bahan</th>
             <th rowspan="2" width="70">Est. Kedatangan</th>
-            <th rowspan="2" width="90">Status Marker</th>
+            <th rowspan="2" width="115">Status Marker</th>
             <th rowspan="2" width="70">Qty Target</th>
             <th rowspan="2" width="90">Proses Produksi</th>
             <th rowspan="2" width="70">Output</th>
