@@ -33,6 +33,9 @@ export interface KapasitasOptions {
   lineDefault: string[];
 }
 
+// Divisi 4 = Garmen (Corporate), 3 = Retail Kaosan
+export type DivisiKapasitas = 3 | 4;
+
 export const pesanError = (e: unknown, fallback: string): string =>
   (e as { response?: { data?: { message?: string } } })?.response?.data
     ?.message ?? fallback;
@@ -40,8 +43,9 @@ export const pesanError = (e: unknown, fallback: string): string =>
 export const getBrowse = async (
   startDate: string,
   endDate: string,
+  divisi: DivisiKapasitas,
 ): Promise<KapasitasRow[]> =>
-  (await api.get(BASE, { params: { startDate, endDate } })).data.data;
+  (await api.get(BASE, { params: { startDate, endDate, divisi } })).data.data;
 
 export const getDefault = async (): Promise<{
   hari: number;
@@ -49,13 +53,21 @@ export const getDefault = async (): Promise<{
   operator: number;
 }> => (await api.get(`${BASE}/default`)).data.data;
 
-export const getOptions = async (): Promise<KapasitasOptions> =>
-  (await api.get(`${BASE}/options`)).data.data;
+export const getOptions = async (
+  divisi: DivisiKapasitas,
+): Promise<KapasitasOptions> =>
+  (await api.get(`${BASE}/options`, { params: { divisi } })).data.data;
 
-export const createKapasitas = (payload: KapasitasPayload) =>
-  api.post(BASE, payload);
+export const createKapasitas = (
+  payload: KapasitasPayload,
+  divisi: DivisiKapasitas,
+) => api.post(BASE, payload, { params: { divisi } });
 
-export const updateKapasitas = (id: number, payload: KapasitasPayload) =>
-  api.put(`${BASE}/${id}`, payload);
+export const updateKapasitas = (
+  id: number,
+  payload: KapasitasPayload,
+  divisi: DivisiKapasitas,
+) => api.put(`${BASE}/${id}`, payload, { params: { divisi } });
 
-export const removeKapasitas = (id: number) => api.delete(`${BASE}/${id}`);
+export const removeKapasitas = (id: number, divisi: DivisiKapasitas) =>
+  api.delete(`${BASE}/${id}`, { params: { divisi } });

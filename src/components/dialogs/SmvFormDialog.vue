@@ -7,6 +7,7 @@ import {
   createSmv,
   updateSmv,
   pesanError,
+  type DivisiSmv,
   type SmvRow,
   type JenisOrderOption,
 } from "@/services/master/smvService";
@@ -15,6 +16,7 @@ const props = defineProps<{
   modelValue: boolean;
   isNewMode: boolean;
   editData: SmvRow | null;
+  divisi: DivisiSmv;
 }>();
 
 const emit = defineEmits<{
@@ -58,6 +60,8 @@ const jenisTerpilih = computed(() =>
   props.editData ? `${props.editData.Kode} - ${props.editData.Nama}` : "",
 );
 
+const divisiLabel = computed(() => (props.divisi === 4 ? "Garmen" : "Kaosan"));
+
 const tidakAdaPilihan = computed(
   () => props.isNewMode && jenisOptions.value.length === 0,
 );
@@ -80,7 +84,7 @@ watch(
     if (props.isNewMode) {
       form.value = { kode: "", rata: "", menit: "", keterangan: "" };
       try {
-        jenisOptions.value = await getJenisOrderOptions();
+        jenisOptions.value = await getJenisOrderOptions(props.divisi);
       } catch (e: unknown) {
         jenisOptions.value = [];
         toast.error(pesanError(e, "Gagal memuat daftar jenis order."));
@@ -107,10 +111,10 @@ const handleSave = async () => {
   };
   try {
     if (props.isNewMode) {
-      await createSmv({ ...payload, kode: form.value.kode });
+      await createSmv({ ...payload, kode: form.value.kode }, props.divisi);
       toast.success("SMV berhasil ditambahkan.");
     } else {
-      await updateSmv(form.value.kode, payload);
+      await updateSmv(form.value.kode, payload, props.divisi);
       toast.success("SMV berhasil diperbarui.");
     }
     dialogVisible.value = false;
@@ -134,7 +138,10 @@ const handleSave = async () => {
             color="white"
             class="mr-2"
           />
-          <span>{{ isNewMode ? "Tambah" : "Ubah" }} SMV Jenis Order</span>
+          <span
+            >{{ isNewMode ? "Tambah" : "Ubah" }} SMV Jenis Order ·
+            {{ divisiLabel }}</span
+          >
           <v-spacer />
           <button
             type="button"
@@ -168,7 +175,7 @@ const handleSave = async () => {
               </option>
             </select>
             <span v-if="tidakAdaPilihan" class="f-hint">
-              Semua jenis order sudah punya data SMV.
+              Tidak ada jenis order di divisi ini yang belum punya data SMV.
             </span>
           </div>
 

@@ -37,6 +37,8 @@ interface TabRow {
   StatusBahan: string;
   MkbNomor: string;
   EstimasiKedatangan: string;
+  StatusMarker: string;
+  MarkerNomor: string;
   plan_qty_po: number;
   plan_qty_jadwal: number;
   plan_line_kelompok: string; // tidak dipakai di koli
@@ -144,6 +146,8 @@ const emptyRow = (defaultTgl: string): TabRow => ({
   StatusBahan: "",
   MkbNomor: "",
   EstimasiKedatangan: "",
+  StatusMarker: "",
+  MarkerNomor: "",
   plan_qty_po: 0,
   plan_qty_jadwal: 0,
   plan_line_kelompok: "",
@@ -183,6 +187,8 @@ const mapRow = (r: any, defaultTgl: string): TabRow => ({
   StatusBahan: r.StatusBahan ?? "",
   MkbNomor: r.MkbNomor ?? "",
   EstimasiKedatangan: r.EstimasiKedatangan ?? "",
+  StatusMarker: r.StatusMarker ?? "",
+  MarkerNomor: r.MarkerNomor ?? "",
   plan_qty_po: Number(r.plan_qty_po) || 0,
   plan_qty_jadwal: Number(r.plan_qty_jadwal) || 0,
   plan_line_kelompok: r.plan_line_kelompok ?? "",
@@ -423,6 +429,8 @@ const resolveSpk = async (tab: TabKey, idx: number, nomor: string) => {
     row.StatusBahan = s.StatusBahan ?? "";
     row.MkbNomor = s.MkbNomor ?? "";
     row.EstimasiKedatangan = s.EstimasiKedatangan ?? "";
+    row.StatusMarker = s.StatusMarker ?? "";
+    row.MarkerNomor = s.MarkerNomor ?? "";
     row._spkDetail = [
       `SPK     : ${s.spk_nomor}`,
       `Tgl SPK : ${s.spk_tanggal ?? "-"}`,
@@ -487,6 +495,8 @@ const resolveSpk = async (tab: TabKey, idx: number, nomor: string) => {
     row.StatusBahan = "";
     row.MkbNomor = "";
     row.EstimasiKedatangan = "";
+    row.StatusMarker = "";
+    row.MarkerNomor = "";
     row._spkDetail = "";
   } finally {
     row._spkLoading = false;
@@ -977,6 +987,13 @@ const statusBahanClass = (s: string) => {
   if (s === "MKB belum dibuat") return "sb-none";
   return "sb-warn";
 };
+
+const statusMarkerClass = (s: string) => {
+  if (s === "Done") return "sb-ready";
+  if (s === "Selesai") return "sb-po";
+  if (s === "Open") return "sb-none";
+  return "sb-warn"; // Sedang Dikerjakan, Pending
+};
 </script>
 
 <template>
@@ -1118,6 +1135,7 @@ const statusBahanClass = (s: string) => {
                     <th colspan="2" class="tcen">WIP Bahan</th>
                     <th rowspan="2" style="width: 150px">Status Bahan</th>
                     <th rowspan="2" style="width: 95px">Est. Kedatangan</th>
+                    <th rowspan="2" class="w-marker">Status Marker</th>
                     <th rowspan="2" style="width: 85px" class="tr bg-yellow">
                       Qty Target
                     </th>
@@ -1192,6 +1210,15 @@ const statusBahanClass = (s: string) => {
                             : "—"
                         }}
                       </td>
+                      <td class="ro-cell" :title="row.MarkerNomor">
+                        <span
+                          v-if="row.StatusMarker"
+                          class="sb-badge"
+                          :class="statusMarkerClass(row.StatusMarker)"
+                          >{{ row.StatusMarker }}</span
+                        >
+                        <template v-else>—</template>
+                      </td>
                       <td style="padding: 0">
                         <input
                           type="number"
@@ -1238,7 +1265,7 @@ const statusBahanClass = (s: string) => {
 
                     <!-- Breakdown Output per tanggal -->
                     <tr v-if="bukaHarian.has(row._key)" class="hr-row">
-                      <td colspan="12">
+                      <td colspan="13">
                         <table class="hr-table">
                           <thead>
                             <tr>
@@ -1261,7 +1288,7 @@ const statusBahanClass = (s: string) => {
                     </tr>
                   </template>
                   <tr v-if="!formData.detail.cutting.length">
-                    <td colspan="12" class="empty-row">Klik + Tambah Baris</td>
+                    <td colspan="13" class="empty-row">Klik + Tambah Baris</td>
                   </tr>
                 </tbody>
               </table>
@@ -2333,5 +2360,8 @@ input[type="number"]::-webkit-inner-spin-button {
 .sb-none {
   background: #fdecea;
   color: #c62828;
+}
+.w-marker {
+  width: 120px;
 }
 </style>

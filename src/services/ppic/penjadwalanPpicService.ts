@@ -89,6 +89,8 @@ export interface KaosanRow {
   PjwTgl1Tujuan?: string | null;
   PjwTgl2Tujuan?: string | null;
   AlasanReschedule?: string | null;
+  StatusBahan?: string;
+  EstimasiKedatangan?: string;
 }
 export interface KaosanPareto {
   kode: string;
@@ -111,6 +113,10 @@ export interface KaosanPlanningGroup {
   PersenCapaian: number;
   JumlahSelesai: number;
   JumlahDiReschedule: number;
+  KapasitasMenit?: number | null;
+  BebanMenit?: number | null;
+  KapasitasPersen?: number | null;
+  KapasitasTanpaSmv?: number;
   Items: KaosanRow[];
 }
 export type KaosanCatatanJenis = "AUDITOR" | "PRODUKSI";

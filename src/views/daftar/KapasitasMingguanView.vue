@@ -14,11 +14,14 @@ import {
   updateKapasitas,
   removeKapasitas,
   pesanError,
+  type DivisiKapasitas,
   type KapasitasRow,
   type KapasitasOptions,
 } from "@/services/master/kapasitasMingguanService";
 
 const toast = useToast();
+// 4 = Garmen (Corporate), 3 = Retail Kaosan
+const divisi = ref<DivisiKapasitas>(4);
 
 const isoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -41,10 +44,13 @@ const {
 } = useBrowse({
   menuId: "1331",
   immediate: true,
-  fetchApi: () => getBrowse(dtAwal.value, dtAkhir.value),
+  fetchApi: () => getBrowse(dtAwal.value, dtAkhir.value, divisi.value),
 });
 
-watch([dtAwal, dtAkhir], () => fetchData());
+watch([dtAwal, dtAkhir, divisi], () => {
+  selected.value = [];
+  fetchData();
+});
 
 const headers = [
   { title: "TGL AWAL", key: "TglAwal", width: "110px" },
@@ -132,7 +138,7 @@ const onLine = (dipilih: string[]) => {
 };
 const muatOptions = async () => {
   try {
-    options.value = await getOptions();
+    options.value = await getOptions(divisi.value);
   } catch (e) {
     toast.error(pesanError(e, "Gagal memuat data line dan periode."));
   }
@@ -175,8 +181,8 @@ const handleEdit = (item: KapasitasRow) => {
 const handleSave = async () => {
   isSaving.value = true;
   try {
-    if (editId.value === null) await createKapasitas(form.value);
-    else await updateKapasitas(editId.value, form.value);
+    if (editId.value === null) await createKapasitas(form.value, divisi.value);
+    else await updateKapasitas(editId.value, form.value, divisi.value);
     toast.success("Kapasitas berhasil disimpan.");
     showDialog.value = false;
     fetchData();
@@ -201,7 +207,7 @@ const executeDelete = async () => {
   if (!itemToDelete.value) return;
   isDeleting.value = true;
   try {
-    await removeKapasitas(itemToDelete.value.Id);
+    await removeKapasitas(itemToDelete.value.Id, divisi.value);
     toast.success("Data berhasil dihapus.");
     showDelete.value = false;
     fetchData();
@@ -231,9 +237,22 @@ const executeDelete = async () => {
     @add="handleAdd"
     @edit="handleEdit"
     @delete="confirmDelete"
-    @export="exportToExcel('Kapasitas_Mingguan')"
+    @export="
+      exportToExcel(`Kapasitas_Mingguan_${divisi === 4 ? 'Garmen' : 'Kaosan'}`)
+    "
   >
     <template #filter-left>
+      <v-radio-group
+        v-model="divisi"
+        inline
+        density="compact"
+        hide-details
+        class="radio-filter"
+      >
+        <v-radio label="GARMEN" :value="4" color="primary" />
+        <v-radio label="KAOSAN" :value="3" color="primary" />
+      </v-radio-group>
+      <v-divider vertical class="mx-3 my-2"></v-divider>
       <TanggalInput
         v-model="dtAwal"
         class="f-date"
@@ -249,13 +268,19 @@ const executeDelete = async () => {
       />
     </template>
     <template #item.NomorKK="{ item }">
-      <router-link
+      <template
         v-for="n in (item.NomorKK || '').split(',').filter(Boolean)"
         :key="n"
-        :to="{ name: 'PenjadwalanPpicEdit', params: { nomor: n } }"
-        class="mr-2"
-        >{{ n }}</router-link
       >
+        <router-link
+          v-if="divisi === 4"
+          :to="{ name: 'PenjadwalanPpicEdit', params: { nomor: n } }"
+          class="mr-2"
+          >{{ n }}</router-link
+        >
+        <!-- Header Kaosan tidak bisa dibuka di form Komitmen Kirim biasa -->
+        <span v-else class="mr-2">{{ n }}</span>
+      </template>
     </template>
 
     <template #item.TglAwal="{ item }">{{
@@ -277,7 +302,8 @@ const executeDelete = async () => {
         class="pa-3 bg-primary text-white"
         style="font-size: 13px; font-weight: 700"
       >
-        {{ editId === null ? "Tambah" : "Ubah" }} Kapasitas Mingguan
+        {{ editId === null ? "Tambah" : "Ubah" }} Kapasitas Mingguan ·
+        {{ divisi === 4 ? "Garmen" : "Kaosan" }}
       </v-card-title>
       <v-card-text class="pa-4">
         <v-row class="ga-y-2" dense>
@@ -414,6 +440,15 @@ const executeDelete = async () => {
   padding: 0 4px;
   font-size: 11px;
   background: white;
+}
+
+.radio-filter :deep(.v-selection-control) {
+  margin-right: 16px;
+}
+.radio-filter :deep(.v-label) {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 .dialog-compact :deep(.v-field),

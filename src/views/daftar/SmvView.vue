@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { useToast } from "vue-toastification";
 import { IconClockHour4 } from "@tabler/icons-vue";
 import { useBrowse } from "@/composables/useBrowse";
@@ -10,6 +10,7 @@ import {
   getBrowse,
   removeSmv,
   pesanError,
+  type DivisiSmv,
   type SmvRow,
 } from "@/services/master/smvService";
 
@@ -18,6 +19,8 @@ const toast = useToast();
 const showDialog = ref(false);
 const isNewMode = ref(true);
 const editData = ref<SmvRow | null>(null);
+// 4 = Garmen (Corporate), 3 = Retail Kaosan
+const divisi = ref<DivisiSmv>(4);
 
 const {
   items,
@@ -32,7 +35,12 @@ const {
 } = useBrowse({
   menuId: "1329",
   immediate: true,
-  fetchApi: getBrowse,
+  fetchApi: () => getBrowse(divisi.value),
+});
+
+watch(divisi, () => {
+  selected.value = [];
+  fetchData();
 });
 
 const headers = [
@@ -89,7 +97,7 @@ const executeDelete = async () => {
   if (!itemToDelete.value) return;
   isDeleting.value = true;
   try {
-    await removeSmv(itemToDelete.value.Kode);
+    await removeSmv(itemToDelete.value.Kode, divisi.value);
     toast.success("Data SMV berhasil dihapus.");
     showDelete.value = false;
     fetchData();
@@ -120,8 +128,21 @@ const executeDelete = async () => {
     @add="handleAdd"
     @edit="handleEdit"
     @delete="confirmDelete"
-    @export="exportToExcel('Master_SMV')"
+    @export="exportToExcel(`Master_SMV_${divisi === 4 ? 'Garmen' : 'Kaosan'}`)"
   >
+    <template #filter-left>
+      <v-radio-group
+        v-model="divisi"
+        inline
+        density="compact"
+        hide-details
+        class="radio-filter"
+      >
+        <v-radio label="GARMEN" :value="4" color="primary" />
+        <v-radio label="KAOSAN" :value="3" color="primary" />
+      </v-radio-group>
+    </template>
+
     <template #filter-right>
       <div class="d-flex align-center bg-white pa-1 px-3 rounded border mr-2">
         <div class="legend-box mr-2" style="background: #b86500"></div>
@@ -138,6 +159,7 @@ const executeDelete = async () => {
     v-model="showDialog"
     :is-new-mode="isNewMode"
     :edit-data="editData"
+    :divisi="divisi"
     @saved="fetchData"
   />
 
@@ -154,6 +176,14 @@ const executeDelete = async () => {
   width: 14px;
   height: 14px;
   border-radius: 2px;
+}
+.radio-filter :deep(.v-selection-control) {
+  margin-right: 16px;
+}
+.radio-filter :deep(.v-label) {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 </style>
 

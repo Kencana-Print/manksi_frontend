@@ -171,6 +171,9 @@ const fmtMinggu = (a?: string, b?: string) =>
   a ? `${formatTanggal(a)} – ${formatTanggal(b ?? a)}` : "-";
 const warnaPersen = (p: number) =>
   p >= 100 ? "success" : p >= 70 ? "warning" : p > 0 ? "info" : "grey";
+// Kapasitas terpakai: merah bila > 100%, kuning bila > 90% (seperti Garmen)
+const warnaKapasitas = (p: number) =>
+  p > 100 ? "error" : p > 90 ? "warning" : "success";
 const formatAlasanKonseling = (v?: string | null) => {
   if (!v) return "";
   if (v === "RESCHEDULE_LEWAT") return "Reschedule Lewat";
@@ -274,6 +277,19 @@ const planningHeaders: KolomHeader[] = [
   { title: "TOTAL JADI", key: "TotalQtyJadi", width: "90px", align: "end" },
   { title: "TOTAL SISA", key: "TotalSisa", width: "90px", align: "end" },
   { title: "CAPAIAN", key: "PersenCapaian", width: "95px", align: "center" },
+  {
+    title: "KAPASITAS (MNT)",
+    key: "KapasitasMenit",
+    width: "125px",
+    align: "end",
+  },
+  { title: "BEBAN (MNT)", key: "BebanMenit", width: "110px", align: "end" },
+  {
+    title: "% KAPASITAS",
+    key: "KapasitasPersen",
+    width: "105px",
+    align: "center",
+  },
 ];
 
 const headers = computed<KolomHeader[]>(() => {
@@ -355,6 +371,12 @@ const headers = computed<KolomHeader[]>(() => {
     );
   }
   h.push(
+    {
+      title: "STATUS BAHAN",
+      key: "StatusBahan",
+      width: "130px",
+      align: "center",
+    },
     { title: "PROGRES", key: "StatusProgres", width: "90px", align: "center" },
     { title: "STATUS", key: "Status", width: "120px", align: "center" },
   );
@@ -499,6 +521,19 @@ const detailRowClass = (r: KaosanRowView) => {
   if (r.Status === "DI_RESCHEDULE") return "row-di-reschedule";
   return "";
 };
+
+const warnaStatusBahan = (s: string): string => {
+  if (s === "Ready" || s === "Sudah realisasi") return "success";
+  if (s === "PO") return "info";
+  if (s === "MKB belum dibuat") return "error";
+  if (s === "Non Bahan") return "grey";
+  return "warning"; // Diminta, Realisasi sebagian, kondisi MKB lain
+};
+
+const titleStatusBahan = (r: KaosanRowView): string =>
+  r.EstimasiKedatangan
+    ? `Estimasi kedatangan: ${fmtTgl(r.EstimasiKedatangan)}`
+    : "";
 
 const planningRowPropsFn = (data: GroupRowCtx) => {
   const g = "raw" in data.item ? data.item.raw : data.item;
@@ -658,6 +693,27 @@ const kolomExportPlanning = computed<ExcelColumn[]>(() => {
       align: "right",
       numFmt: "0.0",
     },
+    {
+      header: "KAPASITAS MINGGU (MNT)",
+      key: "HeaderKapasitasMenit",
+      width: 20,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "BEBAN MINGGU (MNT)",
+      key: "HeaderBebanMenit",
+      width: 18,
+      align: "right",
+      numFmt: "#,##0",
+    },
+    {
+      header: "KAPASITAS TERPAKAI (%)",
+      key: "HeaderKapasitasPersen",
+      width: 20,
+      align: "right",
+      numFmt: "0.0",
+    },
     { header: "NOMOR", key: "Nomor", width: 22 },
     { header: "SUMBER", key: "Sumber", width: 9, align: "center" },
     { header: "NAMA", key: "Nama", width: 30 },
@@ -744,6 +800,7 @@ const kolomExportPlanning = computed<ExcelColumn[]>(() => {
     );
   }
   cols.push(
+    { header: "STATUS BAHAN", key: "StatusBahan", width: 18, align: "center" },
     { header: "PROGRES", key: "StatusProgres", width: 13, align: "center" },
     { header: "STATUS", key: "Status", width: 16, align: "center" },
     { header: "PINDAH KE", key: "PindahKe", width: 24, align: "center" },
@@ -784,6 +841,12 @@ const onExport = async () => {
             else if (k.key === "HeaderPeriode") o[k.key] = g.Periode;
             else if (k.key === "HeaderPersenCapaian")
               o[k.key] = Number(g.PersenCapaian) || 0;
+            else if (k.key === "HeaderKapasitasMenit")
+              o[k.key] = g.KapasitasMenit ?? "";
+            else if (k.key === "HeaderBebanMenit")
+              o[k.key] = Math.round(Number(g.BebanMenit) || 0);
+            else if (k.key === "HeaderKapasitasPersen")
+              o[k.key] = g.KapasitasPersen ?? "";
             else o[k.key] = nilaiExport(r, k.key);
           }
           exportRows.push(o);
@@ -1026,6 +1089,46 @@ fetchData();
         {{ fmtPersen(item.PersenCapaian) }}
       </v-chip>
     </template>
+    <template #item.KapasitasMenit="{ item }">
+      <span
+        v-if="item.KapasitasMenit != null"
+        title="Hari kerja x jam/hari x operator dari Master Kapasitas Mingguan (divisi Kaosan)"
+      >
+        {{ fmt(item.KapasitasMenit) }}
+      </span>
+      <span
+        v-else
+        class="text-grey"
+        title="Belum ada Master Kapasitas Mingguan Kaosan untuk minggu ini"
+        >-</span
+      >
+    </template>
+    <template #item.BebanMenit="{ item }">
+      <span
+        title="Σ rencana x SMV Kaosan, gabungan tab Retail dan DC, termasuk yang di-reschedule keluar (snapshot beku). Tidak sebanding dengan Target Minggu di tab ini."
+      >
+        {{ fmt(Math.round(Number(item.BebanMenit) || 0)) }}
+      </span>
+      <span
+        v-if="Number(item.KapasitasTanpaSmv) > 0"
+        class="text-warning"
+        :title="`${fmt(item.KapasitasTanpaSmv)} pcs belum punya SMV Kaosan, tidak ikut dihitung`"
+        >*</span
+      >
+    </template>
+    <template #item.KapasitasPersen="{ item }">
+      <v-chip
+        v-if="item.KapasitasPersen != null"
+        size="x-small"
+        variant="flat"
+        class="font-weight-bold"
+        :color="warnaKapasitas(Number(item.KapasitasPersen) || 0)"
+        title="Beban dibagi kapasitas minggu ini"
+      >
+        {{ fmtPersen(item.KapasitasPersen) }}
+      </v-chip>
+      <span v-else class="text-grey">-</span>
+    </template>
     <template #item.JumlahDiReschedule="{ item }">
       <span
         :class="{ 'text-deep-purple fw': Number(item.JumlahDiReschedule) > 0 }"
@@ -1060,6 +1163,7 @@ fetchData();
                 <th class="tc">Capaian</th>
                 <th v-if="tab === 'DC'" class="tr">Stok Riil DC</th>
                 <th v-if="tab === 'DC'" class="tc">Pareto</th>
+                <th class="tc">Status Bahan</th>
                 <th class="tc">Progres</th>
                 <th class="tc">Status</th>
               </tr>
@@ -1234,6 +1338,18 @@ fetchData();
                 </td>
                 <td class="tc nw">
                   <v-chip
+                    v-if="r.StatusBahan"
+                    size="x-small"
+                    variant="flat"
+                    :color="warnaStatusBahan(r.StatusBahan)"
+                    :title="titleStatusBahan(r)"
+                  >
+                    {{ r.StatusBahan }}
+                  </v-chip>
+                  <span v-else class="text-grey">-</span>
+                </td>
+                <td class="tc nw">
+                  <v-chip
                     size="x-small"
                     variant="flat"
                     :color="PROGRES_WARNA[r.StatusProgres as KaosanProgres]"
@@ -1267,7 +1383,7 @@ fetchData();
                 </td>
               </tr>
               <tr v-if="!item.Items?.length">
-                <td :colspan="tab === 'DC' ? 20 : 17" class="empty-row">
+                <td :colspan="tab === 'DC' ? 21 : 18" class="empty-row">
                   Tidak ada item pada header minggu ini.
                 </td>
               </tr>
@@ -1329,6 +1445,18 @@ fetchData();
       </span>
     </template>
     <template #item.Rencana="{ item }">{{ fmt(item.Rencana) }}</template>
+    <template #item.StatusBahan="{ item }">
+      <v-chip
+        v-if="item.StatusBahan"
+        size="x-small"
+        variant="flat"
+        :color="warnaStatusBahan(item.StatusBahan)"
+        :title="titleStatusBahan(item)"
+      >
+        {{ item.StatusBahan }}
+      </v-chip>
+      <span v-else class="text-grey">-</span>
+    </template>
 
     <template #item.StokRiilDc="{ item }">
       <v-menu location="bottom end" :close-on-content-click="false">

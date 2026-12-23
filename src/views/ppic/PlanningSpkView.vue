@@ -44,6 +44,8 @@ interface DetailRow {
   StatusBahan?: string;
   MkbNomor?: string;
   EstimasiKedatangan?: string;
+  StatusMarker?: string;
+  MarkerNomor?: string;
   QtyPo: number;
   QtyJadwal: number;
   LineKelompok: string;
@@ -425,6 +427,7 @@ const kolomCutting: ExcelColumn[] = [
   { header: "WIP Bahan Satuan", key: "WipSatuan", width: 16 },
   { header: "Status Bahan", key: "StatusBahan", width: 24 },
   { header: "Est. Kedatangan", key: "EstKedatangan", width: 14 },
+  { header: "Status Marker", key: "StatusMarker", width: 18 },
   { header: "Qty Target", key: "QtyJadwal", align: "right", numFmt: "#,##0" },
   { header: "Proses Produksi", key: "LineKelompok", width: 16 },
   { header: "Output", key: "Output", align: "right", numFmt: "#,##0" },
@@ -580,6 +583,7 @@ const doExportDetail = async () => {
           WipSatuan: "",
           StatusBahan: "",
           EstKedatangan: "",
+          StatusMarker: "",
           QtyJadwal: p.cutting.reduce(
             (s, d) => s + (Number(d.QtyJadwal) || 0),
             0,
@@ -600,6 +604,7 @@ const doExportDetail = async () => {
           EstKedatangan: d.EstimasiKedatangan
             ? formatTanggal(d.EstimasiKedatangan)
             : "",
+          StatusMarker: d.StatusMarker || "",
           QtyJadwal: Number(d.QtyJadwal) || 0,
           LineKelompok: d.LineKelompok || "",
           Output: angkaAtauKosong(d.Output),
@@ -735,10 +740,17 @@ const doExportDetail = async () => {
 const fmt = (n: number | null | undefined) => (n ?? 0).toLocaleString("id-ID");
 
 const statusBahanClass = (s: string) => {
-  if (s === "Ready") return "sb-ready";
+  if (s === "Ready" || s === "Sudah realisasi") return "sb-ready";
   if (s === "PO") return "sb-po";
   if (s === "MKB belum dibuat") return "sb-none";
   return "sb-warn";
+};
+
+const statusMarkerClass = (s: string) => {
+  if (s === "Done") return "sb-ready";
+  if (s === "Selesai") return "sb-po";
+  if (s === "Open") return "sb-none";
+  return "sb-warn"; // Sedang Dikerjakan, Pending
 };
 
 const fmtDec = (n: number | null | undefined, d = 2) =>
@@ -1032,6 +1044,7 @@ fetchData();
                     <th colspan="2" style="text-align: center">WIP Bahan</th>
                     <th rowspan="2">Status Bahan</th>
                     <th rowspan="2">Est. Kedatangan</th>
+                    <th rowspan="2">Status Marker</th>
                     <th rowspan="2" class="tr">Qty Target</th>
                     <th rowspan="2">Proses Produksi</th>
                     <th rowspan="2" class="tr">Output</th>
@@ -1046,7 +1059,7 @@ fetchData();
                     v-if="detailCache[item.Nomor].cutting.length"
                     class="sum-row-cutting"
                   >
-                    <td colspan="9">
+                    <td colspan="10">
                       <div class="grp-bar">
                         <span class="grp-title">Cutting</span>
                         <span class="grp-chip"
@@ -1089,6 +1102,15 @@ fetchData();
                             : "—"
                         }}
                       </td>
+                      <td :title="d.MarkerNomor">
+                        <span
+                          v-if="d.StatusMarker"
+                          class="sb-badge"
+                          :class="statusMarkerClass(d.StatusMarker)"
+                          >{{ d.StatusMarker }}</span
+                        >
+                        <template v-else>—</template>
+                      </td>
                       <td class="tr fw">{{ fmt(d.QtyJadwal) }}</td>
                       <td>{{ d.LineKelompok || "—" }}</td>
                       <td class="tr fw">
@@ -1114,7 +1136,7 @@ fetchData();
                       v-if="bukaHarian.has(`${item.Nomor}|CUT|${i}`)"
                       class="hr-row"
                     >
-                      <td colspan="9">
+                      <td colspan="10">
                         <table class="hr-table">
                           <thead>
                             <tr>
@@ -1137,7 +1159,7 @@ fetchData();
                     </tr>
                   </template>
                   <tr v-if="!detailCache[item.Nomor].cutting.length">
-                    <td colspan="9" class="empty-row">
+                    <td colspan="10" class="empty-row">
                       Tidak ada data cutting
                     </td>
                   </tr>
