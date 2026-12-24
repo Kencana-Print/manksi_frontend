@@ -45,41 +45,41 @@ const isLeftCollapsed = ref(false);
     <template #header-actions>
       <slot name="header-actions">
         <slot name="header-actions-prepend"></slot>
-      <v-btn
-        size="small"
-        color="primary"
-        @click="emit('validate-save')"
-        :loading="isSaving"
-        :disabled="isSaving || disabledSave"
-      >
-        <template #prepend>
-          <span class="d-flex align-center">
-            <IconDeviceFloppy :size="15" :stroke-width="1.7" />
-          </span>
-        </template>
-        Simpan
-      </v-btn>
-      <v-btn
-        size="small"
-        variant="outlined"
-        class="mx-2"
-        @click="showCancelDialog = true"
-      >
-        Batal
-      </v-btn>
-      <v-btn
-        size="small"
-        variant="tonal"
-        color="error"
-        @click="showCloseDialog = true"
-      >
-        <template #prepend>
-          <span class="d-flex align-center">
-            <IconX :size="15" :stroke-width="2" />
-          </span>
-        </template>
-        Tutup
-      </v-btn>
+        <v-btn
+          size="small"
+          color="primary"
+          @click="emit('validate-save')"
+          :loading="isSaving"
+          :disabled="isSaving || disabledSave"
+        >
+          <template #prepend>
+            <span class="d-flex align-center">
+              <IconDeviceFloppy :size="15" :stroke-width="1.7" />
+            </span>
+          </template>
+          Simpan
+        </v-btn>
+        <v-btn
+          size="small"
+          variant="outlined"
+          class="mx-2"
+          @click="showCancelDialog = true"
+        >
+          Batal
+        </v-btn>
+        <v-btn
+          size="small"
+          variant="tonal"
+          color="error"
+          @click="showCloseDialog = true"
+        >
+          <template #prepend>
+            <span class="d-flex align-center">
+              <IconX :size="15" :stroke-width="2" />
+            </span>
+          </template>
+          Tutup
+        </v-btn>
       </slot>
     </template>
 

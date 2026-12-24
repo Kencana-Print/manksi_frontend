@@ -1775,6 +1775,12 @@ export const createMenuItems = (): NavItem[] => {
                   menuId: 506,
                 },
                 {
+                  title: "Stok Gudang Finished Goods",
+                  to: "/laporan/gudang-garmen/stok-fg",
+                  icon: IconBuildingWarehouse,
+                  menuId: 976,
+                },
+                {
                   title: "Kartu Stok Barang Jadi",
                   to: "/laporan/gudang-garmen/kartu-stok-barangjadi",
                   icon: IconClipboardData,

@@ -137,8 +137,8 @@ const headers: HeaderDef[] = [
   { title: "Koli Aktif", key: "KoliAktif", width: "80px", align: "end" },
   { title: "Koli Diterima", key: "KoliDiterima", width: "100px", align: "end" },
   { title: "Jml SPK", key: "JumlahSpk", width: "70px", align: "end" },
-  { title: "Pcs Terisi", key: "SpkPcsDiisi", width: "80px", align: "end" },
-  { title: "Pcs Selisih", key: "SpkPcsSelisih", width: "85px", align: "end" },
+  { title: "SPK Lapor Pcs", key: "SpkPcsDiisi", width: "100px", align: "end" },
+  { title: "SPK Selisih", key: "SpkPcsSelisih", width: "85px", align: "end" },
   { title: "User", key: "UserNama", width: "120px" },
   { title: "Selesai", key: "TglSelesai", width: "100px", align: "center" },
 ];
@@ -158,7 +158,7 @@ const STATUS_SPK_LABEL: Record<StatusSpk, string> = {
   VOID: "Void",
 };
 const STATUS_PCS_LABEL: Record<StatusPcs, string> = {
-  BELUM_ISI: "Belum diisi",
+  BELUM_ISI: "Ikut STBJ",
   SESUAI: "Sesuai",
   SELISIH: "Selisih",
   STBJ_BERUBAH: "STBJ berubah",

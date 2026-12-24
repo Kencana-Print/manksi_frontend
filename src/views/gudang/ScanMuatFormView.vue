@@ -350,7 +350,7 @@ onMounted(fokusScan);
 
     <!-- ── KIRI: info SJ + scan ── -->
     <template #left-column>
-      <div class="desktop-form-section">
+      <div class="desktop-form-section header-section">
         <div class="sm-field">
           <label>Customer</label>
           <div class="sm-besar">{{ d.customer || "-" }}</div>
@@ -383,7 +383,7 @@ onMounted(fokusScan);
         </div>
       </div>
 
-      <div class="desktop-form-section">
+      <div class="desktop-form-section sm-scan">
         <div class="sm-title">
           Scan Koli
           <span class="sm-progres" :class="{ penuh: lengkap }"
@@ -509,101 +509,114 @@ onMounted(fokusScan);
 
   <v-dialog
     :model-value="dialogAksi !== ''"
-    max-width="420px"
+    max-width="440px"
     @update:model-value="dialogAksi = ''"
   >
-    <v-card class="rounded-lg pa-4 sm-dialog">
-      <div class="sm-title">
+    <v-card class="rounded-lg">
+      <v-card-title
+        class="pa-3 sm-dlg-head"
+        :class="
+          dialogAksi === 'approve' ? 'sm-dlg-head--ok' : 'sm-dlg-head--warn'
+        "
+      >
         {{
           dialogAksi === "approve"
             ? `Approve muat ${d.nomor}?`
             : `Kembalikan ${d.nomor} ke Pending?`
         }}
-      </div>
-      <div class="sm-muted mb-2">
+      </v-card-title>
+      <v-card-text class="pa-4 sm-dlg-body">
         {{
           dialogAksi === "approve"
             ? `${totalScan} koli akan ditandai DIMUAT dan stok Gudang FG berkurang sesuai SJ.`
             : "Stok dikembalikan, semua scan SJ ini dikosongkan, dan koli kembali bisa di-scan ulang."
         }}
-      </div>
-      <div class="d-flex justify-end ga-2 mt-3">
+      </v-card-text>
+      <v-card-actions class="pa-3 border-t">
+        <v-spacer />
         <v-btn size="small" variant="text" @click="dialogAksi = ''"
           >Batal</v-btn
         >
         <v-btn
           size="small"
           :color="dialogAksi === 'approve' ? 'success' : 'warning'"
-          variant="elevated"
+          variant="flat"
           :loading="sedangProses"
           @click="eksekusiAksi"
         >
           Ya, Lanjutkan
         </v-btn>
-      </div>
+      </v-card-actions>
     </v-card>
   </v-dialog>
 
   <v-dialog v-model="dialogRevisi" max-width="640px" persistent>
-    <v-card class="rounded-lg pa-4 sm-dialog">
-      <div class="sm-title">Revisi SJ {{ d.nomor }} sesuai hasil scan</div>
-      <div class="sm-muted mb-2">
-        Koli tiap SPK otomatis mengikuti hasil scan. Isi pcs akhir per size
-        (tidak boleh lebih dari pcs SJ). SPK tanpa koli ter-scan dikeluarkan
-        dari SJ.
-      </div>
-      <table class="sm-table">
-        <thead>
-          <tr>
-            <th>SPK</th>
-            <th>SIZE</th>
-            <th class="tr">PCS SJ</th>
-            <th class="tr" style="width: 110px">PCS BARU</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(b, i) in revisiBaris" :key="i">
-            <td>{{ b.spk }}</td>
-            <td>{{ b.ukuran }}</td>
-            <td class="tr">{{ b.pcsLama.toLocaleString("id-ID") }}</td>
-            <td class="tr">
-              <input
-                v-if="b.adaScan"
-                v-model.number="b.pcs"
-                type="number"
-                min="0"
-                :max="b.pcsLama"
-                class="sm-input tr"
-              />
-              <span v-else class="sm-muted">Keluar dari SJ</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <label class="sm-lbl mt-3">Alasan revisi (wajib)</label>
-      <input
-        v-model="revisiAlasan"
-        class="sm-input"
-        maxlength="200"
-        placeholder="Mis. koli rusak / barang tidak lengkap saat muat"
-        autocomplete="off"
-      />
-      <div v-if="revisiError" class="sm-pesan err mt-2">{{ revisiError }}</div>
-      <div class="d-flex justify-end ga-2 mt-3">
+    <v-card class="rounded-lg">
+      <v-card-title class="pa-3 sm-dlg-head sm-dlg-head--info">
+        Revisi SJ {{ d.nomor }} sesuai hasil scan
+      </v-card-title>
+      <v-card-text class="pa-4 sm-dlg-body">
+        <div class="mb-3">
+          Koli tiap SPK otomatis mengikuti hasil scan. Isi pcs akhir per size
+          (tidak boleh lebih dari pcs SJ). SPK tanpa koli ter-scan dikeluarkan
+          dari SJ.
+        </div>
+        <table class="sm-table">
+          <thead>
+            <tr>
+              <th>SPK</th>
+              <th>SIZE</th>
+              <th class="tr">PCS SJ</th>
+              <th class="tr sm-col-pcs">PCS BARU</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(b, i) in revisiBaris" :key="i">
+              <td>{{ b.spk }}</td>
+              <td>{{ b.ukuran }}</td>
+              <td class="tr">{{ b.pcsLama.toLocaleString("id-ID") }}</td>
+              <td class="tr">
+                <input
+                  v-if="b.adaScan"
+                  v-model.number="b.pcs"
+                  type="number"
+                  min="0"
+                  :max="b.pcsLama"
+                  class="sm-input tr"
+                />
+                <span v-else class="sm-muted">Keluar dari SJ</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <label class="sm-lbl mt-3">Alasan revisi (wajib)</label>
+        <input
+          v-model="revisiAlasan"
+          class="sm-input"
+          maxlength="200"
+          placeholder="Mis. koli rusak / barang tidak lengkap saat muat"
+          autocomplete="off"
+        />
+        <div v-if="revisiError" class="sm-pesan err mt-2">
+          {{ revisiError }}
+        </div>
+      </v-card-text>
+      <v-card-actions class="pa-3 border-t">
+        <v-spacer />
         <v-btn size="small" variant="text" @click="dialogRevisi = false"
           >Batal</v-btn
         >
         <v-btn
           size="small"
           color="primary"
-          variant="elevated"
+          variant="flat"
           :loading="sedangRevisi"
           :disabled="!!revisiError"
           @click="simpanRevisi"
         >
           Simpan Revisi
         </v-btn>
-      </div>
+      </v-card-actions>
     </v-card>
   </v-dialog>
 </template>
@@ -616,67 +629,94 @@ onMounted(fokusScan);
   margin-bottom: 8px;
 }
 .sm-field label {
-  font-size: 10px;
-  color: #757575;
+  color: #1565c0;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .sm-val {
   min-height: 22px;
   display: flex;
   align-items: center;
   gap: 6px;
+  font-weight: 600;
 }
-/* Nama customer / kota / alamat dibuat besar supaya terbaca dari jauh (PRD 8.5) */
-.sm-besar {
-  font-size: 16px;
+/* Besar supaya terbaca dari jauh (PRD 8.5). !important + spesifisitas lebih
+   tinggi karena BaseForm memaksa semua elemen form 11px. */
+.sm-field .sm-besar {
+  font-size: 16px !important;
   font-weight: 700;
   text-transform: uppercase;
   line-height: 1.25;
+  color: #0d47a1;
 }
-.sm-alamat {
-  font-size: 14px;
+.sm-field .sm-alamat {
+  font-size: 14px !important;
 }
 .sm-title {
+  margin: -16px -16px 10px;
+  padding: 7px 16px;
+  border-radius: 8px 8px 0 0;
+  background: #e3f2fd;
+  border-bottom: 1px solid #bbdefb;
+  color: #0d47a1;
   font-weight: 700;
-  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.sm-progres {
-  font-size: 14px;
+.sm-title .sm-progres {
+  font-size: 14px !important;
+  letter-spacing: 0;
   color: #ef6c00;
 }
-.sm-progres.penuh {
+.sm-title .sm-progres.penuh {
   color: #2e7d32;
 }
 .sm-muted {
   color: #757575;
-  font-size: 10px;
+}
+.desktop-form-section.sm-scan {
+  background-color: #f1f7fe !important;
+  border-color: #90caf9;
 }
 .sm-input {
   height: 26px;
   width: 100%;
-  border: 1px solid #bdbdbd;
+  border: 1px solid #90a4ae;
   border-radius: 3px;
   padding: 0 6px;
   outline: none;
   background: #fff;
 }
+.sm-input:focus {
+  border-color: #1565c0;
+  box-shadow: 0 0 0 2px #bbdefb;
+}
 .sm-input.scan {
-  height: 34px;
-  border: 2px solid #1976d2;
-  font-size: 13px;
+  height: 36px;
+  border: 2px solid #1565c0;
+  background: #fffde7;
+  font-size: 13px !important;
 }
 .sm-input:disabled {
-  background: #f5f5f5;
-  border-color: #bdbdbd;
+  background: #eceff1;
+  border-color: #b0bec5;
+}
+.sm-table .sm-input {
+  background: #fffde7;
+  border-color: #f9a825;
 }
 .sm-pesan {
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: 3px;
-  font-size: 13px;
   font-weight: 700;
+}
+.desktop-form-section .sm-pesan {
+  font-size: 13px !important;
 }
 .sm-pesan.ok {
   background: #e8f5e9;
@@ -696,8 +736,9 @@ onMounted(fokusScan);
   color: #2e7d32;
 }
 .sm-badge.proses {
-  background: #fff3e0;
+  background: #fff8e1;
   color: #e65100;
+  border: 1px solid #ffe082;
 }
 .sm-link {
   color: #c62828;
@@ -712,15 +753,26 @@ onMounted(fokusScan);
 }
 .sm-table th {
   text-align: left;
-  color: #616161;
-  background: #fafafa;
-  border-bottom: 1px solid #e0e0e0;
-  padding: 4px 6px;
+  background: #1565c0;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 6px;
   white-space: nowrap;
 }
 .sm-table td {
-  border-bottom: 1px solid #f0f0f0;
+  font-size: 11px;
+  border-bottom: 1px solid #e3eaf2;
   padding: 3px 6px;
+}
+.sm-table tbody tr:nth-child(even) td {
+  background: #f5f9ff;
+}
+.sm-table tbody tr:hover td {
+  background: #e3f2fd;
+}
+.sm-col-pcs {
+  width: 110px;
 }
 .tr {
   text-align: right !important;
@@ -742,12 +794,28 @@ onMounted(fokusScan);
   text-align: center;
   color: #757575;
 }
-.sm-dialog {
-  font-size: 11px;
-}
 .sm-lbl {
-  font-size: 10px;
-  color: #757575;
   display: block;
+  color: #1565c0;
+  font-weight: 600;
+}
+/* Dialog (di luar BaseForm): teks umum 12px */
+.sm-dlg-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+.sm-dlg-head--ok {
+  background: #2e7d32;
+}
+.sm-dlg-head--warn {
+  background: #f9a825;
+  color: #3e2723;
+}
+.sm-dlg-head--info {
+  background: #1565c0;
+}
+.sm-dlg-body {
+  font-size: 12px;
 }
 </style>

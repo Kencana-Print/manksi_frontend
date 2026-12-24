@@ -7513,6 +7513,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/laporan/gudang-garmen/stok-fg",
+      name: "LapStokFg",
+      component: () => import("@/views/laporan/gudang-garmen/StokFgView.vue"),
+      meta: {
+        title: "Laporan Stok Gudang Finished Goods",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "976",
+      },
+    },
+    {
       path: "/laporan/gudang-garmen/kartu-stok-barangjadi",
       name: "LapKartuStokBarangJadi",
       component: () =>

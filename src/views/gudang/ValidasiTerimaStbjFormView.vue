@@ -302,11 +302,23 @@ const eksekusiAlasan = async () => {
   }
 };
 
+const dialogTinggalkan = ref(false);
+let resolveTinggalkan: ((boleh: boolean) => void) | null = null;
+
+const jawabTinggalkan = (boleh: boolean) => {
+  dialogTinggalkan.value = false;
+  resolveTinggalkan?.(boleh);
+  resolveTinggalkan = null;
+};
+
 onBeforeRouteLeave(() => {
   if (!formData.value.antrian.length) return true;
-  return window.confirm(
-    `Ada ${formData.value.antrian.length} koli yang sudah di-scan tapi belum disimpan. Tinggalkan halaman?`,
-  );
+  // guard dipanggil ulang saat dialog masih terbuka: batalkan yang lama
+  resolveTinggalkan?.(false);
+  return new Promise<boolean>((resolve) => {
+    resolveTinggalkan = resolve;
+    dialogTinggalkan.value = true;
+  });
 });
 
 const formatTgl = (val?: string | null) => {
@@ -325,7 +337,7 @@ const warnaPcs: Record<string, string> = {
   STBJ_BERUBAH: "#c62828",
 };
 const labelPcs: Record<string, string> = {
-  BELUM_ISI: "Belum diisi",
+  BELUM_ISI: "Ikut STBJ",
   SESUAI: "Sesuai",
   SELISIH: "Selisih",
   STBJ_BERUBAH: "STBJ berubah",
@@ -423,7 +435,7 @@ const labelPcs: Record<string, string> = {
         </div>
       </div>
 
-      <div v-if="dataForm" class="desktop-form-section">
+      <div v-if="dataForm" class="desktop-form-section vts-scan">
         <div class="vts-title">Scan Koli</div>
         <input
           ref="scanRef"
@@ -482,13 +494,17 @@ const labelPcs: Record<string, string> = {
       <template v-else>
         <div class="desktop-form-section">
           <div class="vts-title">Ringkasan per SPK</div>
+          <div class="vts-muted mb-2">
+            Pcs mengikuti STBJ. Isi pcs fisik hanya bila jumlah sebenarnya
+            berbeda (alasan wajib).
+          </div>
           <table class="vts-table">
             <thead>
               <tr>
                 <th>SPK</th>
                 <th style="text-align: right">KOLI DITERIMA</th>
                 <th style="text-align: right">PCS STBJ</th>
-                <th style="width: 110px">PCS FISIK</th>
+                <th style="width: 150px">PCS FISIK (OPSIONAL)</th>
                 <th style="width: 200px">ALASAN SELISIH</th>
                 <th style="width: 90px">STATUS</th>
                 <th style="width: 60px"></th>
@@ -615,41 +631,77 @@ const labelPcs: Record<string, string> = {
     max-width="420px"
     @update:model-value="dialogAlasan = ''"
   >
-    <v-card class="rounded-lg pa-4">
-      <div class="vts-title">
+    <v-card class="rounded-lg">
+      <v-card-title
+        class="pa-3 vts-dlg-head"
+        :class="{ 'vts-dlg-head--danger': dialogAlasan === 'hapus' }"
+      >
         {{
           dialogAlasan === "hapus"
             ? `Hapus dokumen ${dokumen?.nomor ?? ""}`
             : `Batal terima ${koliDipilih.length} koli`
         }}
-      </div>
-      <div class="vts-muted mb-2">
-        {{
-          dialogAlasan === "hapus"
-            ? "Semua koli dokumen ini kembali berstatus DIBUAT dan pcs fisik dihapus."
-            : "Koli kembali berstatus DIBUAT; pcs fisik SPK terkait dikosongkan."
-        }}
-      </div>
-      <input
-        v-model="alasanTeks"
-        class="vts-input"
-        maxlength="150"
-        placeholder="Alasan (minimal 5 karakter)"
-      />
-      <div class="d-flex justify-end ga-2 mt-3">
-        <v-btn size="small" variant="text" @click="dialogAlasan = ''"
-          >Batal</v-btn
-        >
+      </v-card-title>
+      <v-card-text class="pa-4 vts-dlg-body">
+        <div class="mb-3">
+          {{
+            dialogAlasan === "hapus"
+              ? "Semua koli dokumen ini kembali berstatus DIBUAT dan pcs fisik dihapus."
+              : "Koli kembali berstatus DIBUAT; pcs fisik SPK terkait dikosongkan."
+          }}
+        </div>
+        <v-text-field
+          v-model="alasanTeks"
+          density="compact"
+          variant="outlined"
+          hide-details
+          maxlength="150"
+          placeholder="Alasan (minimal 5 karakter)"
+          autofocus
+          @keyup.enter="alasanTeks.trim().length >= 5 && eksekusiAlasan()"
+        />
+      </v-card-text>
+      <v-card-actions class="pa-3 border-t">
+        <v-btn variant="text" size="small" @click="dialogAlasan = ''">
+          Batal
+        </v-btn>
+        <v-spacer />
         <v-btn
+          variant="flat"
           size="small"
-          color="error"
-          variant="elevated"
+          :color="dialogAlasan === 'hapus' ? 'error' : 'warning'"
           :disabled="alasanTeks.trim().length < 5"
           @click="eksekusiAlasan"
         >
           Lanjutkan
         </v-btn>
-      </div>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
+
+  <v-dialog v-model="dialogTinggalkan" max-width="380px" persistent>
+    <v-card class="rounded-lg">
+      <v-card-title class="pa-3 vts-dlg-head">
+        Tinggalkan halaman?
+      </v-card-title>
+      <v-card-text class="pa-4 vts-dlg-body">
+        Ada <b>{{ formData.antrian.length }}</b> koli yang sudah di-scan tapi
+        belum disimpan. Jika ditinggalkan, hasil scan tersebut hilang.
+      </v-card-text>
+      <v-card-actions class="pa-3 border-t">
+        <v-btn variant="text" size="small" @click="jawabTinggalkan(false)">
+          Tetap di sini
+        </v-btn>
+        <v-spacer />
+        <v-btn
+          variant="flat"
+          size="small"
+          color="warning"
+          @click="jawabTinggalkan(true)"
+        >
+          Ya, tinggalkan
+        </v-btn>
+      </v-card-actions>
     </v-card>
   </v-dialog>
 </template>
@@ -659,44 +711,67 @@ const labelPcs: Record<string, string> = {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .vts-field label {
-  font-size: 10px;
-  color: #757575;
+  color: #1565c0;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .vts-val {
   min-height: 22px;
   display: flex;
   align-items: center;
   gap: 6px;
+  font-weight: 600;
 }
 .vts-title {
+  margin: -16px -16px 10px;
+  padding: 7px 16px;
+  border-radius: 8px 8px 0 0;
+  background: #e3f2fd;
+  border-bottom: 1px solid #bbdefb;
+  color: #0d47a1;
   font-weight: 700;
-  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 .vts-muted {
   color: #757575;
-  font-size: 10px;
+}
+.desktop-form-section.vts-scan {
+  background-color: #f1f7fe !important;
+  border-color: #90caf9;
 }
 .vts-input {
   height: 26px;
   width: 100%;
-  border: 1px solid #bdbdbd;
+  border: 1px solid #90a4ae;
   border-radius: 3px;
   padding: 0 6px;
   outline: none;
   background: #fff;
 }
 .vts-input:focus {
-  border-color: #1976d2;
+  border-color: #1565c0;
+  box-shadow: 0 0 0 2px #bbdefb;
 }
 .vts-input:disabled {
-  background: #f5f5f5;
+  background: #eceff1;
 }
 .vts-input.scan {
-  height: 30px;
-  border-color: #1976d2;
+  height: 32px;
+  border: 2px solid #1565c0;
+  background: #fffde7;
+}
+.vts-table .vts-input {
+  background: #fffde7;
+  border-color: #f9a825;
+}
+.vts-table .vts-input:disabled {
+  background: #eceff1;
+  border-color: #b0bec5;
 }
 .vts-btn {
   height: 24px;
@@ -711,7 +786,7 @@ const labelPcs: Record<string, string> = {
   cursor: not-allowed;
 }
 .vts-link {
-  color: #1976d2;
+  color: #1565c0;
   background: none;
   border: none;
   cursor: pointer;
@@ -727,8 +802,9 @@ const labelPcs: Record<string, string> = {
   color: #2e7d32;
 }
 .vts-badge.proses {
-  background: #fff3e0;
+  background: #fff8e1;
   color: #e65100;
+  border: 1px solid #ffe082;
 }
 .vts-pesan {
   margin-top: 6px;
@@ -750,15 +826,21 @@ const labelPcs: Record<string, string> = {
 }
 .vts-table th {
   text-align: left;
-  color: #616161;
-  background: #fafafa;
-  border-bottom: 1px solid #e0e0e0;
-  padding: 4px 6px;
+  background: #1565c0;
+  color: #fff;
+  font-weight: 700;
+  padding: 5px 6px;
   white-space: nowrap;
 }
 .vts-table td {
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid #e3eaf2;
   padding: 3px 6px;
+}
+.vts-table tbody tr:nth-child(even) td {
+  background: #f5f9ff;
+}
+.vts-table tbody tr:hover td {
+  background: #e3f2fd;
 }
 .vts-ellipsis {
   max-width: 90px;
@@ -770,5 +852,19 @@ const labelPcs: Record<string, string> = {
   padding: 24px;
   text-align: center;
   color: #757575;
+}
+/* Dialog (di luar BaseForm): teks umum 12px */
+.vts-dlg-head {
+  font-size: 13px;
+  font-weight: 700;
+  background: #f9a825;
+  color: #3e2723;
+}
+.vts-dlg-head--danger {
+  background: #c62828;
+  color: #fff;
+}
+.vts-dlg-body {
+  font-size: 12px;
 }
 </style>
