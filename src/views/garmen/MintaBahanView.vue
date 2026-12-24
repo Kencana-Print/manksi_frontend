@@ -294,7 +294,10 @@ const getApvClass = (val: string) => (val === "N" ? "apv-n" : "");
 // ── Expand detail ──
 const expandedRows = ref<any[]>([]);
 const detailsData = ref<
-  Record<string, { bahan: any[]; realisasi: any[]; realisasiDtl: any[] }>
+  Record<
+    string,
+    { bahan: any[]; spk?: any[]; realisasi: any[]; realisasiDtl: any[] }
+  >
 >({});
 const loadingDetails = ref<Set<string>>(new Set());
 
@@ -1472,6 +1475,72 @@ const ringkasUkuran = (r: RowUkuran) =>
             <!-- /.dt-scroll -->
           </div>
 
+          <!-- Tabel SPK/MAP (khusus Permintaan Spanduk format baru) -->
+          <div
+            v-if="detailsData[item.Nomor].spk?.length"
+            class="det-card tbl1 mb-2"
+          >
+            <div class="det-head det-head-spk">Detail SPK / MAP</div>
+            <div class="dt-scroll">
+              <table class="dt">
+                <thead>
+                  <tr>
+                    <th class="col-no">No</th>
+                    <th class="col-spk">No. SPK / MAP</th>
+                    <th class="tl">Nama SPK</th>
+                    <th class="col-num tr">Jml Order</th>
+                    <th class="col-num tr">PCS</th>
+                    <th class="col-num tr">Diminta</th>
+                    <th class="col-num tr">Realisasi</th>
+                    <th class="col-num tr">Sisa</th>
+                    <th class="col-sts">Status</th>
+                    <th class="tl">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(s, i) in detailsData[item.Nomor].spk"
+                    :key="s.SpkNomor"
+                  >
+                    <td class="tc">{{ i + 1 }}</td>
+                    <td class="spk-nomor">{{ s.SpkNomor }}</td>
+                    <td>{{ s.SpkNama }}</td>
+                    <td class="tr">{{ num(s.JmlSpk) }}</td>
+                    <td class="tr">{{ num(s.Pcs) }}</td>
+                    <td class="tr">{{ num(s.Minta) }}</td>
+                    <td class="tr spk-real">{{ num(s.Realisasi) }}</td>
+                    <td class="tr">
+                      {{
+                        num(Math.max(Number(s.Minta) - Number(s.Realisasi), 0))
+                      }}
+                    </td>
+                    <td class="tc">
+                      <v-chip
+                        size="x-small"
+                        :color="
+                          Number(s.Realisasi) >= Number(s.Minta)
+                            ? 'green'
+                            : Number(s.Realisasi) > 0
+                              ? 'orange'
+                              : 'grey'
+                        "
+                      >
+                        {{
+                          Number(s.Realisasi) >= Number(s.Minta)
+                            ? "CLOSE"
+                            : Number(s.Realisasi) > 0
+                              ? "PROSES"
+                              : "OPEN"
+                        }}
+                      </v-chip>
+                    </td>
+                    <td>{{ s.Keterangan }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <!-- Tabel 2 & 3: Realisasi + Detail Realisasi -->
           <div class="det-row">
             <!-- Tabel 2: Realisasi -->
@@ -1908,6 +1977,33 @@ const ringkasUkuran = (r: RowUkuran) =>
 .det-row {
   display: flex;
   gap: 8px;
+}
+.det-head-spk {
+  background: #6a1b9a;
+}
+.col-no {
+  width: 28px;
+}
+.col-spk {
+  width: 140px;
+  text-align: left;
+}
+.col-num {
+  width: 75px;
+}
+.col-sts {
+  width: 80px;
+}
+.tl {
+  text-align: left;
+}
+.spk-nomor {
+  font-weight: 600;
+  color: #1565c0;
+}
+.spk-real {
+  font-weight: 700;
+  color: #2e7d32;
 }
 
 /* Scroll wrapper dalam setiap card */
