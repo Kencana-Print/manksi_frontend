@@ -19,6 +19,10 @@ export interface PraLhkBaris {
   size: string;
   baik: number;
   bs: number;
+  bsLini: number;
+  bsSablon: number;
+  bsKain: number;
+  ketBs: string;
   leader: string;
   keterangan: string;
   jam: string;
@@ -31,6 +35,10 @@ export interface PraLhkData {
     size: string;
     baik: number;
     bs: number;
+    bsLini: number;
+    bsSablon: number;
+    bsKain: number;
+    ketBs: string;
   }[];
   kiriman: PraLhkBaris[];
 }

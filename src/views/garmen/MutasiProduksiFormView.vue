@@ -1259,6 +1259,16 @@ const praMultiKomponen = computed(
   () => new Set(pra.value?.detail.map((d) => d.kode)).size > 1,
 );
 
+// Alasan BS dari leader, satu baris per komponen (teks yang sama tidak diulang)
+const praKetBs = computed(() => {
+  const map = new Map<string, { nama: string; ket: string }>();
+  for (const d of pra.value?.detail || []) {
+    if (!d.ketBs) continue;
+    map.set(`${d.kode}|${d.ketBs}`, { nama: d.nama, ket: d.ketBs });
+  }
+  return [...map.values()];
+});
+
 const praKiriman = computed(() => {
   const map = new Map<
     number,
@@ -1335,7 +1345,8 @@ const pilihPra = async (head: PraLhkMenunggu) => {
       for (const r of bahan.data.data || [])
         rows.push({ ...mkRow(), ...r, size: r.size || "" });
     }
-    // Leader mengisi jumlah baik. BS dibagi sendiri oleh admin.
+    // Leader mengisi jumlah baik dan rincian BS. Admin boleh mengoreksi.
+    // Kiriman lama hanya punya total BS (rincian 0), dibagi sendiri oleh admin.
     for (const d of data.detail) {
       let row = rows.find((r) => r.kode === d.kode && r.size === d.size);
       if (!row) {
@@ -1344,6 +1355,9 @@ const pilihPra = async (head: PraLhkMenunggu) => {
       }
       row.jumlah = Number(d.baik);
       row.lhk = Number(d.baik);
+      row.bslini = Number(d.bsLini) || 0;
+      row.bskainsablon = Number(d.bsSablon) || 0;
+      row.bskain = Number(d.bsKain) || 0;
     }
     fd.value.Detail = rows;
     pra.value = { ...data, head };
@@ -1718,6 +1732,14 @@ onMounted(async () => {
               </tr>
             </tbody>
           </table>
+          <div v-if="praKetBs.length" class="pra-ket">
+            <div v-for="k in praKetBs" :key="k.nama + k.ket">
+              Keterangan BS<template v-if="praMultiKomponen">
+                {{ k.nama }}</template
+              >: {{ k.ket }}
+            </div>
+          </div>
+
           <div class="pra-kiriman">
             <div v-for="k in praKiriman" :key="k.id" class="pra-row">
               <span
@@ -2681,6 +2703,12 @@ onMounted(async () => {
 .pra-tbl td.beda {
   background: #fff3d1;
   font-weight: 700;
+}
+.pra-ket {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-style: italic;
 }
 .pra-kiriman {
   display: flex;
