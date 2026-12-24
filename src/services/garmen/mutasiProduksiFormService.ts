@@ -23,6 +23,7 @@ export interface PraLhkBaris {
   bsSablon: number;
   bsKain: number;
   ketBs: string;
+  permak: number;
   leader: string;
   keterangan: string;
   jam: string;
@@ -39,6 +40,7 @@ export interface PraLhkData {
     bsSablon: number;
     bsKain: number;
     ketBs: string;
+    permak: number;
   }[];
   kiriman: PraLhkBaris[];
 }
@@ -58,6 +60,7 @@ export interface PraLhkValidasiBody {
     bsSablon: number;
     bsKain: number;
     gantiBs: number;
+    permak: number;
   }[];
 }
 

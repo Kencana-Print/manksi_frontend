@@ -45,6 +45,7 @@ interface DetailRow {
   bskainsablon: number;
   bskain: number;
   gantibs: number;
+  permak: number;
   panjang: number;
   lebar: number;
   terima?: number;
@@ -147,6 +148,7 @@ const mkRow = (): DetailRow => ({
   bskainsablon: 0,
   bskain: 0,
   gantibs: 0,
+  permak: 0,
   panjang: 0,
   lebar: 0,
 });
@@ -340,6 +342,7 @@ const {
         bskainsablon: Number(r.mpd_jumlah_sablon) || 0,
         bskain: Number(r.mpd_jumlah_kain) || 0,
         gantibs: Number(r.mpd_gantibs) || 0,
+        permak: Number(r.mpd_permak) || 0,
         panjang: Number(r.mpd_panjang) || 0,
         lebar: Number(r.mpd_lebar) || 0,
         terima: Number(r.terima) || 0,
@@ -457,6 +460,7 @@ const {
           bsSablon: r.bskainsablon || 0,
           bsKain: r.bskain || 0,
           gantiBs: r.gantibs || 0,
+          permak: r.permak || 0,
         })),
       });
     }
@@ -803,6 +807,7 @@ const loadKomponenMap = async () => {
       bskainsablon: 0,
       bskain: 0,
       gantibs: 0,
+      permak: 0,
       panjang: 0,
       lebar: 0,
     }));
@@ -933,6 +938,7 @@ const loadKomponenProof = async () => {
       bskainsablon: 0,
       bskain: 0,
       gantibs: 0,
+      permak: 0,
       panjang: 0,
       lebar: 0,
       terima: tq,
@@ -1117,7 +1123,8 @@ const getEditableCols = (): string[] => {
   if (!isDC.value || !fd.value.DcHasProof) cols.push("kode"); // ← diubah
   if (isSpg.value && !isDC.value) cols.push("size");
   cols.push("jumlah");
-  if (!isDC.value) cols.push("bslini", "bskainsablon", "bskain", "gantibs");
+  if (!isDC.value)
+    cols.push("bslini", "bskainsablon", "bskain", "gantibs", "permak");
   if (isLiniPotong.value) cols.push("panjang", "lebar");
   return cols;
 };
@@ -1199,6 +1206,9 @@ const totBslini = computed(() =>
 const totBsKainSbl = computed(() =>
   fd.value.Detail.reduce((s, r) => s + (Number(r.bskainsablon) || 0), 0),
 );
+const totPermak = computed(() =>
+  fd.value.Detail.reduce((s, r) => s + (Number(r.permak) || 0), 0),
+);
 const totBsKain = computed(() =>
   fd.value.Detail.reduce((s, r) => s + (Number(r.bskain) || 0), 0),
 );
@@ -1250,8 +1260,14 @@ const praBanding = computed(() =>
       ...a,
       baikForm: sum((r) => r.jumlah),
       bsForm: sum((r) => r.bslini + r.bskainsablon + r.bskain),
+      permakForm: sum((r) => r.permak),
     };
   }),
+);
+
+// Baris Permak di perbandingan hanya tampil bila leader mengisinya
+const praAdaPermak = computed(() =>
+  (pra.value?.detail || []).some((d) => Number(d.permak) > 0),
 );
 
 // SPK setelan bisa punya Badan Depan dan Celana sekaligus
@@ -1358,6 +1374,7 @@ const pilihPra = async (head: PraLhkMenunggu) => {
       row.bslini = Number(d.bsLini) || 0;
       row.bskainsablon = Number(d.bsSablon) || 0;
       row.bskain = Number(d.bsKain) || 0;
+      row.permak = Number(d.permak) || 0;
     }
     fd.value.Detail = rows;
     pra.value = { ...data, head };
@@ -1529,7 +1546,8 @@ const validateSave = async () => {
       (r.bskainsablon || 0) +
       (r.bskain || 0) +
       (r.gantibs || 0);
-    return r.nama && tq > 0;
+    // Permak info saja, tapi baris yang hanya berisi permak tetap disimpan
+    return r.nama && (tq > 0 || (r.permak || 0) > 0);
   });
   if (!valid.length) {
     toast.warning("Detail bahan harus diisi.");
@@ -2366,6 +2384,9 @@ onMounted(async () => {
             <b>{{ num(totBslini) }}</b> · BS Kain Sbl:
             <b>{{ num(totBsKainSbl) }}</b> · BS Kain:
             <b>{{ num(totBsKain) }}</b>
+            <template v-if="totPermak > 0">
+              · Permak: <b>{{ num(totPermak) }}</b>
+            </template>
           </span>
         </div>
         <div class="gwrap">
@@ -2387,6 +2408,7 @@ onMounted(async () => {
                 <th style="width: 75px" class="tr" v-if="!isDC">BS Kain Sbl</th>
                 <th style="width: 65px" class="tr" v-if="!isDC">BS Kain</th>
                 <th style="width: 65px" class="tr" v-if="!isDC">Ganti BS</th>
+                <th style="width: 65px" class="tr" v-if="!isDC">Permak</th>
                 <th style="width: 65px" class="tr" v-if="isLiniPotong">
                   Panjang
                 </th>
@@ -2525,6 +2547,17 @@ onMounted(async () => {
                       "
                     />
                   </td>
+                  <td>
+                    <input
+                      v-model.number="row.permak"
+                      type="number"
+                      class="ci tr"
+                      :readonly="!canEdit"
+                      :ref="(el) => setDetailFieldRef(el, i, 'permak')"
+                      @focus="sel"
+                      @keydown.enter.prevent="focusNextDetailField(i, 'permak')"
+                    />
+                  </td>
                 </template>
                 <template v-if="isLiniPotong">
                   <td>
@@ -2566,6 +2599,16 @@ onMounted(async () => {
                   <button class="cdb" @click="delRow(i)">
                     <IconTrash :size="10" />
                   </button>
+                </td>
+              </tr>
+              <tr v-if="praAdaPermak">
+                <td>Permak (leader)</td>
+                <td
+                  v-for="b in praBanding"
+                  :key="b.kode + b.size"
+                  :class="{ beda: b.permakForm !== Number(b.permak) }"
+                >
+                  {{ b.permak }}
                 </td>
               </tr>
             </tbody>
