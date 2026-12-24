@@ -115,7 +115,7 @@ const visibleMonths = computed(() => allMonths.slice(0, maxMonth.value));
 const dynamicHeaders = computed(() => {
   const base = [
     { title: "Kode", key: "Kode", width: "100px" },
-    { title: "Customer", key: "Customer", minWidth: "250px" },
+    { title: "Customer", key: "Customer", minWidth: "250px", fixed: true },
     { title: "Tahun Lalu", key: "TahunLalu", width: "120px", align: "right" },
   ];
 
