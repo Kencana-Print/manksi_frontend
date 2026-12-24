@@ -50,6 +50,11 @@ const defaultData = {
     po_ppn: 0,
     po_disc_tipe: "N",
     po_disc_nilai: 0,
+    po_mata_uang: "IDR",
+    po_kurs: 0,
+    po_kurs_inv_nomor: "",
+    po_kurs_inv_tgl: "",
+    bolehUbahKurs: 1,
     po_ket: "",
     po_status: "",
     pin_status: "",
@@ -262,6 +267,7 @@ const {
   showCancelDialog,
   showCloseDialog,
   formData,
+  fetchData,
   executeSave,
   executeCancel,
   executeClose,
@@ -285,6 +291,13 @@ const {
       sup_alamat: "",
       sup_kota: "",
       po_ppn: 0,
+      po_disc_tipe: "N",
+      po_disc_nilai: 0,
+      po_mata_uang: "IDR",
+      po_kurs: 0,
+      po_kurs_inv_nomor: "",
+      po_kurs_inv_tgl: "",
+      bolehUbahKurs: 1,
       po_ket: "",
       po_status: "",
       pin_status: "",
@@ -313,6 +326,13 @@ const {
         po_disc_tipe: d.header.po_disc_tipe === "P" ? "P" : "N",
         po_disc_nilai: Number(d.header.po_disc_nilai) || 0,
         po_direksi: Number(d.header.po_direksi) || 0,
+        po_mata_uang: d.header.po_mata_uang === "USD" ? "USD" : "IDR",
+        po_kurs: Number(d.header.po_kurs) || 0,
+        po_kurs_inv_nomor: d.header.po_kurs_inv_nomor || "",
+        po_kurs_inv_tgl: d.header.po_kurs_inv_tgl
+          ? String(d.header.po_kurs_inv_tgl).slice(0, 10)
+          : "",
+        bolehUbahKurs: Number(d.header.bolehUbahKurs) === 1 ? 1 : 0,
       },
       items: d.detail.map((item: any) => ({
         mbNomor: item.mbNomor || "",
@@ -331,6 +351,10 @@ const {
         satuanExt: item.satuanExt || "",
         qtyExt: Number(item.qtyExt) || null,
         hargaExt: Number(item.hargaExt) || null,
+        hargaUsd:
+          item.hargaUsd === null || item.hargaUsd === undefined
+            ? null
+            : Number(item.hargaUsd),
         // Faktor tidak disimpan: diturunkan dari Jumlah master / Qty Ext
         faktorExt:
           Number(item.qtyExt) > 0 && Number(item.jumlah) > 0
@@ -360,6 +384,8 @@ const {
       po_disc_nilai: Number(data.header.po_disc_nilai) || 0,
       po_ket: data.header.po_ket,
       po_sup_kode: data.header.po_sup_kode,
+      po_mata_uang: data.header.po_mata_uang === "USD" ? "USD" : "IDR",
+      po_kurs: Number(data.header.po_kurs) || 0,
       detail: data.items,
     });
   },
@@ -448,6 +474,7 @@ const tambahBarang = (list: BarangPilihan[]) => {
       bpb: 0,
       jumlah: 0,
       harga: null,
+      hargaUsd: null,
       total: 0,
       satuanExt: "",
       qtyExt: null,
@@ -496,6 +523,7 @@ const tambahPermintaan = async (nomorInput: string) => {
       .filter((r) => !ada.has(`${r.mbNomor}|${r.Kode}`))
       .map((r) => ({
         ...r,
+        hargaUsd: null,
         satuanExt: "",
         qtyExt: null,
         hargaExt: null,
@@ -602,6 +630,215 @@ const recalcTotal = (idx: number) => {
     return;
   }
   row.total = bulat((Number(row.jumlah) || 0) * (Number(row.harga) || 0), 2);
+};
+
+// --- MATA UANG USD (khusus PO OBAT) ---
+// Harga rupiah per satuan = harga USD x kurs, dibulatkan 2 desimal. Rumus sama
+// dengan backend; server tetap menghitung ulang saat simpan.
+interface BarisKurs {
+  jumlah?: number | string | null;
+  hargaUsd?: number | string | null;
+  satuanExt?: string | null;
+  qtyExt?: number | string | null;
+}
+
+const isObat = computed(() => String(formJenis.value) === "OBAT");
+const isUsd = computed(
+  () => isObat.value && formData.value.header.po_mata_uang === "USD",
+);
+const mataUangTerkunci = computed(
+  () => isEditMode.value || !!formData.value.header.hasBpb,
+);
+const kursTerkunci = computed(() => {
+  const h = formData.value.header;
+  return (
+    kunciIsi.value ||
+    !!h.hasBpb ||
+    !!h.po_kurs_inv_nomor ||
+    (isEditMode.value && Number(h.bolehUbahKurs) !== 1)
+  );
+});
+const bolehSesuaikanKurs = computed(() => {
+  const h = formData.value.header;
+  return (
+    isEditMode.value &&
+    isUsd.value &&
+    Number(h.bolehUbahKurs) === 1 &&
+    !h.hasBpb &&
+    !h.isTutupBuku &&
+    String(h.po_status || "").trim() === ""
+  );
+});
+
+const bulatSen = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const hargaRpDariUsd = (usd: number, kurs: number) => bulatSen(usd * kurs);
+const extUsd = (r: BarisKurs) =>
+  String(r.satuanExt || "").trim() !== "" || Number(r.qtyExt) > 0;
+const formatKurs = (v: number) =>
+  new Intl.NumberFormat("id-ID", { maximumFractionDigits: 4 }).format(v);
+
+// Baris PO USD: harga, harga ext, dan total tidak diketik, selalu hasil hitung
+const hargaTerkunci = (item: { bpb?: number } & BarisKurs) =>
+  Number(item.bpb) > 0 ||
+  !!formData.value.header.isTutupBuku ||
+  pakaiExt(item) ||
+  isUsd.value;
+
+const terapkanKursRow = (idx: number) => {
+  if (!isUsd.value) return;
+  const row = formData.value.items[idx];
+  const kurs = Number(formData.value.header.po_kurs) || 0;
+  const usd = Number(row.hargaUsd);
+  const lengkap =
+    kurs > 0 &&
+    row.hargaUsd !== null &&
+    row.hargaUsd !== undefined &&
+    row.hargaUsd !== "" &&
+    Number.isFinite(usd);
+  if (!lengkap) {
+    if (extUsd(row)) row.hargaExt = null;
+    else row.harga = null;
+    row.total = 0;
+    return;
+  }
+  const rp = hargaRpDariUsd(usd, kurs);
+  if (extUsd(row)) row.hargaExt = rp;
+  else row.harga = rp;
+  row.hargaEdit = null;
+  row.totalEdit = null;
+  recalcTotal(idx);
+};
+const terapkanKursSemua = () => {
+  formData.value.items.forEach((_: unknown, i: number) => terapkanKursRow(i));
+};
+
+const onMataUangChange = () => {
+  if (formData.value.header.po_mata_uang !== "USD") {
+    formData.value.header.po_kurs = 0;
+    formData.value.items.forEach((r: BarisKurs) => {
+      r.hargaUsd = null;
+    });
+  }
+  terapkanKursSemua();
+};
+
+// Kurs diketik gaya id-ID ("18.149" = 18149), seperti kolom Harga
+const kursEdit = ref<string | null>(null);
+const onKursInput = (e: Event) => {
+  const raw = (e.target as HTMLInputElement).value;
+  kursEdit.value = raw;
+  const n = parseAngka(raw);
+  formData.value.header.po_kurs = n === null ? 0 : bulat(n, 4);
+  terapkanKursSemua();
+};
+const onKursFocus = (e: Event) => {
+  const input = e.target as HTMLInputElement;
+  const k = Number(formData.value.header.po_kurs) || 0;
+  const teks = k > 0 ? toEditText(k) : "";
+  input.value = teks;
+  kursEdit.value = teks;
+  input.select();
+};
+const onKursBlur = (e: Event) => {
+  kursEdit.value = null;
+  const k = Number(formData.value.header.po_kurs) || 0;
+  (e.target as HTMLInputElement).value = k > 0 ? formatKurs(k) : "";
+};
+
+// --- SESUAIKAN KURS DENGAN TAGIHAN SUPPLIER ---
+const showKursDialog = ref(false);
+const kursSaving = ref(false);
+const kursPerluKonfirmasi = ref(false);
+const kursPesan = ref("");
+const kursForm = ref({
+  kurs: "",
+  noInvoice: "",
+  tglInvoice: todayLocal,
+  totalTagihan: "",
+});
+
+watch(
+  kursForm,
+  () => {
+    kursPerluKonfirmasi.value = false;
+    kursPesan.value = "";
+  },
+  { deep: true },
+);
+
+const bukaDialogKurs = () => {
+  const k = Number(formData.value.header.po_kurs) || 0;
+  kursForm.value = {
+    kurs: k > 0 ? toEditText(k) : "",
+    noInvoice: "",
+    tglInvoice: todayLocal,
+    totalTagihan: "",
+  };
+  kursPerluKonfirmasi.value = false;
+  kursPesan.value = "";
+  showKursDialog.value = true;
+};
+
+const kursPreview = computed(() => {
+  const kurs = parseAngka(kursForm.value.kurs) ?? 0;
+  if (!(kurs > 0)) return null;
+  let sub = 0;
+  for (const r of formData.value.items as BarisKurs[]) {
+    const jml = Number(r.jumlah) || 0;
+    const usd = Number(r.hargaUsd);
+    if (!(jml > 0) || !Number.isFinite(usd)) continue;
+    const rp = hargaRpDariUsd(usd, kurs);
+    sub += jml * (extUsd(r) ? ((Number(r.qtyExt) || 0) * rp) / jml : rp);
+  }
+  const h = formData.value.header;
+  const n = Number(h.po_disc_nilai) || 0;
+  const disc = h.po_disc_tipe === "P" ? (sub * n) / 100 : n;
+  const dpp = bulatSen(sub - disc);
+  const tagihan = parseAngka(kursForm.value.totalTagihan);
+  return {
+    dpp,
+    selisih: tagihan === null ? null : bulatSen(dpp - tagihan),
+  };
+});
+
+const submitKurs = async () => {
+  const kurs = parseAngka(kursForm.value.kurs);
+  if (kurs === null || !(kurs > 0))
+    return toast.warning("Kurs tagihan harus diisi.");
+  if (kurs < 1000 || kurs > 100000)
+    return toast.warning("Kurs tampak tidak wajar. Periksa angkanya.");
+  if (!kursForm.value.noInvoice.trim())
+    return toast.warning("Nomor invoice supplier wajib diisi.");
+  if (!kursForm.value.tglInvoice)
+    return toast.warning("Tanggal invoice supplier wajib diisi.");
+
+  kursSaving.value = true;
+  try {
+    const res = await poNonBahanFormService.sesuaikanKursTagihan(
+      formData.value.header.po_nomor,
+      {
+        kurs,
+        noInvoice: kursForm.value.noInvoice.trim(),
+        tglInvoice: kursForm.value.tglInvoice,
+        totalTagihan: parseAngka(kursForm.value.totalTagihan),
+        konfirmasiSelisih: kursPerluKonfirmasi.value,
+      },
+    );
+    const d = res.data.data;
+    if (d.perluKonfirmasi) {
+      kursPerluKonfirmasi.value = true;
+      kursPesan.value = `Total hasil hitung Rp ${formatCurrency(d.dppBaru)} berbeda Rp ${formatCurrency(Math.abs(d.selisih ?? 0))} dari total tagihan. Periksa kurs dan harga USD, atau tetap simpan.`;
+      return;
+    }
+    toast.success("Kurs berhasil disesuaikan dengan tagihan.");
+    showKursDialog.value = false;
+    await fetchData();
+  } catch (e) {
+    const err = e as { response?: { data?: { message?: string } } };
+    toast.error(err.response?.data?.message || "Gagal menyesuaikan kurs.");
+  } finally {
+    kursSaving.value = false;
+  }
 };
 
 // --- SATUAN EXTERNAL (dropdown master UoM) ---
@@ -758,6 +995,15 @@ const validateSave = () => {
     return toast.warning("Diskon melebihi subtotal PO.");
   }
 
+  if (isUsd.value) {
+    terapkanKursSemua();
+    const k = Number(hdr.po_kurs) || 0;
+    if (!(k > 0))
+      return toast.warning("Kurs harus diisi untuk PO bermata uang USD.");
+    if (k < 1000 || k > 100000)
+      return toast.warning("Kurs tampak tidak wajar. Periksa angkanya.");
+  }
+
   const validDetails = formData.value.items.filter(
     (d: any) => d.Kode && d.jumlah > 0,
   );
@@ -789,6 +1035,24 @@ const validateSave = () => {
       ) {
         return toast.warning(
           `Baris ke-${i + 1}: Satuan, Qty, dan Harga external harus diisi semua (harga 0 jika barang gratis).`,
+        );
+      }
+    }
+    if (isUsd.value) {
+      const usd = row.hargaUsd;
+      if (
+        usd === null ||
+        usd === undefined ||
+        usd === "" ||
+        !(Number(usd) >= 0)
+      ) {
+        return toast.warning(
+          `Baris ke-${i + 1}: harga USD harus diisi (isi 0 jika barang gratis).`,
+        );
+      }
+      if (Math.abs(Number(usd) * 100 - Math.round(Number(usd) * 100)) > 1e-6) {
+        return toast.warning(
+          `Baris ke-${i + 1}: harga USD maksimal 2 desimal.`,
         );
       }
     }
@@ -1015,6 +1279,58 @@ const onPrintCancel = () => {
           </div>
         </template>
 
+        <template v-if="canSeeBeli && isObat">
+          <div class="fr mt-1">
+            <label class="lbl">Mata Uang</label>
+            <select
+              v-model="formData.header.po_mata_uang"
+              class="inp inp-sm"
+              :class="{ ro: mataUangTerkunci }"
+              :disabled="mataUangTerkunci"
+              @change="onMataUangChange"
+            >
+              <option value="IDR">IDR (Rupiah)</option>
+              <option value="USD">USD (Dolar)</option>
+            </select>
+          </div>
+          <div v-if="isUsd" class="fr mt-1">
+            <label class="lbl">Kurs (Rp/USD)</label>
+            <input
+              :value="
+                kursEdit ??
+                (Number(formData.header.po_kurs) > 0
+                  ? formatKurs(Number(formData.header.po_kurs))
+                  : '')
+              "
+              type="text"
+              inputmode="decimal"
+              class="inp inp-sm"
+              :class="{ ro: kursTerkunci }"
+              :readonly="kursTerkunci"
+              placeholder="mis. 18.149"
+              @focus="onKursFocus"
+              @blur="onKursBlur"
+              @input="onKursInput"
+            />
+            <button
+              v-if="bolehSesuaikanKurs"
+              type="button"
+              class="btn-kurs"
+              @click="bukaDialogKurs"
+            >
+              Sesuaikan Kurs Tagihan
+            </button>
+          </div>
+          <div v-if="isUsd && formData.header.po_kurs_inv_nomor" class="fr">
+            <span class="kurs-info"
+              >Kurs sesuai tagihan {{ formData.header.po_kurs_inv_nomor }}
+              <template v-if="formData.header.po_kurs_inv_tgl">
+                ({{ formData.header.po_kurs_inv_tgl }})</template
+              ></span
+            >
+          </div>
+        </template>
+
         <div class="sep mt-2 mb-2" />
         <div class="fr" style="align-items: flex-start">
           <label class="lbl pt-1">Keterangan</label>
@@ -1052,7 +1368,7 @@ const onPrintCancel = () => {
                 <th style="width: 40px" class="text-center">No</th>
                 <th style="width: 130px">No. Permintaan</th>
                 <th style="width: 100px">Kode</th>
-                <th>Nama Barang</th>
+                <th style="width: 200px">Nama Barang</th>
                 <th style="width: 200px">Nama External</th>
                 <th style="width: 60px" class="text-center">Satuan</th>
                 <th style="width: 80px" class="text-right">Qty Minta</th>
@@ -1086,6 +1402,7 @@ const onPrintCancel = () => {
                     Harga Ext
                   </th>
                 </template>
+                <th v-if="canSeeBeli && isUsd" class="th-usd">Harga USD</th>
                 <th
                   v-if="canSeeBeli"
                   style="width: 110px; background: #ffeb3b"
@@ -1220,31 +1537,44 @@ const onPrintCancel = () => {
                       min="0"
                       class="ci text-right"
                       :class="{
-                        ro: item.bpb > 0 || formData.header.isTutupBuku,
+                        ro:
+                          item.bpb > 0 || formData.header.isTutupBuku || isUsd,
                       }"
-                      :readonly="item.bpb > 0 || formData.header.isTutupBuku"
+                      :readonly="
+                        item.bpb > 0 || formData.header.isTutupBuku || isUsd
+                      "
                       @input="recalcTotal(Number(idx))"
                       v-select-on-focus
                     />
                   </td>
                 </template>
+                <td v-if="canSeeBeli && isUsd" class="p0">
+                  <input
+                    v-model.number="item.hargaUsd"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    class="ci text-right"
+                    :class="{
+                      ro:
+                        item.bpb > 0 || formData.header.isTutupBuku || kunciIsi,
+                    }"
+                    :readonly="
+                      item.bpb > 0 || formData.header.isTutupBuku || kunciIsi
+                    "
+                    title="Harga per satuan dalam USD (maks. 2 desimal)"
+                    @input="terapkanKursRow(Number(idx))"
+                    v-select-on-focus
+                  />
+                </td>
                 <td v-if="canSeeBeli" class="p0">
                   <input
                     :value="item.hargaEdit ?? formatHarga(item.harga)"
                     type="text"
                     inputmode="decimal"
                     class="ci text-right harga-inp"
-                    :class="{
-                      ro:
-                        item.bpb > 0 ||
-                        formData.header.isTutupBuku ||
-                        pakaiExt(item),
-                    }"
-                    :readonly="
-                      item.bpb > 0 ||
-                      formData.header.isTutupBuku ||
-                      pakaiExt(item)
-                    "
+                    :class="{ ro: hargaTerkunci(item) }"
+                    :readonly="hargaTerkunci(item)"
                     @focus="onHargaFocus($event, Number(idx))"
                     @blur="onHargaBlur($event, Number(idx))"
                     @input="onHargaInput($event, Number(idx))"
@@ -1260,17 +1590,8 @@ const onPrintCancel = () => {
                     type="text"
                     inputmode="decimal"
                     class="ci text-right font-weight-bold text-error"
-                    :class="{
-                      ro:
-                        item.bpb > 0 ||
-                        formData.header.isTutupBuku ||
-                        pakaiExt(item),
-                    }"
-                    :readonly="
-                      item.bpb > 0 ||
-                      formData.header.isTutupBuku ||
-                      pakaiExt(item)
-                    "
+                    :class="{ ro: hargaTerkunci(item) }"
+                    :readonly="hargaTerkunci(item)"
                     title="Isi total sesungguhnya, harga dihitung otomatis (maks. 4 desimal)"
                     @focus="onTotalFocus($event, Number(idx))"
                     @blur="onTotalBlur($event, Number(idx))"
@@ -1413,6 +1734,96 @@ const onPrintCancel = () => {
       </v-card-actions>
     </v-card>
   </v-dialog>
+
+  <v-dialog v-model="showKursDialog" max-width="520px" persistent>
+    <v-card rounded="lg">
+      <div class="kurs-dlg-head">Sesuaikan Kurs dengan Tagihan Supplier</div>
+      <div class="kurs-dlg-body">
+        <div class="kurs-dlg-box">
+          <div class="kurs-dlg-row">
+            <span class="kurs-dlg-lbl">Kurs PO sekarang</span>
+            <b>Rp {{ formatKurs(Number(formData.header.po_kurs) || 0) }}</b>
+          </div>
+          <div class="kurs-dlg-row">
+            <span class="kurs-dlg-lbl">DPP PO sekarang</span>
+            <b>Rp {{ formatCurrency(dasarPpn) }}</b>
+          </div>
+        </div>
+
+        <div class="kurs-dlg-row">
+          <span class="kurs-dlg-lbl">Kurs tagihan (Rp/USD)</span>
+          <input
+            v-model="kursForm.kurs"
+            class="inp"
+            inputmode="decimal"
+            placeholder="mis. 18.149"
+          />
+        </div>
+        <div class="kurs-dlg-row">
+          <span class="kurs-dlg-lbl">No. invoice supplier</span>
+          <input v-model="kursForm.noInvoice" class="inp" maxlength="50" />
+        </div>
+        <div class="kurs-dlg-row">
+          <span class="kurs-dlg-lbl">Tgl invoice</span>
+          <input v-model="kursForm.tglInvoice" type="date" class="inp" />
+        </div>
+        <div class="kurs-dlg-row">
+          <span class="kurs-dlg-lbl">Total tagihan (DPP)</span>
+          <input
+            v-model="kursForm.totalTagihan"
+            class="inp"
+            inputmode="decimal"
+            placeholder="Amount di invoice, sebelum PPN"
+          />
+        </div>
+
+        <div v-if="kursPreview" class="kurs-dlg-box">
+          <div class="kurs-dlg-row">
+            <span class="kurs-dlg-lbl">DPP dengan kurs baru</span>
+            <b>Rp {{ formatCurrency(kursPreview.dpp) }}</b>
+          </div>
+          <div v-if="kursPreview.selisih !== null" class="kurs-dlg-row">
+            <span class="kurs-dlg-lbl">Selisih ke tagihan</span>
+            <b
+              :class="
+                Math.abs(kursPreview.selisih) <= 1
+                  ? 'kurs-dlg-ok'
+                  : 'kurs-dlg-bad'
+              "
+              >{{
+                Math.abs(kursPreview.selisih) <= 1
+                  ? "Cocok"
+                  : "Rp " + formatCurrency(kursPreview.selisih)
+              }}</b
+            >
+          </div>
+        </div>
+
+        <div v-if="kursPesan" class="kurs-dlg-warn">{{ kursPesan }}</div>
+        <div class="kurs-dlg-note">
+          Harga rupiah semua baris dihitung ulang dari harga USD. Perubahan yang
+          belum disimpan di form ini akan hilang setelah penyesuaian. Tidak bisa
+          dilakukan setelah PO punya BPB.
+        </div>
+      </div>
+      <v-card-actions class="pa-3 border-t bg-grey-lighten-4">
+        <v-spacer />
+        <v-btn
+          variant="text"
+          :disabled="kursSaving"
+          @click="showKursDialog = false"
+          >Batal</v-btn
+        >
+        <v-btn
+          color="primary"
+          variant="elevated"
+          :loading="kursSaving"
+          @click="submitKurs"
+          >{{ kursPerluKonfirmasi ? "Tetap simpan" : "Simpan" }}</v-btn
+        >
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
@@ -1494,7 +1905,7 @@ const onPrintCancel = () => {
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 12px;
-  min-width: 1730px;
+  min-width: 1830px;
 }
 .gt thead th {
   background: #f5f5f5;
@@ -1688,5 +2099,85 @@ const onPrintCancel = () => {
   gap: 6px;
   font-size: 11px;
   color: #424242;
+}
+.inp-sm {
+  max-width: 130px;
+  flex: none;
+}
+.btn-kurs {
+  margin-left: 8px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: #1565c0;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-kurs:hover {
+  background: #0d47a1;
+}
+.kurs-info {
+  font-size: 11px;
+  color: #2e7d32;
+  padding-left: 4px;
+}
+.gt thead th.th-usd {
+  width: 100px;
+  background: #bbdefb;
+  color: #0d47a1;
+  text-align: right;
+}
+.kurs-dlg-head {
+  background: #1565c0;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 14px;
+}
+.kurs-dlg-body {
+  padding: 14px;
+  font-size: 12px;
+}
+.kurs-dlg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.kurs-dlg-lbl {
+  width: 150px;
+  flex: none;
+  font-weight: 600;
+  color: #0d47a1;
+}
+.kurs-dlg-box {
+  background: #e3f2fd;
+  border-radius: 4px;
+  padding: 8px 10px 2px;
+  margin-bottom: 10px;
+}
+.kurs-dlg-warn {
+  background: #fff3e0;
+  color: #e65100;
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  font-weight: 600;
+}
+.kurs-dlg-ok {
+  color: #2e7d32;
+  font-weight: 700;
+}
+.kurs-dlg-bad {
+  color: #c62828;
+  font-weight: 700;
+}
+.kurs-dlg-note {
+  font-size: 11px;
+  color: #757575;
+  margin-top: 8px;
 }
 </style>

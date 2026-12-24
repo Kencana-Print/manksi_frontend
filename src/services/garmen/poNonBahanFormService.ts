@@ -1,5 +1,13 @@
 import api from "@/services/api";
 
+export interface KursTagihanPayload {
+  kurs: number;
+  noInvoice: string;
+  tglInvoice: string;
+  totalTagihan: number | null;
+  konfirmasiSelisih: boolean;
+}
+
 export const poNonBahanFormService = {
   getDetail: (nomor: string) =>
     // Tambahkan /barang sebelum /po-nonbahan-form
@@ -24,4 +32,10 @@ export const poNonBahanFormService = {
   saveData: (payload: any) =>
     // Tambahkan /barang sebelum /po-nonbahan-form
     api.post("/garmen/barang/po-nonbahan-form/save", payload),
+
+  sesuaikanKursTagihan: (nomor: string, payload: KursTagihanPayload) =>
+    api.post(
+      `/garmen/barang/po-nonbahan-form/kurs-tagihan/${encodeURIComponent(nomor)}`,
+      payload,
+    ),
 };
