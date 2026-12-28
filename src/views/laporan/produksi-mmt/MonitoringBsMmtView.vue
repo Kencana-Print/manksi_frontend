@@ -12,7 +12,6 @@ import { IconPrinter } from "@tabler/icons-vue";
 import {
   monitoringBsMmtService,
   type MonitoringBsMmtRow,
-  type MonitoringBsMmtSummary,
 } from "@/services/laporan/mmt/monitoringBsMmtService";
 
 const toast = useToast();
@@ -29,7 +28,6 @@ const filterState = ref({
 });
 
 const periodeTampil = ref({ awal: "", akhir: "" });
-const summaryData = ref<MonitoringBsMmtSummary | null>(null);
 
 const muatData = async (): Promise<MonitoringBsMmtRow[]> => {
   const { dtAwal, dtAkhir, type } = filterState.value;
@@ -49,24 +47,9 @@ const muatData = async (): Promise<MonitoringBsMmtRow[]> => {
   });
 
   periodeTampil.value = { awal: dtAwal, akhir: dtAkhir };
-  summaryData.value = res.summary || null;
 
-  return (res.data || []).map((r: any) => ({
-    ...r,
-    Modul: r.Modul || "-",
-    Nomor_LHK: r.Nomor_LHK || "-",
-    Tanggal: r.Tanggal || "",
-    Operator: r.Operator || "-",
-    Mesin: r.Mesin || "-",
-    Brg_Kode: r.Brg_Kode || "-",
-    Brg_Nama: r.Brg_Nama || "-",
-    Barcode: r.Barcode || "-",
-    Panjang_BS: Number(r.Panjang_BS || 0),
-    Lebar_BS: Number(r.Lebar_BS || 0),
-    Jumlah_BS: Number(r.Jumlah_BS || 0),
-    Luas_BS_M2: Number(r.Luas_BS_M2 || 0),
-    Status: r.Status || "-",
-  }));
+  // Satu LHK bisa punya beberapa baris (finishing, sublim RTR): butuh kunci sendiri
+  return res.data.map((r, i) => ({ ...r, _id: i }));
 };
 
 const { items, isLoading, canExport, fetchData } =
@@ -78,32 +61,32 @@ const { items, isLoading, canExport, fetchData } =
 
 onMounted(() => fetchData());
 
+// Kolom mengikuti "Laporan BS & Afal Produksi" di sistem MMT lama
 const kolom: LaporanKolom[] = [
-  { key: "Modul", title: "Divisi / Modul", width: 140, excelWidth: 20 },
-  { key: "Nomor_LHK", title: "No LHK", width: 130, excelWidth: 18 },
+  {
+    key: "Jenis_LHK",
+    title: "Jenis LHK",
+    width: 100,
+    align: "center",
+    warna: {
+      MMT: "#1976d2",
+      FINISHING: "#f57c00",
+      TEKSTIL: "#7b1fa2",
+      PAPERPRINT: "#7b1fa2",
+      SUBLIM_RTR: "#7b1fa2",
+    },
+  },
+  { key: "Nomor_LHK", title: "Nomor LHK", width: 150, excelWidth: 22 },
   { key: "Tanggal", title: "Tanggal", width: 95, tipe: "date" },
-  { key: "Operator", title: "Operator", width: 120 },
-  { key: "Mesin", title: "Mesin", width: 110 },
-  { key: "Brg_Kode", title: "Kode Bahan", width: 110 },
-  { key: "Brg_Nama", title: "Nama Bahan / SPK", width: 240, excelWidth: 40 },
-  { key: "Barcode", title: "Barcode", width: 110 },
-  { key: "Panjang_BS", title: "Panjang", group: "Dimensi BS", width: 75, tipe: "number" },
-  { key: "Lebar_BS", title: "Lebar", group: "Dimensi BS", width: 75, tipe: "number" },
-  {
-    key: "Jumlah_BS",
-    title: "Qty BS",
-    width: 80,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "Luas_BS_M2",
-    title: "Luas (m²)",
-    width: 90,
-    tipe: "number",
-    total: true,
-  },
-  { key: "Status", title: "Status", width: 85, align: "center" },
+  { key: "Gdg_Kode", title: "Gudang", width: 80, align: "center" },
+  { key: "Mesin", title: "Mesin", width: 130 },
+  { key: "Brg_Kode", title: "Kode Brg", width: 110 },
+  { key: "Brg_Nama", title: "Nama Barang / Material", width: 240, excelWidth: 40 },
+  { key: "Barcode", title: "Barcode Roll", width: 130, excelWidth: 20 },
+  { key: "Panjang_BS", title: "P. BS (M)", group: "Dimensi BS / Afal", width: 80, tipe: "number", total: true },
+  { key: "Lebar_BS", title: "L. BS (M)", group: "Dimensi BS / Afal", width: 80, tipe: "number" },
+  { key: "Jumlah_BS", title: "Qty BS", group: "Dimensi BS / Afal", width: 80, tipe: "number", total: true },
+  { key: "Luas_BS_M2", title: "Luas (M²)", group: "Dimensi BS / Afal", width: 95, tipe: "number", total: true, warnaTetap: "#c62828" },
 ];
 
 const tableRef = ref<LaporanTableApi | null>(null);
@@ -133,7 +116,7 @@ const onExport = () => {
   return tableRef.value?.exportToExcel({
     fileName: `Laporan_BS_Afal_Produksi_${awal}_sd_${akhir}`,
     sheetName: "bs_afal_mmt",
-    judul: "LAPORAN BS & AFAL PRODUKSI MMT",
+    judul: "LAPORAN REKAPITULASI BARANG SISA (BS / AFAL)",
     periode:
       awal && akhir
         ? `Periode: ${formatTanggal(awal)} s.d ${formatTanggal(akhir)}`
@@ -153,8 +136,8 @@ const onExport = () => {
     :items="items ?? []"
     :is-loading="isLoading"
     :can-export="canExport"
-    row-key="Nomor_LHK"
-    search-placeholder="Cari LHK, bahan, operator, mesin..."
+    row-key="_id"
+    search-placeholder="Cari No. LHK / Barcode / Barang / Mesin..."
     satuan="baris"
     @refresh="fetchData"
     @export="onExport"
@@ -180,14 +163,14 @@ const onExport = () => {
       </div>
 
       <div class="f-group">
-        <span class="f-label">Tipe LHK</span>
+        <span class="f-label">Divisi / Jenis</span>
         <select v-model="filterState.type" class="f-inp f-select">
-          <option value="ALL">SEMUA MODUL</option>
-          <option value="MMT">Mesin Cetak MMT</option>
-          <option value="TEKSTIL">Mesin Tekstil</option>
-          <option value="FINISHING">Finishing MMT</option>
-          <option value="PAPERPRINT">Paperprint / Sublim Paper</option>
-          <option value="SUBLIM">Sublim RTR</option>
+          <option value="ALL">Semua LHK</option>
+          <option value="MMT">MMT (Digital)</option>
+          <option value="TEKSTIL">Tekstil</option>
+          <option value="FINISHING">Finishing</option>
+          <option value="PAPERPRINT">Paper Print</option>
+          <option value="SUBLIM">Sublim</option>
         </select>
       </div>
     </template>

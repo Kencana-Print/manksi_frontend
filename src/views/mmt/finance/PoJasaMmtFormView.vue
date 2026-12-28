@@ -62,6 +62,7 @@ interface PoJasaForm {
     panjang: number;
     lebar: number;
     jumlahSpk: number;
+    finishing: string;
     keterangan: string;
     kerja: KerjaRow[];
     komponen: KomponenRow[];
@@ -111,6 +112,7 @@ const initialData: PoJasaForm = {
     panjang: 0,
     lebar: 0,
     jumlahSpk: 0,
+    finishing: "",
     keterangan: "",
     kerja: newKerja(),
     komponen: [{ nama: "", qty: 0, satuan: "pcs" }],
@@ -284,6 +286,7 @@ const {
             panjang: Number(h.spk_panjang) || 0,
             lebar: Number(h.spk_lebar) || 0,
             jumlahSpk: Number(h.spk_jumlah) || 0,
+            finishing: h.spk_finishing || "",
             keterangan: h.poe_ket || "",
             kerja,
             komponen:
@@ -367,6 +370,7 @@ const handleSpkSelect = async (payload: any) => {
         formData.value.panjang = Number(s.Panjang) || 0;
         formData.value.lebar = Number(s.Lebar) || 0;
         formData.value.jumlahSpk = Number(s.Jumlah) || 0;
+        formData.value.finishing = s.Finishing || "";
         isiOutputDariOrder();
         const cab = String(s.Cabang || "")
             .trim()
@@ -378,6 +382,7 @@ const handleSpkSelect = async (payload: any) => {
         formData.value.panjang = Number(spk.Panjang || spk.panjang || 0);
         formData.value.lebar = Number(spk.Lebar || spk.lebar || 0);
         formData.value.jumlahSpk = Number(spk.Jumlah || spk.jumlah || 0);
+        formData.value.finishing = spk.Finishing || spk.finishing || "";
         isiOutputDariOrder();
     } finally {
         isSyncingSpk.value = false;
@@ -774,6 +779,16 @@ onUnmounted(() => {
                             class="inp ro flex-1"
                         />
                     </div>
+
+                    <div class="fr">
+                        <label class="lbl">Finishing</label>
+                        <textarea
+                            :value="formData.finishing || '-'"
+                            readonly
+                            rows="3"
+                            class="inp ro flex-1 inp-finishing"
+                        />
+                    </div>
                 </div>
 
                 <div class="left-bottom-spacer"></div>
@@ -1140,6 +1155,12 @@ onUnmounted(() => {
     outline: none;
     min-width: 0;
     box-sizing: border-box;
+}
+.inp-finishing {
+    height: auto;
+    padding: 4px 6px;
+    resize: vertical;
+    font-family: inherit;
 }
 .inp:focus {
     border-color: #1565c0;

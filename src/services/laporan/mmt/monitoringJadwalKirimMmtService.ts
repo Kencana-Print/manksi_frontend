@@ -1,54 +1,45 @@
 import api from "@/services/api";
 
-export interface JadwalKirimDetailRow {
-  Nomor: string;
-  No_urut: number;
-  Kota?: string;
-  Uraian?: string;
-  Size?: string;
-  Jumlah?: number;
-  Koli?: number;
-  "Jam Input"?: string;
-  "Jam Brg Ready"?: string;
-  "Nomor SJ"?: string;
-  "Realisasi Kirim"?: number;
-  Jam_Kirim?: string;
-  Jam_Ambil?: string;
-  Expedisi?: string;
-  [key: string]: any;
+// Rekap jadwal & kiriman per SPK (sama dengan Laporan Kiriman di MMT lama)
+export interface MonitoringKirimanMmtRow {
+  SPK: string;
+  Nama_SPK?: string;
+  Panjang: number;
+  Lebar: number;
+  Order_Pcs: number;
+  Order_Meter: number;
+  Dijadwalkan_Pcs: number;
+  Dijadwalkan_Meter: number;
+  Dijadwalkan_Koli: number;
+  Dikirim_Pcs: number;
+  Dikirim_Meter: number;
+  Dikirim_Koli: number;
+  Kurang_Pcs: number;
+  Kurang_Meter: number;
+  Kurang_Koli: number;
 }
 
-export interface MonitoringJadwalKirimMmtRow {
-  Nomor: string;
-  Gudang?: string;
-  Nama_Gudang?: string;
-  Tanggal?: string;
-  No_SPK?: string;
-  Nama_Spk?: string;
-  Panjang?: number;
-  Lebar?: number;
-  Kain?: string;
-  Jumlah?: number;
-  Jumlah_Meter?: number;
-  Koli?: number;
-  Realisasi?: number;
-  Koli_Realisasi?: number;
-  Selisih_Jumlah?: number;
-  Selisih_Koli?: number;
-  JmlCetakLuar?: number;
-  Sup?: string;
-  sup_nama?: string;
-  usr_create?: string;
-  details?: JadwalKirimDetailRow[];
-  [key: string]: any;
-}
+const KOLOM_ANGKA = [
+  "Panjang", "Lebar", "Order_Pcs", "Order_Meter",
+  "Dijadwalkan_Pcs", "Dijadwalkan_Meter", "Dijadwalkan_Koli",
+  "Dikirim_Pcs", "Dikirim_Meter", "Dikirim_Koli",
+  "Kurang_Pcs", "Kurang_Meter", "Kurang_Koli",
+] as const;
 
-export const monitoringJadwalKirimMmtService = {
-  async getReport(params: { startDate: string; endDate: string }) {
-    const res = await api.get<{
-      status: boolean;
-      data: MonitoringJadwalKirimMmtRow[];
-    }>("/mmt/laporan/monitoring-jadwal-kirim/laporan", { params });
-    return Array.isArray(res.data) ? res.data : res.data?.data || [];
+export const monitoringKirimanMmtService = {
+  async getReport(params: {
+    startDate: string;
+    endDate: string;
+  }): Promise<MonitoringKirimanMmtRow[]> {
+    const res = await api.get<{ data: MonitoringKirimanMmtRow[] }>(
+      "/mmt/laporan/kirim",
+      { params },
+    );
+    // DECIMAL dari MySQL datang sebagai string
+    return (res.data?.data || []).map((r) => {
+      const row = { ...r };
+      for (const k of KOLOM_ANGKA) row[k] = Number(row[k]) || 0;
+      return row;
+    });
   },
 };

@@ -24,6 +24,8 @@ export interface LaporanKolom {
   negativeRed?: boolean;
   // Nilai > 0 diberi latar pink dan teks merah (layar dan Excel)
   sorotPositif?: boolean;
+  // Latar dan warna teks sendiri untuk nilai > 0 (layar dan Excel), hex "#RRGGBB"
+  warnaPositif?: { latar: string; teks: string };
   // Warna teks (tebal) per nilai, kunci huruf besar, mis. { OPEN: "#e53935" }
   warna?: Record<string, string>;
   // Warna teks (tebal) tetap untuk seluruh isi kolom
