@@ -52,6 +52,8 @@ const props = withDefaults(
     satuan?: string;
     showNo?: boolean;
     selectedKey?: string | null;
+    // Warna latar satu baris penuh (hex "#RRGGBB"), layar dan Excel
+    latarBaris?: (row: T) => string | undefined;
     // Filter milik view (periode, perusahaan, dll). Disimpan dan dipulihkan
     // lewat sessionStorage, sama seperti BaseBrowse.
     filterState?: F;
@@ -131,6 +133,10 @@ const kunciBaris = (row: T): string => String(baca(row, props.rowKey));
 
 // Warna teks per nilai sel (kolom.warna), mis. status Open merah
 const warnaSel = (r: any, k: LaporanKolom) => {
+  const latar = props.latarBaris?.(r);
+  return { ...(latar ? { background: latar } : {}), ...warnaTeks(r, k) };
+};
+const warnaTeks = (r: any, k: LaporanKolom) => {
   const p = k.warnaPositif;
   if (p && Number(baca(r, k.key)) > 0)
     return { background: p.latar, color: p.teks, fontWeight: "700" };
@@ -935,13 +941,16 @@ const exportToExcel = async (opsi: LaporanExportOpsi) => {
         rowStyleFn: (row: Record<string, NilaiExcel>) =>
           row._total ? { bold: true, fillColor: "FFE0B2" } : null,
         cellStyleFn: (row: Record<string, NilaiExcel>, key: string) => {
-          if (row._total || !(Number(row[key]) > 0)) return null;
-          const p = warnaKolom.get(key);
-          if (p)
-            return { fillColor: p.latar.slice(1), fontColor: p.teks.slice(1) };
-          return kunciSorot.has(key)
-            ? { fillColor: "FDB5D3", fontColor: "FF0000" }
-            : null;
+          if (row._total) return null;
+          if (Number(row[key]) > 0) {
+            const p = warnaKolom.get(key);
+            if (p)
+              return { fillColor: p.latar.slice(1), fontColor: p.teks.slice(1) };
+            if (kunciSorot.has(key))
+              return { fillColor: "FDB5D3", fontColor: "FF0000" };
+          }
+          const latar = props.latarBaris?.(row as unknown as T);
+          return latar ? { fillColor: latar.slice(1) } : null;
         },
       },
     ]);

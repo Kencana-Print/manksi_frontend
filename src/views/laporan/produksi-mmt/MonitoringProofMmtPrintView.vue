@@ -39,23 +39,9 @@ const fmtNum = (v: number | undefined, dec = 0) => {
   }).format(Number(v) || 0);
 };
 
-const totals = computed(() => {
-  return rows.value.reduce(
-    (acc, r: any) => {
-      acc.order += Number(r.jml_order || 0);
-      acc.rencana += Number(r.rencana_order || 0);
-      acc.proof += Number(r.lprd_jproof || 0);
-      acc.lama += Number(r.lama_proof || 0);
-      return acc;
-    },
-    {
-      order: 0,
-      rencana: 0,
-      proof: 0,
-      lama: 0,
-    },
-  );
-});
+const jumlah = (k: "jml_order" | "rencana_order" | "lprd_jproof") =>
+  rows.value.reduce((a, r) => a + (r[k] ?? 0), 0);
+const tgl = (v: string | null) => (v ? formatTanggal(v) : "-");
 
 const handlePrint = () => window.print();
 const handleClose = () => window.close();
@@ -66,28 +52,7 @@ onMounted(async () => {
       startDate,
       endDate,
     });
-    rows.value = raw.map((r: any) => ({
-      ...r,
-      mspk_nomor: r.mspk_nomor || "",
-      mspk_tanggal: r.mspk_tanggal || "",
-      mspk_dateline: r.mspk_dateline || "",
-      nama_order: r.nama_order || "-",
-      mspk_panjang: Number(r.mspk_panjang || 0),
-      mspk_lebar: Number(r.mspk_lebar || 0),
-      jml_order: Number(r.jml_order || 0),
-      rencana_order: Number(r.rencana_order || 0),
-      lokasi_proof: r.lokasi_proof || "-",
-      mesin_proof: r.mesin_proof || "-",
-      jenis_bahan: r.jenis_bahan || "-",
-      lprd_jproof: Number(r.lprd_jproof || 0),
-      lpr_tanggal: r.lpr_tanggal || "",
-      jenis: r.jenis || "-",
-      lama_proof: Number(r.lama_proof || 0),
-      nomorspk: r.nomorspk || "-",
-      spktanggal: r.spktanggal || "",
-      statusmemo: r.statusmemo || "-",
-      keterangan: r.keterangan || "",
-    }));
+    rows.value = raw;
     isLoaded.value = true;
   } catch {
     isError.value = true;
@@ -126,64 +91,61 @@ onMounted(async () => {
       <table class="report-table">
         <thead>
           <tr>
-            <th rowspan="2" style="width: 30px">No</th>
-            <th rowspan="2">No Memo</th>
-            <th rowspan="2">Tgl Memo</th>
-            <th rowspan="2">Deadline</th>
-            <th rowspan="2">Nama Order</th>
-            <th rowspan="2">Jenis Bahan</th>
-            <th colspan="2">Ukuran</th>
-            <th rowspan="2">Jml Order</th>
-            <th rowspan="2">Rencana</th>
-            <th rowspan="2">Lokasi</th>
-            <th rowspan="2">Mesin</th>
-            <th colspan="3">LHK Proof</th>
-            <th rowspan="2">Jenis</th>
-            <th rowspan="2">Status</th>
-            <th rowspan="2">No SPK</th>
-            <th rowspan="2">Tgl SPK</th>
-          </tr>
-          <tr>
-            <th>P</th>
-            <th>L</th>
-            <th>Jml</th>
-            <th>Tgl</th>
-            <th>Lama</th>
+            <th style="width: 30px">No</th>
+            <th>Jenis</th>
+            <th>Tgl Memo</th>
+            <th>Deadline</th>
+            <th>Nama Order</th>
+            <th>Panjang</th>
+            <th>Lebar</th>
+            <th>Nomor Memo</th>
+            <th>Jml Order</th>
+            <th>Rencana Order</th>
+            <th>Pcs Proof</th>
+            <th>Hari</th>
+            <th>Tgl Proof</th>
+            <th>Lokasi Proof</th>
+            <th>Mesin Proof</th>
+            <th>Jenis Bahan</th>
+            <th>Gramasi</th>
+            <th>Keterangan</th>
+            <th>Status</th>
+            <th>Tgl SPK</th>
+            <th>Nomor SPK</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(r, idx) in rows" :key="idx">
+          <tr v-for="(r, idx) in rows" :key="r._id" :class="{ 'row-belum': !r.lprd_jproof }">
             <td class="text-center">{{ idx + 1 }}</td>
-            <td class="text-bold">{{ r.mspk_nomor }}</td>
-            <td class="text-center">{{ r.mspk_tanggal ? formatTanggal(r.mspk_tanggal) : '-' }}</td>
-            <td class="text-center text-bold text-red">{{ r.mspk_dateline ? formatTanggal(r.mspk_dateline) : '-' }}</td>
-            <td>{{ r.nama_order }}</td>
-            <td>{{ r.jenis_bahan }}</td>
+            <td class="text-center text-bold">{{ r.jenis || '-' }}</td>
+            <td class="text-center">{{ tgl(r.mspk_tanggal) }}</td>
+            <td class="text-center text-bold text-red">{{ tgl(r.mspk_dateline) }}</td>
+            <td>{{ r.nama_order || '-' }}</td>
             <td class="text-right">{{ fmtNum(r.mspk_panjang, 2) }}</td>
             <td class="text-right">{{ fmtNum(r.mspk_lebar, 2) }}</td>
-            <td class="text-right">{{ fmtNum(r.jml_order) }}</td>
-            <td class="text-right">{{ fmtNum(r.rencana_order) }}</td>
-            <td>{{ r.lokasi_proof }}</td>
-            <td>{{ r.mesin_proof }}</td>
+            <td class="text-center text-bold">{{ r.mspk_nomor }}</td>
+            <td class="text-right">{{ r.jml_order === null ? "" : fmtNum(r.jml_order) }}</td>
+            <td class="text-right">{{ r.rencana_order === null ? "" : fmtNum(r.rencana_order) }}</td>
             <td class="text-right text-bold">{{ fmtNum(r.lprd_jproof) }}</td>
-            <td class="text-center">{{ r.lpr_tanggal ? formatTanggal(r.lpr_tanggal) : '-' }}</td>
-            <td class="text-right">{{ fmtNum(r.lama_proof) }}</td>
-            <td class="text-center">{{ r.jenis }}</td>
-            <td class="text-center text-bold">{{ r.statusmemo }}</td>
-            <td class="text-center">{{ r.nomorspk }}</td>
-            <td class="text-center">{{ r.spktanggal ? formatTanggal(r.spktanggal) : '-' }}</td>
+            <td class="text-center">{{ r.lama_proof ?? '-' }}</td>
+            <td class="text-center">{{ tgl(r.lpr_tanggal) }}</td>
+            <td>{{ r.lokasi_proof || '-' }}</td>
+            <td class="text-center">{{ r.mesin_proof || '-' }}</td>
+            <td>{{ r.jenis_bahan || '-' }}</td>
+            <td class="text-right">{{ r.gramasi || '-' }}</td>
+            <td>{{ r.keterangan || '-' }}</td>
+            <td class="text-center text-bold">{{ r.statusmemo || '-' }}</td>
+            <td class="text-center">{{ tgl(r.spktanggal) }}</td>
+            <td class="text-center">{{ r.nomorspk || '-' }}</td>
           </tr>
         </tbody>
         <tfoot>
           <tr class="tfoot-row">
             <td colspan="8" class="text-right text-bold">TOTAL:</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.order) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.rencana) }}</td>
-            <td colspan="2"></td>
-            <td class="text-right text-bold">{{ fmtNum(totals.proof) }}</td>
-            <td></td>
-            <td class="text-right text-bold">{{ fmtNum(totals.lama) }}</td>
-            <td colspan="4"></td>
+            <td class="text-right text-bold">{{ fmtNum(jumlah("jml_order")) }}</td>
+            <td class="text-right text-bold">{{ fmtNum(jumlah("rencana_order")) }}</td>
+            <td class="text-right text-bold">{{ fmtNum(jumlah("lprd_jproof")) }}</td>
+            <td colspan="10"></td>
           </tr>
         </tfoot>
       </table>
@@ -280,6 +242,11 @@ onMounted(async () => {
 }
 .text-red {
   color: #c62828;
+}
+.row-belum td {
+  background-color: #fff9c4;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
 .loading-state {
   padding: 24px;

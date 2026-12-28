@@ -2247,7 +2247,7 @@ export const createMenuItems = (): NavItem[] => {
                                     menuId: 5553,
                                 },
                                 {
-                                    title: "Monitoring Sublim / RTR MMT",
+                                    title: "Monitoring Sublim",
                                     to: "/laporan/produksi-mmt/monitoring-sublim",
                                     icon: IconPrinter,
                                     menuId: 5554,

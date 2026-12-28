@@ -6,6 +6,7 @@ const props = defineProps<{
   modelValue: boolean;
   noSpk: string;
   printUrl?: string;
+  jenis?: string;
 }>();
 
 const emit = defineEmits<{
@@ -47,7 +48,7 @@ const close = () => {
         <div class="d-flex align-center ga-2">
           <IconEye :size="18" class="text-teal-accent-2" />
           <span style="font-size: 13px; font-weight: 700">
-            Preview SPK — {{ noSpk }}
+            Preview {{ jenis ?? "SPK" }} — {{ noSpk }}
           </span>
           <v-chip color="error" size="x-small" label class="font-weight-bold ml-2">
             PREVIEW MODE (DILARANG DICETAK)
@@ -70,7 +71,7 @@ const close = () => {
         >
           <v-progress-circular indeterminate color="primary" size="42" />
           <span class="text-caption text-grey-darken-2 mt-2 font-weight-medium">
-            Memuat dokumen preview SPK...
+            Memuat dokumen preview {{ jenis ?? "SPK" }}...
           </span>
         </div>
         <iframe
