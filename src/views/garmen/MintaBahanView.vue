@@ -182,6 +182,7 @@ const { items, isLoading, selected, fetchData, exportToExcel } = useBrowse({
       filterState.value.startDate,
       filterState.value.endDate,
       filterState.value.cabang,
+      filterState.value.divisi,
     );
     return res.data.data;
   },

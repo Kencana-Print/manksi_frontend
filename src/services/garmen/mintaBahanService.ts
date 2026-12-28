@@ -1,9 +1,14 @@
 import api from "@/services/api";
 
 export const mintaBahanService = {
-  getBrowse: (startDate: string, endDate: string, cabang: string) =>
+  getBrowse: (
+    startDate: string,
+    endDate: string,
+    cabang: string,
+    divisi?: string,
+  ) =>
     api.get("/garmen/bahan-baku/minta-bahan", {
-      params: { startDate, endDate, cabang },
+      params: { startDate, endDate, cabang, divisi },
     }),
 
   getDetail: (nomor: string) =>
