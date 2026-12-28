@@ -63,20 +63,38 @@ const formatDateLocal = (value?: string | Date) => {
   return `${year}-${month}-${day}`;
 };
 
-// Cabang yang memakai tata cara Spanduk (harus sama dengan CABANG_SPANDUK di backend)
-const CABANG_SPANDUK = ["P02"];
+// Harus sama dengan konstanta di mintaBahanFormService (backend)
+const CABANG_SPANDUK = ["P02"]; // Minta Ke yang memakai format Spanduk
 const PATH_FORM_SPANDUK = "/garmen/bahan-baku/minta-bahan/form-spanduk";
+const CABANG_PEMINTA = ["P01", "P02", "P04", "P05"];
+const MINTA_KE_GARMEN = ["P01", "P04", "P05"];
+const DIVISI_SPK_PEMINTA: Record<string, number> = { P02: 1, P05: 5 };
 const DIVISI_GARMEN = ["CUTING", "SUBLIM", "PROOF"];
 const DIVISI_SPANDUK = ["PROOF", "PRODUKSI P02", "PRODUKSI MITRA", "BATIK"];
+const DIVISI_MMT = ["CUTING", "SUBLIM", "PROOF", "FINISHING"];
+
+// Divisi lokasi produksi mengikuti cabang PEMINTA
+const divisiPeminta = (cab: string): string[] =>
+  cab === "P02" ? DIVISI_SPANDUK : cab === "P05" ? DIVISI_MMT : DIVISI_GARMEN;
+// P02 di form ini hanya boleh minta ke P04 (P02 ke P02 lewat form Spanduk)
+const mintaKeOptionsDari = (cab: string): string[] =>
+  cab === "P02" ? ["P04"] : MINTA_KE_GARMEN;
+// Default Minta Ke = cabang sendiri bila tersedia
+const mintaKeDefault = (cab: string): string => {
+  const opsi = mintaKeOptionsDari(cab);
+  return opsi.includes(cab) ? cab : opsi[0];
+};
+const cabangAwal = CABANG_PEMINTA.includes(authStore.userCabang ?? "")
+  ? (authStore.userCabang as string)
+  : "P04";
 
 // 1. Initial State
 const initialData = {
   nomor: "",
   tanggal: formatDateLocal(new Date()),
-  cabang: authStore.userCabang || "P04",
-  divisi: CABANG_SPANDUK.includes(authStore.userCabang ?? "")
-    ? DIVISI_SPANDUK[0]
-    : DIVISI_GARMEN[0],
+  cabang: cabangAwal,
+  mintaKe: mintaKeDefault(cabangAwal),
+  divisi: divisiPeminta(cabangAwal)[0],
   spk: "",
   namaSpk: "",
   jumlahSpk: 0,
@@ -121,6 +139,7 @@ const {
       nomor: h.min_nomor,
       tanggal: formatDateLocal(h.min_tanggal),
       cabang: h.min_cab,
+      mintaKe: h.mintake || h.min_cab,
       divisi: h.min_divisi,
       spk: h.min_spk_nomor,
       namaSpk: h.namaspk,
@@ -155,17 +174,27 @@ const {
 const showSpkModal = ref(false);
 const komponenOptions = ref<string[]>([]);
 const ketOptions = ["BARU", "GANTI BS", "GANTI HILANG", "TAMBAHAN", "LAINNYA"];
+// Format Spanduk (lama) ikut "Minta Ke"; di form ini hanya muncul saat membuka dokumen lama P02 ke P02
 const isSpanduk = computed(() =>
-  CABANG_SPANDUK.includes(formData.value.cabang),
+  CABANG_SPANDUK.includes(formData.value.mintaKe),
 );
-const divisiOptions = computed(() =>
-  isSpanduk.value ? DIVISI_SPANDUK : DIVISI_GARMEN,
+// Divisi lokasi produksi dan divisi SPK ikut cabang PEMINTA
+const divisiOptions = computed(() => divisiPeminta(formData.value.cabang));
+const divisiSpkPeminta = computed<number | undefined>(
+  () => DIVISI_SPK_PEMINTA[formData.value.cabang],
 );
-// Garmen + BARU: qty dari MKB. Spanduk + BARU (SPK): bahan dan qty dari pemakaian bahan SPK
+// Peminta P02/P05: SPK-nya tidak punya MKB, qty diisi manual
+const tanpaMkb = computed(() => formData.value.cabang in DIVISI_SPK_PEMINTA);
+const mintaKeOptions = computed(() =>
+  isEditMode.value
+    ? [formData.value.mintaKe]
+    : mintaKeOptionsDari(formData.value.cabang),
+);
+// Garmen + BARU: qty dari MKB (kecuali peminta P02/P05). Spanduk lama + BARU: dari pemakaian bahan SPK
 const qtyTerkunci = computed(() =>
   isSpanduk.value
     ? formData.value.kunciSpk
-    : formData.value.keterangan === "BARU",
+    : formData.value.keterangan === "BARU" && !tanpaMkb.value,
 );
 const terkunciPenuh = computed(
   () => isSpanduk.value && formData.value.kunciSpk,
@@ -220,9 +249,10 @@ onMounted(async () => {
     cabangOptions.value = ["P01", "P02", "P04", "P05"]; // Fallback
   }
 
-  if (!isEditMode.value && isSpanduk.value) {
-    router.replace(PATH_FORM_SPANDUK);
-    return;
+  // Dokumen baru: Minta Ke dan Divisi mengikuti cabang peminta
+  if (!isEditMode.value) {
+    formData.value.mintaKe = mintaKeDefault(formData.value.cabang);
+    formData.value.divisi = divisiPeminta(formData.value.cabang)[0];
   }
 
   // --- 3. Muat data edit ---
@@ -259,6 +289,8 @@ const onSpkSelected = async (spk: any) => {
       spk.Nomor,
       formData.value.cabang,
       formData.value.keterangan,
+      false,
+      formData.value.mintaKe,
     );
     const data = res.data.data;
     formData.value.namaSpk = data.spkInfo.Nama;
@@ -273,7 +305,11 @@ const onSpkSelected = async (spk: any) => {
       formData.value.mkbNomor = data.mkbHeader.nomor;
       formData.value.mkbTanggal = data.mkbHeader.tanggal;
       formData.value.details = data.mkbDetails;
-    } else if (!isSpanduk.value && formData.value.keterangan === "BARU") {
+    } else if (
+      !isSpanduk.value &&
+      !tanpaMkb.value &&
+      formData.value.keterangan === "BARU"
+    ) {
       formData.value.details = [];
       toast.warning(
         "SPK/MAP tsb belum punya MKB. Keterangan BARU tidak bisa dibuat tanpa MKB.",
@@ -397,21 +433,25 @@ watch(
   },
 );
 
-// Ganti cabang (mis. user HO-) mengubah tata cara: reset divisi dan isian yang bergantung SPK
-watch(isSpanduk, (spandukBaru) => {
-  if (isEditMode.value) return;
-  if (spandukBaru) {
-    router.replace(PATH_FORM_SPANDUK);
-    return;
-  }
-  formData.value.divisi = DIVISI_GARMEN[0];
-  formData.value.spk = "";
-  formData.value.namaSpk = "";
-  formData.value.jumlahSpk = 0;
-  formData.value.mkbNomor = "";
-  formData.value.mkbTanggal = "";
-  formData.value.details = [];
-});
+// Ganti Cabang Peminta (mis. user HO-): Minta Ke dan Divisi menyesuaikan, isian SPK dikosongkan
+watch(
+  () => formData.value.cabang,
+  () => {
+    if (!siapWatchKeterangan.value || isEditMode.value) return;
+    formData.value.mintaKe = mintaKeDefault(formData.value.cabang);
+    formData.value.divisi = divisiPeminta(formData.value.cabang)[0];
+    if (formData.value.spk) {
+      toast.info("Cabang Peminta diganti, SPK dan rincian dikosongkan.");
+    }
+    formData.value.spk = "";
+    formData.value.namaSpk = "";
+    formData.value.jumlahSpk = 0;
+    formData.value.mkbNomor = "";
+    formData.value.mkbTanggal = "";
+    formData.value.kunciSpk = false;
+    formData.value.details = [];
+  },
+);
 </script>
 
 <template>
@@ -478,12 +518,22 @@ watch(isSpanduk, (spandukBaru) => {
         <v-select
           v-model="formData.cabang"
           :items="cabangOptions"
-          label="Cabang"
+          label="Cabang Peminta"
           density="compact"
           variant="outlined"
           hide-details
           class="mb-2"
-          :readonly="cabangOptions.length <= 1"
+          :readonly="cabangOptions.length <= 1 || isEditMode"
+        />
+        <v-select
+          v-model="formData.mintaKe"
+          :items="mintaKeOptions"
+          label="Minta Ke"
+          density="compact"
+          variant="outlined"
+          hide-details
+          class="mb-2"
+          :readonly="mintaKeOptions.length <= 1"
         />
         <v-select
           v-model="formData.divisi"
@@ -730,7 +780,7 @@ watch(isSpanduk, (spandukBaru) => {
   <SpkSearchModal
     v-model="showSpkModal"
     filter-mode="spk-map"
-    :divisi="isSpanduk ? 1 : undefined"
+    :divisi="divisiSpkPeminta"
     @selected="onSpkSelected"
   />
   <BahanSearchModal

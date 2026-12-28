@@ -8,11 +8,12 @@ export const mintaBahanFormService = {
     cabang: string,
     keterangan: string,
     isEdit = false,
+    mintaKe = "",
   ) =>
     api.get(
       `/garmen/bahan-baku/minta-bahan/spk-info/${encodeURIComponent(spk)}`,
       {
-        params: { cabang, keterangan, isEdit },
+        params: { cabang, keterangan, isEdit, mintaKe },
       },
     ),
 

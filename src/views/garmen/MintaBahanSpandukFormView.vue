@@ -62,9 +62,14 @@ const toast = useToast();
 const authStore = useAuthStore();
 
 const PATH_BROWSE = "/garmen/bahan-baku/minta-bahan";
-// Harus sama dengan CABANG_SPANDUK dan DIVISI_SPANDUK di backend
-const CABANG_SPANDUK = ["P02"];
+// Harus sama dengan CABANG_SPANDUK, DIVISI_SPK_PEMINTA, DIVISI_PEMINTA di backend
+const MINTA_KE_SPANDUK = "P02"; // format Spanduk selalu minta ke gudang P02
+const CABANG_PEMINTA_SPANDUK = ["P02", "P05"];
+const DIVISI_SPK_PEMINTA: Record<string, number> = { P02: 1, P05: 5 };
 const DIVISI_SPANDUK = ["PROOF", "PRODUKSI P02", "PRODUKSI MITRA", "BATIK"];
+const DIVISI_MMT = ["CUTING", "SUBLIM", "PROOF", "FINISHING"];
+const divisiPeminta = (cab: string): string[] =>
+  cab === "P05" ? DIVISI_MMT : DIVISI_SPANDUK;
 const ketOptions = ["BARU", "GANTI BS", "GANTI HILANG", "TAMBAHAN", "LAINNYA"];
 
 const formatDateLocal = (value?: string | Date) => {
@@ -91,15 +96,18 @@ const barisKosong = (): SpkRow => ({
   terkunci: false,
 });
 
-const cabangDefault = CABANG_SPANDUK.includes(authStore.userCabang ?? "")
+const cabangDefault = CABANG_PEMINTA_SPANDUK.includes(
+  authStore.userCabang ?? "",
+)
   ? (authStore.userCabang as string)
-  : CABANG_SPANDUK[0];
+  : MINTA_KE_SPANDUK;
 
 const initialData = {
   nomor: "",
   tanggal: formatDateLocal(new Date()),
   cabang: cabangDefault,
-  divisi: DIVISI_SPANDUK[0],
+  mintaKe: MINTA_KE_SPANDUK,
+  divisi: divisiPeminta(cabangDefault)[0],
   keterangan: "BARU",
   bahan: "",
   bahanNama: "",
@@ -139,6 +147,7 @@ const {
       nomor: h.min_nomor,
       tanggal: formatDateLocal(h.min_tanggal),
       cabang: h.min_cab,
+      mintaKe: MINTA_KE_SPANDUK,
       divisi: h.min_divisi,
       keterangan: h.min_ket,
       bahan: h.min_bhn_kode,
@@ -196,6 +205,29 @@ const totalQty = computed(() =>
 const adaBarisTerkunci = computed(() =>
   formData.value.details.some((d: SpkRow) => d.terkunci),
 );
+const divisiOptions = computed(() => divisiPeminta(formData.value.cabang));
+const divisiSpkPeminta = computed(
+  () => DIVISI_SPK_PEMINTA[formData.value.cabang] ?? 1,
+);
+// Peminta terkunci ke cabang user (P02/P05) dan saat ubah dokumen
+const cabangTerkunci = computed(
+  () =>
+    isEditMode.value ||
+    CABANG_PEMINTA_SPANDUK.includes(authStore.userCabang ?? ""),
+);
+
+// Ganti Cabang Peminta: divisi menyesuaikan, daftar SPK dikosongkan (divisi SPK berbeda)
+watch(
+  () => formData.value.cabang,
+  () => {
+    if (!siapWatch.value || isEditMode.value) return;
+    formData.value.divisi = divisiPeminta(formData.value.cabang)[0];
+    if (formData.value.details.length) {
+      toast.info("Cabang Peminta diganti, daftar SPK dikosongkan.");
+    }
+    formData.value.details = [];
+  },
+);
 
 // Info SPK dari endpoint yang sama dengan form lama (validasi SPK ada di server)
 const ambilInfo = async (spk: string): Promise<SpkInfoData> => {
@@ -204,6 +236,7 @@ const ambilInfo = async (spk: string): Promise<SpkInfoData> => {
     formData.value.cabang,
     formData.value.keterangan,
     isEditMode.value,
+    formData.value.mintaKe,
   );
   return res.data.data as SpkInfoData;
 };
@@ -418,9 +451,19 @@ const doNotPrint = () => {
           hide-details
           class="mb-2"
         />
-        <v-text-field
+        <v-select
           v-model="formData.cabang"
-          label="Cabang"
+          :items="CABANG_PEMINTA_SPANDUK"
+          label="Cabang Peminta"
+          density="compact"
+          variant="outlined"
+          hide-details
+          class="mb-2"
+          :readonly="cabangTerkunci"
+        />
+        <v-text-field
+          v-model="formData.mintaKe"
+          label="Minta Ke"
           density="compact"
           variant="outlined"
           readonly
@@ -429,7 +472,7 @@ const doNotPrint = () => {
         />
         <v-select
           v-model="formData.divisi"
-          :items="DIVISI_SPANDUK"
+          :items="divisiOptions"
           label="Divisi"
           density="compact"
           variant="outlined"
@@ -611,6 +654,7 @@ const doNotPrint = () => {
   <SpkSearchModal
     v-model="showSpkModal"
     filter-mode="spk-bahan"
+    :divisi="divisiSpkPeminta"
     :bahan="formData.keterangan === 'BARU' ? formData.bahan : ''"
     @selected="onSpkSelected"
   />

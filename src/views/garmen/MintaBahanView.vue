@@ -217,7 +217,8 @@ const headersGarmen = [
   { title: "Nomor", key: "Nomor", width: "115px" },
   { title: "Tanggal", key: "Tanggal", width: "85px" },
   { title: "Jam", key: "Jam", width: "70px" },
-  { title: "Cab", key: "Cab", width: "50px" },
+  { title: "Peminta", key: "Cab", width: "60px" },
+  { title: "Minta Ke", key: "MintaKe", width: "65px" },
   { title: "Divisi", key: "Divisi", width: "70px" }, // Divisi Garmen
   { title: "Div. SPK", key: "DivisiSpk", width: "80px" },
   { title: "SPK", key: "SPK", minWidth: "125px" },
@@ -396,7 +397,7 @@ const onAdd = async () => {
   try {
     await mintaBahanService.checkInsert();
     router.push(
-      CABANG_SPANDUK.includes(userCab)
+      filterState.value.divisi === "SPANDUK"
         ? "/garmen/bahan-baku/minta-bahan/form-spanduk"
         : "/garmen/bahan-baku/minta-bahan/form",
     );
@@ -503,6 +504,18 @@ const onApproveGudang = () => {
 
   if (!authStore.user?.bagian?.toUpperCase().includes("GUDANG")) {
     return toast.error("Anda tidak punya hak.");
+  }
+
+  // Approval Gudang oleh gudang cabang tujuan (Minta Ke), bukan cabang peminta
+  const mintaKe = (item.MintaKe || item.Cab || "")
+    .toString()
+    .trim()
+    .toUpperCase();
+  const myCab = (authStore.userCabang || "").toString().trim().toUpperCase();
+  if (mintaKe !== myCab && myCab !== "ALL" && !myCab.startsWith("HO")) {
+    return toast.error(
+      `Approval Gudang hanya oleh gudang ${mintaKe}. (Anda: ${myCab})`,
+    );
   }
 
   if (item.IsPeriodLocked) {
