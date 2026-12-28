@@ -786,6 +786,7 @@ watch(
   <BahanSearchModal
     v-model="showBahanModal"
     mode="all"
+    :minta-ke="formData.mintaKe"
     @selected="onBahanSelected"
   />
 

@@ -150,11 +150,7 @@ watch(
     if (!isInitialized.value) return;
     // Ganti periode tanggal TIDAK auto-refresh (pakai tombol Refresh).
     // Workshop/Customer tetap auto-refresh.
-    if (
-      old &&
-      val.workshop === old.workshop &&
-      val.customer === old.customer
-    ) {
+    if (old && val.workshop === old.workshop && val.customer === old.customer) {
       return;
     }
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
@@ -387,6 +383,9 @@ const rowPropsFn = (data: any) => {
   } else if (pesanKirimSama) {
     // Sudah selesai (Pesan = Kirim) → hitam, menang atas status apa pun
     style = "color: #212121 !important;";
+  } else if (String(item.Status || "").startsWith("Closed")) {
+    // SO di-close (manual/otomatis/PPIC) sebelum terkirim penuh → abu-abu
+    style = "color: #9e9e9e !important;";
   } else if (belumAdaKirim) {
     // Belum ada pengiriman sama sekali → merah, walaupun SPK PPIC
     // sudah dibuat
@@ -1300,11 +1299,7 @@ const submitRevisiPin = async () => {
     <template #filter-left>
       <div class="f-group">
         <span class="f-label">Periode</span>
-        <input
-          type="date"
-          v-model="dtAwal"
-          class="f-date"
-        />
+        <input type="date" v-model="dtAwal" class="f-date" />
         <span class="f-sep">s/d</span>
         <input type="date" v-model="dtAkhir" class="f-date" />
       </div>
@@ -1365,6 +1360,10 @@ const submitRevisiPin = async () => {
           <div class="legend-item">
             <div class="legend-dot" style="background: #212121"></div>
             Pesan = Kirim
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot legend-dot-closed"></div>
+            Closed
           </div>
         </div>
         <div class="legend-divider" />
@@ -2689,6 +2688,9 @@ const submitRevisiPin = async () => {
   height: 9px;
   border-radius: 2px;
   flex-shrink: 0;
+}
+.legend-dot-closed {
+  background: #9e9e9e;
 }
 .legend-divider {
   height: 1px;

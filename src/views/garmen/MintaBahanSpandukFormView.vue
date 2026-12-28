@@ -662,6 +662,7 @@ const doNotPrint = () => {
     v-model="showBahanModal"
     mode="all"
     tipe="SPANDUK"
+    :minta-ke="formData.mintaKe"
     @selected="onBahanSelected"
   />
 

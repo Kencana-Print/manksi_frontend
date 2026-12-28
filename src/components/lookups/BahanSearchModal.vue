@@ -19,6 +19,7 @@ const props = defineProps<{
   mode?: "komponen" | "all";
   mkbFilter?: string;
   tipe?: "SPANDUK";
+  mintaKe?: string;
 }>();
 const emit = defineEmits(["update:modelValue", "selected"]);
 
@@ -78,6 +79,7 @@ const fetchData = async () => {
         mode: props.mode,
         mkb: props.mkbFilter,
         tipe: props.tipe,
+        mintaKe: props.mintaKe,
       },
     });
     if (mySeq !== requestSeq) return;
