@@ -118,7 +118,8 @@ onMounted(async () => {
           <tr v-if="!data.spanduk">
             <td class="lbl">Tarif</td>
             <td class="sep">:</td>
-            <td>{{ fmt(data.pojh_tarif, 0) }}</td>
+            <!-- PO Jasa MMT: nilai BPB; PO garmen: tarif PO -->
+            <td>{{ fmt(data.nilai_bpb ?? data.pojh_tarif, 0) }}</td>
           </tr>
         </table>
 

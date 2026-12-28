@@ -42,12 +42,13 @@ const fmtNum = (v: number | undefined, dec = 0) => {
 
 const totals = computed(() => {
   return rows.value.reduce(
-    (acc, r: any) => {
+    (acc, r) => {
+      acc.panjang += Number(r.Panjang_BS || 0);
       acc.qty += Number(r.Jumlah_BS || 0);
       acc.luas += Number(r.Luas_BS_M2 || 0);
       return acc;
     },
-    { qty: 0, luas: 0 },
+    { panjang: 0, qty: 0, luas: 0 },
   );
 });
 
@@ -61,22 +62,7 @@ onMounted(async () => {
       endDate,
       type: type !== "ALL" ? type : undefined,
     });
-    rows.value = (res.data || []).map((r: any) => ({
-      ...r,
-      Modul: r.Modul || "-",
-      Nomor_LHK: r.Nomor_LHK || "-",
-      Tanggal: r.Tanggal || "",
-      Operator: r.Operator || "-",
-      Mesin: r.Mesin || "-",
-      Brg_Kode: r.Brg_Kode || "-",
-      Brg_Nama: r.Brg_Nama || "-",
-      Barcode: r.Barcode || "-",
-      Panjang_BS: Number(r.Panjang_BS || 0),
-      Lebar_BS: Number(r.Lebar_BS || 0),
-      Jumlah_BS: Number(r.Jumlah_BS || 0),
-      Luas_BS_M2: Number(r.Luas_BS_M2 || 0),
-      Status: r.Status || "-",
-    }));
+    rows.value = res.data;
     isLoaded.value = true;
   } catch {
     isError.value = true;
@@ -117,48 +103,47 @@ onMounted(async () => {
         <thead>
           <tr>
             <th rowspan="2" style="width: 30px">No</th>
-            <th rowspan="2">Modul / Divisi</th>
-            <th rowspan="2">No LHK</th>
+            <th rowspan="2">Jenis LHK</th>
+            <th rowspan="2">Nomor LHK</th>
             <th rowspan="2">Tanggal</th>
-            <th rowspan="2">Operator</th>
+            <th rowspan="2">Gudang</th>
             <th rowspan="2">Mesin</th>
-            <th rowspan="2">Kode Bahan</th>
-            <th rowspan="2">Nama Bahan / SPK</th>
-            <th rowspan="2">Barcode</th>
-            <th colspan="2">Dimensi BS</th>
-            <th rowspan="2">Qty BS</th>
-            <th rowspan="2">Luas (m²)</th>
-            <th rowspan="2">Status</th>
+            <th rowspan="2">Kode Brg</th>
+            <th rowspan="2">Nama Barang / Material</th>
+            <th rowspan="2">Barcode Roll</th>
+            <th colspan="4">Dimensi BS / Afal</th>
           </tr>
           <tr>
-            <th>P</th>
-            <th>L</th>
+            <th>P. BS (M)</th>
+            <th>L. BS (M)</th>
+            <th>Qty BS</th>
+            <th>Luas (M²)</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(r, idx) in rows" :key="idx">
             <td class="text-center">{{ idx + 1 }}</td>
-            <td>{{ r.Modul }}</td>
-            <td class="text-bold">{{ r.Nomor_LHK }}</td>
-            <td class="text-center">{{ r.Tanggal ? formatTanggal(r.Tanggal) : '-' }}</td>
-            <td>{{ r.Operator }}</td>
-            <td>{{ r.Mesin }}</td>
-            <td>{{ r.Brg_Kode }}</td>
-            <td>{{ r.Brg_Nama }}</td>
-            <td class="text-center">{{ r.Barcode }}</td>
+            <td class="text-center">{{ r.Jenis_LHK || "-" }}</td>
+            <td class="text-bold">{{ r.Nomor_LHK || "-" }}</td>
+            <td class="text-center">{{ r.Tanggal ? formatTanggal(r.Tanggal) : "-" }}</td>
+            <td class="text-center">{{ r.Gdg_Kode || "-" }}</td>
+            <td>{{ r.Mesin || "-" }}</td>
+            <td>{{ r.Brg_Kode || "-" }}</td>
+            <td>{{ r.Brg_Nama || "-" }}</td>
+            <td class="text-center">{{ r.Barcode || "-" }}</td>
             <td class="text-right">{{ fmtNum(r.Panjang_BS, 2) }}</td>
             <td class="text-right">{{ fmtNum(r.Lebar_BS, 2) }}</td>
             <td class="text-right text-bold">{{ fmtNum(r.Jumlah_BS) }}</td>
             <td class="text-right text-bold">{{ fmtNum(r.Luas_BS_M2, 2) }}</td>
-            <td class="text-center">{{ r.Status }}</td>
           </tr>
         </tbody>
         <tfoot>
           <tr class="tfoot-row">
-            <td colspan="11" class="text-right text-bold">TOTAL:</td>
+            <td colspan="9" class="text-right text-bold">TOTAL ({{ fmtNum(rows.length) }} transaksi):</td>
+            <td class="text-right text-bold">{{ fmtNum(totals.panjang, 2) }}</td>
+            <td></td>
             <td class="text-right text-bold">{{ fmtNum(totals.qty) }}</td>
             <td class="text-right text-bold">{{ fmtNum(totals.luas, 2) }}</td>
-            <td></td>
           </tr>
         </tfoot>
       </table>
