@@ -7,21 +7,15 @@ import type {
   LaporanTableApi,
 } from "@/components/laporan/laporanTypes";
 import SpkPreviewDialog from "@/components/laporan/SpkPreviewDialog.vue";
-import PerusahaanSearchModal from "@/components/lookups/PerusahaanSearchModal.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { formatTanggal } from "@/utils/dateFormat";
-import { IconPrinter, IconSearch, IconX, IconInfoCircle } from "@tabler/icons-vue";
+import { IconPrinter } from "@tabler/icons-vue";
 import {
   monitoringPaperprintMmtService,
   type MonitoringPaperprintMmtRow,
 } from "@/services/laporan/mmt/monitoringPaperprintMmtService";
 
 const toast = useToast();
-
-interface PerusahaanPilihan {
-  perush_kode: string;
-  perush_nama: string;
-}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) =>
@@ -31,34 +25,15 @@ const sekarang = new Date();
 const filterState = ref({
   dtAwal: ymd(new Date(sekarang.getFullYear(), sekarang.getMonth(), 1)),
   dtAkhir: ymd(sekarang),
-  perusahaanKode: "",
-  perusahaanNama: "",
 });
-const showPerusahaan = ref(false);
 
 const selectedSpk = ref("");
 const showSpkPreview = ref(false);
 
-const onPerusahaanDipilih = (p: PerusahaanPilihan) => {
-  filterState.value = {
-    ...filterState.value,
-    perusahaanKode: p.perush_kode,
-    perusahaanNama: p.perush_nama,
-  };
-};
-
-const kosongkanPerusahaan = () => {
-  filterState.value = {
-    ...filterState.value,
-    perusahaanKode: "",
-    perusahaanNama: "",
-  };
-};
-
 const periodeTampil = ref({ awal: "", akhir: "" });
 
 const muatData = async (): Promise<MonitoringPaperprintMmtRow[]> => {
-  const { dtAwal, dtAkhir, perusahaanKode } = filterState.value;
+  const { dtAwal, dtAkhir } = filterState.value;
   if (!dtAwal || !dtAkhir) {
     toast.warning("Periode tanggal harus diisi.");
     return [];
@@ -75,32 +50,7 @@ const muatData = async (): Promise<MonitoringPaperprintMmtRow[]> => {
 
   periodeTampil.value = { awal: dtAwal, akhir: dtAkhir };
 
-  let data = raw.map((r: any) => ({
-    ...r,
-    PERUSH: r.PERUSH || "-",
-    NO_SPK: r.NO_SPK || "",
-    NAMA_ORDER: r.NAMA_ORDER || "-",
-    TGL_SPK: r.TGL_SPK || "",
-    DEADLINE: r.DEADLINE || "",
-    PANJANG: Number(r.PANJANG || 0),
-    LEBAR: Number(r.LEBAR || 0),
-    ORDER_SPK_PCS: Number(r.ORDER_SPK_PCS || 0),
-    ORDER_METER: Number(r.ORDER_METER || 0),
-    CETAK_LUAR_PCS: Number(r.CETAK_LUAR_PCS || 0),
-    CETAK_LUAR_MTR: Number(r.CETAK_LUAR_MTR || 0),
-    JML_CETAK_TOTAL: Number(r.JML_CETAK_TOTAL || 0),
-    MTR_CETAK_TOTAL: Number(r.MTR_CETAK_TOTAL || 0),
-    KURANG_CETAK: Number(r.KURANG_CETAK || 0),
-    NO_LHK: r.NO_LHK || "-",
-    TANGGAL_LHK: r.TANGGAL_LHK || "-",
-  }));
-
-  if (perusahaanKode) {
-    const k = perusahaanKode.toLowerCase();
-    data = data.filter((d: any) => String(d.PERUSH).toLowerCase().includes(k));
-  }
-
-  return data;
+  return raw;
 };
 
 const { items, isLoading, canExport, fetchData } =
@@ -112,91 +62,54 @@ const { items, isLoading, canExport, fetchData } =
 
 onMounted(() => fetchData());
 
+// Warna sel sama dengan Monitoring Finishing: hasil hijau toska, kekurangan merah
+const SUDAH = { latar: "#E0F2F1", teks: "#00695C" };
+const KURANG = { latar: "#FFEBEE", teks: "#C62828" };
+
+// Kolom mengikuti "Laporan Monitoring Paperprint" di sistem MMT lama
 const kolom: LaporanKolom[] = [
-  { key: "PERUSH", title: "Perusahaan", width: 110, excelWidth: 15 },
+  { key: "PERUSH", title: "Perush", width: 90, excelWidth: 15, align: "center", sticky: "left" },
+  { key: "TANGGAL_LHK", title: "Tgl LHK", width: 95, tipe: "date" },
   { key: "TGL_SPK", title: "Tgl SPK", width: 95, tipe: "date" },
-  { key: "DEADLINE", title: "Deadline", width: 95, tipe: "date" },
+  { key: "DEADLINE", title: "Deadline", width: 95, tipe: "date", warnaTetap: "#c62828" },
   { key: "NAMA_ORDER", title: "Nama Order", width: 240, excelWidth: 40 },
   { key: "PANJANG", title: "Panjang", group: "Ukuran", width: 75, tipe: "number" },
   { key: "LEBAR", title: "Lebar", group: "Ukuran", width: 75, tipe: "number" },
-  { key: "NO_SPK", title: "No SPK", width: 130, excelWidth: 18 },
-  {
-    key: "ORDER_SPK_PCS",
-    title: "PCS",
-    group: "Order SPK",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "ORDER_METER",
-    title: "Meter",
-    group: "Order SPK",
-    width: 85,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "CETAK_LUAR_PCS",
-    title: "PCS",
-    group: "Cetak Luar",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "CETAK_LUAR_MTR",
-    title: "Meter",
-    group: "Cetak Luar",
-    width: 80,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "JML_CETAK_TOTAL",
-    title: "PCS",
-    group: "Hasil Cetak",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "MTR_CETAK_TOTAL",
-    title: "Meter",
-    group: "Hasil Cetak",
-    width: 85,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "KURANG_CETAK",
-    title: "Kurang",
-    width: 80,
-    tipe: "number",
-    total: true,
-    sorotPositif: true,
-    negativeRed: true,
-  },
-  { key: "NO_LHK", title: "No LHK", width: 120 },
-  { key: "TANGGAL_LHK", title: "Tgl LHK", width: 95, tipe: "date" },
+  { key: "NO_SPK", title: "No SPK", width: 140, excelWidth: 18, link: true },
+  { key: "ORDER_SPK_PCS", title: "Qty", group: "Order SPK", width: 75, tipe: "number", total: true },
+  { key: "ORDER_METER", title: "Mtr", group: "Order SPK", width: 85, tipe: "number", total: true },
+  { key: "PCS_SB01", title: "SB01", group: "Hasil Cetak (PCS)", width: 65, tipe: "number", total: true },
+  { key: "PCS_SB02", title: "SB02", group: "Hasil Cetak (PCS)", width: 65, tipe: "number", total: true },
+  { key: "PCS_SB03", title: "SB03", group: "Hasil Cetak (PCS)", width: 65, tipe: "number", total: true },
+  { key: "PCS_SB04", title: "SB04", group: "Hasil Cetak (PCS)", width: 65, tipe: "number", total: true },
+  { key: "PCS_SB05", title: "SB05", group: "Hasil Cetak (PCS)", width: 65, tipe: "number", total: true },
+  { key: "TOTAL_QTY", title: "Total Qty", group: "Hasil Cetak (PCS)", width: 85, tipe: "number", total: true, warnaPositif: SUDAH },
+  { key: "METER_SB01", title: "JSB01", group: "Hasil Cetak (Mtr)", width: 75, tipe: "number", total: true },
+  { key: "METER_SB02", title: "JSB02", group: "Hasil Cetak (Mtr)", width: 75, tipe: "number", total: true },
+  { key: "METER_SB03", title: "JSB03", group: "Hasil Cetak (Mtr)", width: 75, tipe: "number", total: true },
+  { key: "METER_SB04", title: "JSB04", group: "Hasil Cetak (Mtr)", width: 75, tipe: "number", total: true },
+  { key: "METER_SB05", title: "JSB05", group: "Hasil Cetak (Mtr)", width: 75, tipe: "number", total: true },
+  { key: "TOTAL_METER", title: "Total Mtr", group: "Hasil Cetak (Mtr)", width: 85, tipe: "number", total: true },
+  { key: "CETAK_LUAR", title: "Cetak Luar", width: 95, tipe: "number", total: true },
+  { key: "KURANG", title: "Kurang", width: 80, tipe: "number", total: true, warnaPositif: KURANG },
+  { key: "NO_LHK", title: "No LHK", width: 130, excelWidth: 20 },
 ];
 
 const tableRef = ref<LaporanTableApi | null>(null);
 
-const onRowDblClick = (row: MonitoringPaperprintMmtRow) => {
+const onCellClick = (row: MonitoringPaperprintMmtRow, key: string) => {
   const spk = (row.NO_SPK || "").trim();
-  if (spk && spk !== "-") {
+  if (key === "NO_SPK" && spk && spk !== "-") {
     selectedSpk.value = spk;
     showSpkPreview.value = true;
   }
 };
 
 const bukaPrint = () => {
-  const { dtAwal, dtAkhir, perusahaanKode } = filterState.value;
+  const { dtAwal, dtAkhir } = filterState.value;
   const p = new URLSearchParams({
     startDate: dtAwal,
     endDate: dtAkhir,
-    ...(perusahaanKode ? { perusahaan: perusahaanKode } : {}),
   });
   window.open(
     `/laporan/produksi-mmt/monitoring-paperprint/print?${p.toString()}`,
@@ -237,11 +150,11 @@ const onExport = () => {
     :is-loading="isLoading"
     :can-export="canExport"
     row-key="NO_SPK"
-    search-placeholder="Cari SPK, perusahaan, order..."
+    search-placeholder="Cari No. SPK, Nama Order, Perusahaan..."
     satuan="spk"
     @refresh="fetchData"
     @export="onExport"
-    @row-dblclick="onRowDblClick"
+    @cell-click="onCellClick"
   >
     <template #extra-actions>
       <button
@@ -262,50 +175,6 @@ const onExport = () => {
         <span class="f-sep">s/d</span>
         <input v-model="filterState.dtAkhir" type="date" class="f-inp" />
       </div>
-
-      <div class="f-group">
-        <span class="f-label">Perusahaan</span>
-        <input
-          :value="filterState.perusahaanKode"
-          readonly
-          class="f-inp f-kode"
-          placeholder="SEMUA"
-          @click="showPerusahaan = true"
-        />
-        <button
-          type="button"
-          class="f-ic"
-          title="Pilih perusahaan"
-          @click="showPerusahaan = true"
-        >
-          <IconSearch :size="14" :stroke-width="1.8" />
-        </button>
-        <input
-          :value="filterState.perusahaanNama"
-          readonly
-          class="f-inp f-nama"
-          placeholder="Semua Perusahaan"
-        />
-        <button
-          v-if="filterState.perusahaanKode"
-          type="button"
-          class="f-ic"
-          title="Kosongkan perusahaan"
-          @click="kosongkanPerusahaan"
-        >
-          <IconX :size="14" :stroke-width="1.8" />
-        </button>
-      </div>
-
-      <div class="d-flex align-center text-grey-darken-1 ga-1 ml-2" style="font-size: 11px">
-        <IconInfoCircle :size="14" class="text-info" />
-        <span>Double-click baris untuk preview SPK.</span>
-      </div>
-
-      <PerusahaanSearchModal
-        v-model="showPerusahaan"
-        @selected="onPerusahaanDipilih"
-      />
     </template>
   </LaporanTable>
 
@@ -339,28 +208,6 @@ const onExport = () => {
   font-size: 11px;
   background: white;
   outline: none;
-}
-.f-kode {
-  width: 75px;
-  cursor: pointer;
-}
-.f-nama {
-  width: 170px;
-}
-.f-ic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  background: #f5f5f5;
-  cursor: pointer;
-  color: #444;
-}
-.f-ic:hover {
-  background: #e9e9e9;
 }
 .lap-btn {
   display: inline-flex;

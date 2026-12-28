@@ -26,7 +26,6 @@ const getAwalBulan = () => {
 const q = route.query;
 const startDate = String(q.startDate || getAwalBulan());
 const endDate = String(q.endDate || getLocalDate());
-const perusahaan = q.perusahaan ? String(q.perusahaan) : "";
 
 const waktuCetak = computed(() => {
   const d = new Date();
@@ -40,36 +39,27 @@ const fmtNum = (v: number | undefined, dec = 0) => {
   }).format(Number(v) || 0);
 };
 
-const totals = computed(() => {
-  return rows.value.reduce(
-    (acc, r: any) => {
-      acc.pcs += Number(r.spk_jumlah || 0);
-      acc.meter += Number(r.order_meter || 0);
-      acc.kurang += Number(r.jmlkurang || 0);
-      acc.mx01 += Number(r.mx01 || 0);
-      acc.mx02 += Number(r.mx02 || 0);
-      acc.mx03 += Number(r.mx03 || 0);
-      acc.totalPcs += Number(r.jmlcetak || 0);
-      acc.jmx01 += Number(r.jmx01 || 0);
-      acc.jmx02 += Number(r.jmx02 || 0);
-      acc.jmx03 += Number(r.jmx03 || 0);
-      acc.totalMeter += Number(r.cetak_meter || 0);
-      return acc;
-    },
-    {
-      pcs: 0,
-      meter: 0,
-      kurang: 0,
-      mx01: 0,
-      mx02: 0,
-      mx03: 0,
-      totalPcs: 0,
-      jmx01: 0,
-      jmx02: 0,
-      jmx03: 0,
-      totalMeter: 0,
-    },
-  );
+// Urutan kolom angka setelah Jenis Kain: [field, jumlah desimal]
+const kolomAngka: [keyof MonitoringTekstilMmtRow, number][] = [
+  ["spk_jumlah", 0],
+  ["order_meter", 2],
+  ["mx01", 0],
+  ["mx02", 0],
+  ["mx03", 0],
+  ["jmlcetak", 0],
+  ["jmx01", 2],
+  ["jmx02", 2],
+  ["jmx03", 2],
+  ["cetak_meter", 2],
+  ["jmlkurang", 0],
+];
+
+const total = (key: keyof MonitoringTekstilMmtRow) =>
+  rows.value.reduce((jumlah, r) => jumlah + Number(r[key]), 0);
+
+const kelas = (key: keyof MonitoringTekstilMmtRow, v: number) => ({
+  "cell-sudah": key === "jmlcetak" && v > 0,
+  "cell-kurang": key === "jmlkurang" && v > 0,
 });
 
 const handlePrint = () => window.print();
@@ -77,43 +67,10 @@ const handleClose = () => window.close();
 
 onMounted(async () => {
   try {
-    const res = await monitoringTekstilMmtService.getReport({
+    rows.value = await monitoringTekstilMmtService.getReport({
       startDate,
       endDate,
     });
-    const raw = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
-    let data = raw.map((r: any) => ({
-      ...r,
-      spk_perush_kode: r.spk_perush_kode || "-",
-      spk_tanggal: r.spk_tanggal || "",
-      spk_dateline: r.spk_dateline || "",
-      spk_nomor: r.spk_nomor || "",
-      spk_nama: r.spk_nama || "-",
-      spk_panjang: Number(r.spk_panjang || 0),
-      spk_lebar: Number(r.spk_lebar || 0),
-      spk_jumlah: Number(r.spk_jumlah || 0),
-      order_meter: Number(r.order_meter || 0),
-      spk_kain: r.spk_kain || "-",
-      jmlkurang: Number(r.jmlkurang || 0),
-      mx01: Number(r.mx01 || 0),
-      mx02: Number(r.mx02 || 0),
-      mx03: Number(r.mx03 || 0),
-      jmlcetak: Number(r.jmlcetak || 0),
-      jmx01: Number(r.jmx01 || 0),
-      jmx02: Number(r.jmx02 || 0),
-      jmx03: Number(r.jmx03 || 0),
-      cetak_meter: Number(r.cetak_meter || 0),
-      Tanggal_LHK: r.Tanggal_LHK || "-",
-    }));
-
-    if (perusahaan) {
-      const k = perusahaan.toLowerCase();
-      data = data.filter((d: any) =>
-        String(d.spk_perush_kode).toLowerCase().includes(k),
-      );
-    }
-
-    rows.value = data;
     isLoaded.value = true;
   } catch {
     isError.value = true;
@@ -145,7 +102,6 @@ onMounted(async () => {
         <div class="report-title">LAPORAN MONITORING TEKSTIL MMT</div>
         <div class="report-sub">
           Periode: {{ formatTanggal(startDate) }} s.d. {{ formatTanggal(endDate) }}
-          <span v-if="perusahaan"> · Perusahaan: {{ perusahaan }}</span>
         </div>
         <div class="report-meta">Waktu Cetak: {{ waktuCetak }}</div>
       </div>
@@ -154,80 +110,72 @@ onMounted(async () => {
         <thead>
           <tr>
             <th rowspan="2" style="width: 30px">No</th>
-            <th rowspan="2">Perusahaan</th>
+            <th rowspan="2">Perush</th>
+            <th rowspan="2">Tgl LHK</th>
             <th rowspan="2">Tgl SPK</th>
             <th rowspan="2">Deadline</th>
             <th rowspan="2">Nama Order</th>
             <th colspan="2">Ukuran</th>
             <th rowspan="2">No SPK</th>
-            <th colspan="2">Order SPK</th>
             <th rowspan="2">Jenis Kain</th>
-            <th rowspan="2">Kurang</th>
+            <th colspan="2">Order SPK</th>
             <th colspan="4">Hasil Cetak (PCS)</th>
-            <th colspan="4">Hasil Cetak (Meter)</th>
-            <th rowspan="2">Tgl LHK</th>
+            <th colspan="4">Hasil Cetak (Mtr)</th>
+            <th rowspan="2">Kurang</th>
           </tr>
           <tr>
             <th>P</th>
             <th>L</th>
-            <th>PCS</th>
+            <th>Qty</th>
             <th>Mtr</th>
             <th>MX01</th>
             <th>MX02</th>
             <th>MX03</th>
-            <th>Tot</th>
-            <th>MX01</th>
-            <th>MX02</th>
-            <th>MX03</th>
-            <th>Tot</th>
+            <th>Total</th>
+            <th>JMX01</th>
+            <th>JMX02</th>
+            <th>JMX03</th>
+            <th>Total</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(r, idx) in rows" :key="idx">
+          <tr v-for="(r, idx) in rows" :key="r.spk_nomor">
             <td class="text-center">{{ idx + 1 }}</td>
-            <td>{{ r.spk_perush_kode }}</td>
-            <td class="text-center">{{ r.spk_tanggal ? formatTanggal(r.spk_tanggal) : '-' }}</td>
-            <td class="text-center text-bold text-red">{{ r.spk_dateline ? formatTanggal(r.spk_dateline) : '-' }}</td>
+            <td class="text-center">{{ r.spk_perush_kode }}</td>
+            <td class="text-center">
+              {{ r.Tanggal_LHK ? formatTanggal(r.Tanggal_LHK) : "-" }}
+            </td>
+            <td class="text-center">
+              {{ r.spk_tanggal ? formatTanggal(r.spk_tanggal) : "-" }}
+            </td>
+            <td class="text-center text-bold text-red">
+              {{ r.spk_dateline ? formatTanggal(r.spk_dateline) : "-" }}
+            </td>
             <td>{{ r.spk_nama }}</td>
             <td class="text-right">{{ fmtNum(r.spk_panjang, 2) }}</td>
             <td class="text-right">{{ fmtNum(r.spk_lebar, 2) }}</td>
             <td class="text-center text-bold">{{ r.spk_nomor }}</td>
-            <td class="text-right">{{ fmtNum(r.spk_jumlah) }}</td>
-            <td class="text-right">{{ fmtNum(r.order_meter, 2) }}</td>
             <td>{{ r.spk_kain }}</td>
             <td
-              class="text-right text-bold"
-              :class="{ 'cell-kurang': (r.jmlkurang || 0) > 0 }"
+              v-for="[key, dec] in kolomAngka"
+              :key="key"
+              class="text-right"
+              :class="kelas(key, Number(r[key]))"
             >
-              {{ fmtNum(r.jmlkurang) }}
+              {{ fmtNum(Number(r[key]), dec) }}
             </td>
-            <td class="text-right">{{ fmtNum(r.mx01) }}</td>
-            <td class="text-right">{{ fmtNum(r.mx02) }}</td>
-            <td class="text-right">{{ fmtNum(r.mx03) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(r.jmlcetak) }}</td>
-            <td class="text-right">{{ fmtNum(r.jmx01, 2) }}</td>
-            <td class="text-right">{{ fmtNum(r.jmx02, 2) }}</td>
-            <td class="text-right">{{ fmtNum(r.jmx03, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(r.cetak_meter, 2) }}</td>
-            <td class="text-center">{{ r.Tanggal_LHK && r.Tanggal_LHK !== '-' ? formatTanggal(r.Tanggal_LHK) : '-' }}</td>
           </tr>
         </tbody>
         <tfoot>
           <tr class="tfoot-row">
-            <td colspan="8" class="text-right text-bold">TOTAL:</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.pcs) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.meter, 2) }}</td>
-            <td></td>
-            <td class="text-right text-bold cell-kurang">{{ fmtNum(totals.kurang) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.mx01) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.mx02) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.mx03) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.totalPcs) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.jmx01, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.jmx02, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.jmx03, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.totalMeter, 2) }}</td>
-            <td></td>
+            <td colspan="10" class="text-right text-bold">TOTAL:</td>
+            <td
+              v-for="[key, dec] in kolomAngka"
+              :key="key"
+              class="text-right text-bold"
+            >
+              {{ fmtNum(total(key), dec) }}
+            </td>
           </tr>
         </tfoot>
       </table>
@@ -329,6 +277,10 @@ onMounted(async () => {
   background-color: #ffebee !important;
   color: #c62828 !important;
 }
+.cell-sudah {
+  background-color: #e0f2f1 !important;
+  color: #00695c !important;
+}
 .loading-state {
   padding: 24px;
   text-align: center;
@@ -339,6 +291,11 @@ onMounted(async () => {
   @page {
     size: A4 landscape;
     margin: 6mm;
+  }
+  .cell-sudah,
+  .cell-kurang {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .no-print {
     display: none !important;

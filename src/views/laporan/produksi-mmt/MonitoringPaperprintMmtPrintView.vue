@@ -26,7 +26,6 @@ const getAwalBulan = () => {
 const q = route.query;
 const startDate = String(q.startDate || getAwalBulan());
 const endDate = String(q.endDate || getLocalDate());
-const perusahaan = q.perusahaan ? String(q.perusahaan) : "";
 
 const waktuCetak = computed(() => {
   const d = new Date();
@@ -40,28 +39,32 @@ const fmtNum = (v: number | undefined, dec = 0) => {
   }).format(Number(v) || 0);
 };
 
-const totals = computed(() => {
-  return rows.value.reduce(
-    (acc, r: any) => {
-      acc.pcs += Number(r.ORDER_SPK_PCS || 0);
-      acc.meter += Number(r.ORDER_METER || 0);
-      acc.luarPcs += Number(r.CETAK_LUAR_PCS || 0);
-      acc.luarMtr += Number(r.CETAK_LUAR_MTR || 0);
-      acc.cetakPcs += Number(r.JML_CETAK_TOTAL || 0);
-      acc.cetakMtr += Number(r.MTR_CETAK_TOTAL || 0);
-      acc.kurang += Number(r.KURANG_CETAK || 0);
-      return acc;
-    },
-    {
-      pcs: 0,
-      meter: 0,
-      luarPcs: 0,
-      luarMtr: 0,
-      cetakPcs: 0,
-      cetakMtr: 0,
-      kurang: 0,
-    },
-  );
+// Urutan kolom angka setelah No SPK: [field, jumlah desimal]
+const kolomAngka: [keyof MonitoringPaperprintMmtRow, number][] = [
+  ["ORDER_SPK_PCS", 0],
+  ["ORDER_METER", 2],
+  ["PCS_SB01", 0],
+  ["PCS_SB02", 0],
+  ["PCS_SB03", 0],
+  ["PCS_SB04", 0],
+  ["PCS_SB05", 0],
+  ["TOTAL_QTY", 0],
+  ["METER_SB01", 2],
+  ["METER_SB02", 2],
+  ["METER_SB03", 2],
+  ["METER_SB04", 2],
+  ["METER_SB05", 2],
+  ["TOTAL_METER", 2],
+  ["CETAK_LUAR", 0],
+  ["KURANG", 0],
+];
+
+const total = (key: keyof MonitoringPaperprintMmtRow) =>
+  rows.value.reduce((jumlah, r) => jumlah + Number(r[key]), 0);
+
+const kelas = (key: keyof MonitoringPaperprintMmtRow, v: number) => ({
+  "cell-sudah": key === "TOTAL_QTY" && v > 0,
+  "cell-kurang": key === "KURANG" && v > 0,
 });
 
 const handlePrint = () => window.print();
@@ -69,38 +72,10 @@ const handleClose = () => window.close();
 
 onMounted(async () => {
   try {
-    const raw = await monitoringPaperprintMmtService.getReport({
+    rows.value = await monitoringPaperprintMmtService.getReport({
       startDate,
       endDate,
     });
-    let data = raw.map((r: any) => ({
-      ...r,
-      PERUSH: r.PERUSH || "-",
-      NO_SPK: r.NO_SPK || "",
-      NAMA_ORDER: r.NAMA_ORDER || "-",
-      TGL_SPK: r.TGL_SPK || "",
-      DEADLINE: r.DEADLINE || "",
-      PANJANG: Number(r.PANJANG || 0),
-      LEBAR: Number(r.LEBAR || 0),
-      ORDER_SPK_PCS: Number(r.ORDER_SPK_PCS || 0),
-      ORDER_METER: Number(r.ORDER_METER || 0),
-      CETAK_LUAR_PCS: Number(r.CETAK_LUAR_PCS || 0),
-      CETAK_LUAR_MTR: Number(r.CETAK_LUAR_MTR || 0),
-      JML_CETAK_TOTAL: Number(r.JML_CETAK_TOTAL || 0),
-      MTR_CETAK_TOTAL: Number(r.MTR_CETAK_TOTAL || 0),
-      KURANG_CETAK: Number(r.KURANG_CETAK || 0),
-      NO_LHK: r.NO_LHK || "-",
-      TANGGAL_LHK: r.TANGGAL_LHK || "-",
-    }));
-
-    if (perusahaan) {
-      const k = perusahaan.toLowerCase();
-      data = data.filter((d: any) =>
-        String(d.PERUSH).toLowerCase().includes(k),
-      );
-    }
-
-    rows.value = data;
     isLoaded.value = true;
   } catch {
     isError.value = true;
@@ -132,7 +107,6 @@ onMounted(async () => {
         <div class="report-title">LAPORAN MONITORING PAPERPRINT MMT</div>
         <div class="report-sub">
           Periode: {{ formatTanggal(startDate) }} s.d. {{ formatTanggal(endDate) }}
-          <span v-if="perusahaan"> · Perusahaan: {{ perusahaan }}</span>
         </div>
         <div class="report-meta">Waktu Cetak: {{ waktuCetak }}</div>
       </div>
@@ -140,68 +114,79 @@ onMounted(async () => {
       <table class="report-table">
         <thead>
           <tr>
-            <th rowspan="2" style="width: 30px">No</th>
-            <th rowspan="2">Perusahaan</th>
+            <th rowspan="2">No</th>
+            <th rowspan="2">Perush</th>
+            <th rowspan="2">Tgl LHK</th>
             <th rowspan="2">Tgl SPK</th>
             <th rowspan="2">Deadline</th>
             <th rowspan="2">Nama Order</th>
             <th colspan="2">Ukuran</th>
             <th rowspan="2">No SPK</th>
             <th colspan="2">Order SPK</th>
-            <th colspan="2">Cetak Luar</th>
-            <th colspan="2">Hasil Cetak</th>
+            <th colspan="6">Hasil Cetak (PCS)</th>
+            <th colspan="6">Hasil Cetak (Mtr)</th>
+            <th rowspan="2">Cetak Luar</th>
             <th rowspan="2">Kurang</th>
             <th rowspan="2">No LHK</th>
-            <th rowspan="2">Tgl LHK</th>
           </tr>
           <tr>
             <th>P</th>
             <th>L</th>
-            <th>PCS</th>
+            <th>Qty</th>
             <th>Mtr</th>
-            <th>PCS</th>
-            <th>Mtr</th>
-            <th>PCS</th>
-            <th>Mtr</th>
+            <th>SB01</th>
+            <th>SB02</th>
+            <th>SB03</th>
+            <th>SB04</th>
+            <th>SB05</th>
+            <th>Total</th>
+            <th>JSB01</th>
+            <th>JSB02</th>
+            <th>JSB03</th>
+            <th>JSB04</th>
+            <th>JSB05</th>
+            <th>Total</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(r, idx) in rows" :key="idx">
+          <tr v-for="(r, idx) in rows" :key="r.NO_SPK">
             <td class="text-center">{{ idx + 1 }}</td>
-            <td>{{ r.PERUSH }}</td>
-            <td class="text-center">{{ r.TGL_SPK ? formatTanggal(r.TGL_SPK) : '-' }}</td>
-            <td class="text-center text-bold text-red">{{ r.DEADLINE ? formatTanggal(r.DEADLINE) : '-' }}</td>
+            <td class="text-center">{{ r.PERUSH }}</td>
+            <td class="text-center">
+              {{ r.TANGGAL_LHK ? formatTanggal(r.TANGGAL_LHK) : "-" }}
+            </td>
+            <td class="text-center">
+              {{ r.TGL_SPK ? formatTanggal(r.TGL_SPK) : "-" }}
+            </td>
+            <td class="text-center text-bold text-red">
+              {{ r.DEADLINE ? formatTanggal(r.DEADLINE) : "-" }}
+            </td>
             <td>{{ r.NAMA_ORDER }}</td>
             <td class="text-right">{{ fmtNum(r.PANJANG, 2) }}</td>
             <td class="text-right">{{ fmtNum(r.LEBAR, 2) }}</td>
             <td class="text-center text-bold">{{ r.NO_SPK }}</td>
-            <td class="text-right">{{ fmtNum(r.ORDER_SPK_PCS) }}</td>
-            <td class="text-right">{{ fmtNum(r.ORDER_METER, 2) }}</td>
-            <td class="text-right">{{ fmtNum(r.CETAK_LUAR_PCS) }}</td>
-            <td class="text-right">{{ fmtNum(r.CETAK_LUAR_MTR, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(r.JML_CETAK_TOTAL) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(r.MTR_CETAK_TOTAL, 2) }}</td>
             <td
-              class="text-right text-bold"
-              :class="{ 'cell-kurang': (r.KURANG_CETAK || 0) > 0 }"
+              v-for="[key, dec] in kolomAngka"
+              :key="key"
+              class="text-right"
+              :class="kelas(key, Number(r[key]))"
             >
-              {{ fmtNum(r.KURANG_CETAK) }}
+              {{ fmtNum(Number(r[key]), dec) }}
             </td>
             <td>{{ r.NO_LHK }}</td>
-            <td class="text-center">{{ r.TANGGAL_LHK && r.TANGGAL_LHK !== '-' ? formatTanggal(r.TANGGAL_LHK) : '-' }}</td>
           </tr>
         </tbody>
         <tfoot>
           <tr class="tfoot-row">
-            <td colspan="8" class="text-right text-bold">TOTAL:</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.pcs) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.meter, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.luarPcs) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.luarMtr, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.cetakPcs) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.cetakMtr, 2) }}</td>
-            <td class="text-right text-bold cell-kurang">{{ fmtNum(totals.kurang) }}</td>
-            <td colspan="2"></td>
+            <td colspan="9" class="text-right text-bold">TOTAL:</td>
+            <td
+              v-for="[key, dec] in kolomAngka"
+              :key="key"
+              class="text-right text-bold"
+            >
+              {{ fmtNum(total(key), dec) }}
+            </td>
+            <td></td>
           </tr>
         </tfoot>
       </table>
@@ -271,7 +256,7 @@ onMounted(async () => {
 .report-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 10px;
+  font-size: 8px;
 }
 .report-table th,
 .report-table td {
@@ -303,6 +288,10 @@ onMounted(async () => {
   background-color: #ffebee !important;
   color: #c62828 !important;
 }
+.cell-sudah {
+  background-color: #e0f2f1 !important;
+  color: #00695c !important;
+}
 .loading-state {
   padding: 24px;
   text-align: center;
@@ -313,6 +302,15 @@ onMounted(async () => {
   @page {
     size: A4 landscape;
     margin: 6mm;
+  }
+  .cell-sudah,
+  .cell-kurang {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report-table th,
+  .report-table td {
+    padding: 2px;
   }
   .no-print {
     display: none !important;

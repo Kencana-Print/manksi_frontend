@@ -26,7 +26,6 @@ const getAwalBulan = () => {
 const q = route.query;
 const startDate = String(q.startDate || getAwalBulan());
 const endDate = String(q.endDate || getLocalDate());
-const perusahaan = q.perusahaan ? String(q.perusahaan) : "";
 
 const waktuCetak = computed(() => {
     const d = new Date();
@@ -42,18 +41,22 @@ const fmtNum = (v: number | undefined, dec = 0) => {
 
 const totals = computed(() => {
     return rows.value.reduce(
-        (acc, r: any) => {
-            acc.pcs += Number(r.ORDER_SPK_PCS || 0);
-            acc.meter += Number(r.ORDER_METER || 0);
-            acc.sublimPcs += Number(r.JML_SUBLIM_TOTAL || 0);
-            acc.sublimMtr += Number(r.MTR_SUBLIM_TOTAL || 0);
-            acc.kurang += Number(r.KURANG_SUBLIM || 0);
+        (acc, r) => {
+            acc.pcs += r.ORDER_SPK_PCS;
+            acc.meter += r.ORDER_METER;
+            acc.sublimPcs += r.SUBLIM_PCS;
+            acc.cetakLuar += r.CETAK_LUAR;
+            acc.totalQty += r.TOTAL_QTY;
+            acc.sublimMtr += r.SUBLIM_METER;
+            acc.kurang += r.KURANG;
             return acc;
         },
         {
             pcs: 0,
             meter: 0,
             sublimPcs: 0,
+            cetakLuar: 0,
+            totalQty: 0,
             sublimMtr: 0,
             kurang: 0,
         },
@@ -65,36 +68,10 @@ const handleClose = () => window.close();
 
 onMounted(async () => {
     try {
-        const raw = await monitoringSublimMmtService.getReport({
+        rows.value = await monitoringSublimMmtService.getReport({
             startDate,
             endDate,
         });
-        let data = raw.map((r: any) => ({
-            ...r,
-            PERUSH: r.PERUSH || "-",
-            NO_SPK: r.NO_SPK || "",
-            NAMA_ORDER: r.NAMA_ORDER || "-",
-            TGL_SPK: r.TGL_SPK || "",
-            DEADLINE: r.DEADLINE || "",
-            PANJANG: Number(r.PANJANG || 0),
-            LEBAR: Number(r.LEBAR || 0),
-            ORDER_SPK_PCS: Number(r.ORDER_SPK_PCS || 0),
-            ORDER_METER: Number(r.ORDER_METER || 0),
-            JML_SUBLIM_TOTAL: Number(r.JML_SUBLIM_TOTAL || 0),
-            MTR_SUBLIM_TOTAL: Number(r.MTR_SUBLIM_TOTAL || 0),
-            KURANG_SUBLIM: Number(r.KURANG_SUBLIM || 0),
-            NO_LHK: r.NO_LHK || "-",
-            TANGGAL_LHK: r.TANGGAL_LHK || "-",
-        }));
-
-        if (perusahaan) {
-            const k = perusahaan.toLowerCase();
-            data = data.filter((d: any) =>
-                String(d.PERUSH).toLowerCase().includes(k),
-            );
-        }
-
-        rows.value = data;
         isLoaded.value = true;
     } catch {
         isError.value = true;
@@ -127,9 +104,6 @@ onMounted(async () => {
                 <div class="report-sub">
                     Periode: {{ formatTanggal(startDate) }} s.d.
                     {{ formatTanggal(endDate) }}
-                    <span v-if="perusahaan">
-                        · Perusahaan: {{ perusahaan }}</span
-                    >
                 </div>
                 <div class="report-meta">Waktu Cetak: {{ waktuCetak }}</div>
             </div>
@@ -138,31 +112,36 @@ onMounted(async () => {
                 <thead>
                     <tr>
                         <th rowspan="2" style="width: 30px">No</th>
-                        <th rowspan="2">Perusahaan</th>
+                        <th rowspan="2">Perush</th>
+                        <th rowspan="2">Tgl LHK</th>
                         <th rowspan="2">Tgl SPK</th>
                         <th rowspan="2">Deadline</th>
                         <th rowspan="2">Nama Order</th>
                         <th colspan="2">Ukuran</th>
                         <th rowspan="2">No SPK</th>
                         <th colspan="2">Order SPK</th>
-                        <th colspan="2">Hasil Sublim</th>
+                        <th colspan="4">Hasil Sublim</th>
                         <th rowspan="2">Kurang</th>
                         <th rowspan="2">No LHK</th>
-                        <th rowspan="2">Tgl LHK</th>
                     </tr>
                     <tr>
                         <th>P</th>
                         <th>L</th>
-                        <th>PCS</th>
+                        <th>Qty</th>
                         <th>Mtr</th>
-                        <th>PCS</th>
+                        <th>RTR</th>
+                        <th>Cetak Luar</th>
+                        <th>Total Qty</th>
                         <th>Mtr</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="(r, idx) in rows" :key="idx">
+                    <tr v-for="(r, idx) in rows" :key="r.NO_SPK">
                         <td class="text-center">{{ idx + 1 }}</td>
-                        <td>{{ r.PERUSH }}</td>
+                        <td class="text-center">{{ r.PERUSH }}</td>
+                        <td class="text-center">
+                            {{ r.TANGGAL_LHK ? formatTanggal(r.TANGGAL_LHK) : "-" }}
+                        </td>
                         <td class="text-center">
                             {{ r.TGL_SPK ? formatTanggal(r.TGL_SPK) : "-" }}
                         </td>
@@ -173,55 +152,33 @@ onMounted(async () => {
                         <td class="text-right">{{ fmtNum(r.PANJANG, 2) }}</td>
                         <td class="text-right">{{ fmtNum(r.LEBAR, 2) }}</td>
                         <td class="text-center text-bold">{{ r.NO_SPK }}</td>
-                        <td class="text-right">
-                            {{ fmtNum(r.ORDER_SPK_PCS) }}
+                        <td class="text-right">{{ fmtNum(r.ORDER_SPK_PCS) }}</td>
+                        <td class="text-right">{{ fmtNum(r.ORDER_METER, 2) }}</td>
+                        <td class="text-right" :class="{ 'cell-sudah': r.SUBLIM_PCS > 0 }">
+                            {{ fmtNum(r.SUBLIM_PCS) }}
                         </td>
-                        <td class="text-right">
-                            {{ fmtNum(r.ORDER_METER, 2) }}
+                        <td class="text-right">{{ fmtNum(r.CETAK_LUAR) }}</td>
+                        <td class="text-right text-bold" :class="{ 'cell-sudah': r.TOTAL_QTY > 0 }">
+                            {{ fmtNum(r.TOTAL_QTY) }}
                         </td>
-                        <td class="text-right text-bold">
-                            {{ fmtNum(r.JML_SUBLIM_TOTAL) }}
-                        </td>
-                        <td class="text-right text-bold">
-                            {{ fmtNum(r.MTR_SUBLIM_TOTAL, 2) }}
-                        </td>
-                        <td
-                            class="text-right text-bold"
-                            :class="{
-                                'cell-kurang': (r.KURANG_SUBLIM || 0) > 0,
-                            }"
-                        >
-                            {{ fmtNum(r.KURANG_SUBLIM) }}
+                        <td class="text-right">{{ fmtNum(r.SUBLIM_METER, 2) }}</td>
+                        <td class="text-right text-bold" :class="{ 'cell-kurang': r.KURANG > 0 }">
+                            {{ fmtNum(r.KURANG) }}
                         </td>
                         <td>{{ r.NO_LHK }}</td>
-                        <td class="text-center">
-                            {{
-                                r.TANGGAL_LHK && r.TANGGAL_LHK !== "-"
-                                    ? formatTanggal(r.TANGGAL_LHK)
-                                    : "-"
-                            }}
-                        </td>
                     </tr>
                 </tbody>
                 <tfoot>
                     <tr class="tfoot-row">
-                        <td colspan="8" class="text-right text-bold">TOTAL:</td>
-                        <td class="text-right text-bold">
-                            {{ fmtNum(totals.pcs) }}
-                        </td>
-                        <td class="text-right text-bold">
-                            {{ fmtNum(totals.meter, 2) }}
-                        </td>
-                        <td class="text-right text-bold">
-                            {{ fmtNum(totals.sublimPcs) }}
-                        </td>
-                        <td class="text-right text-bold">
-                            {{ fmtNum(totals.sublimMtr, 2) }}
-                        </td>
-                        <td class="text-right text-bold cell-kurang">
-                            {{ fmtNum(totals.kurang) }}
-                        </td>
-                        <td colspan="2"></td>
+                        <td colspan="9" class="text-right text-bold">TOTAL:</td>
+                        <td class="text-right text-bold">{{ fmtNum(totals.pcs) }}</td>
+                        <td class="text-right text-bold">{{ fmtNum(totals.meter, 2) }}</td>
+                        <td class="text-right text-bold">{{ fmtNum(totals.sublimPcs) }}</td>
+                        <td class="text-right text-bold">{{ fmtNum(totals.cetakLuar) }}</td>
+                        <td class="text-right text-bold">{{ fmtNum(totals.totalQty) }}</td>
+                        <td class="text-right text-bold">{{ fmtNum(totals.sublimMtr, 2) }}</td>
+                        <td class="text-right text-bold cell-kurang">{{ fmtNum(totals.kurang) }}</td>
+                        <td></td>
                     </tr>
                 </tfoot>
             </table>
@@ -323,6 +280,10 @@ onMounted(async () => {
     background-color: #ffebee !important;
     color: #c62828 !important;
 }
+.cell-sudah {
+    background-color: #e0f2f1 !important;
+    color: #00695c !important;
+}
 .loading-state {
     padding: 24px;
     text-align: center;
@@ -333,6 +294,11 @@ onMounted(async () => {
     @page {
         size: A4 landscape;
         margin: 6mm;
+    }
+    .cell-sudah,
+    .cell-kurang {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
     }
     .no-print {
         display: none !important;
