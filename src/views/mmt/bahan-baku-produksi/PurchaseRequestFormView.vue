@@ -815,7 +815,7 @@ const totalQty = computed(() => {
                             :disabled="
                                 isEditMode || isLocked || !!formData.noMppb
                             "
-                            title="Cari Dokumen Pengajuan Permintaan"
+                            title="Cari Dokumen Permintaan Pembelian"
                         >
                             <IconSearch :size="13" />
                         </button>

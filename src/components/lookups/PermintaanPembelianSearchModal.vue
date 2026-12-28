@@ -11,7 +11,7 @@
       <v-card-title class="bg-orange-darken-3 text-white d-flex align-center pa-3">
         <v-icon :icon="IconClipboardList" size="22" class="mr-2" />
         <span class="text-subtitle-1 font-weight-bold">
-          Lookup Dokumen Pengajuan Permintaan (Persiapan)
+          Lookup Dokumen Permintaan Pembelian (Persiapan)
         </span>
         <v-spacer />
         <v-btn
@@ -217,7 +217,7 @@
           <template #no-data>
             <div class="text-center py-6 text-grey">
               <v-icon icon="mdi-file-search-outline" size="32" class="mb-2 text-grey-lighten-1" />
-              <div>Tidak ada dokumen pengajuan persiapan untuk kriteria filter ini.</div>
+              <div>Tidak ada dokumen permintaan persiapan untuk kriteria filter ini.</div>
             </div>
           </template>
         </v-data-table>
@@ -287,7 +287,7 @@ const isOpen = computed({
 });
 
 const headers = [
-  { title: "No. Pengajuan (PP)", key: "Nomor", width: "165px", sortable: true },
+  { title: "No. Permintaan (PP)", key: "Nomor", width: "165px", sortable: true },
   { title: "Tanggal", key: "Tanggal", width: "105px", align: "center" as const },
   { title: "Jenis", key: "Jenis", width: "110px", align: "center" as const },
   { title: "Priority", key: "Priority", width: "85px", align: "center" as const },
@@ -317,8 +317,8 @@ const fetchData = async () => {
     const d = res.data?.data || (Array.isArray(res.data) ? res.data : []);
     items.value = d;
   } catch (err) {
-    console.error("Gagal load lookup Pengajuan Permintaan:", err);
-    toast.error("Gagal memuat data lookup Pengajuan Permintaan.");
+    console.error("Gagal load lookup Permintaan Pembelian:", err);
+    toast.error("Gagal memuat data lookup Permintaan Pembelian.");
   } finally {
     isLoading.value = false;
   }
@@ -353,7 +353,7 @@ const selectItem = (rowOrItem: any) => {
   // Logika MMT: Dokumen yang CLOSE sudah diproses menjadi Minta Bahan/PR
   if (raw.Status_Proses === "CLOSE") {
     toast.warning(
-      `Dokumen Pengajuan ${raw.Nomor} sudah diproses (Status CLOSE) dan tidak dapat diambil kembali.`
+      `Dokumen Permintaan ${raw.Nomor} sudah diproses (Status CLOSE) dan tidak dapat diambil kembali.`
     );
     return;
   }

@@ -2,6 +2,7 @@
 import { ref, computed, watch, onActivated } from "vue";
 import { useToast } from "vue-toastification";
 import { useRouter } from "vue-router";
+import DivisiPermintaanFilter from "@/components/DivisiPermintaanFilter.vue";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import {
   IconShoppingCart,
@@ -417,6 +418,7 @@ onActivated(() => {
   >
     <!-- ─── Filter ─── -->
     <template #filter-left>
+      <DivisiPermintaanFilter />
       <div class="date-filter">
         <span class="f-label">Tanggal</span>
         <input type="date" v-model="filterStart" class="f-date" />
