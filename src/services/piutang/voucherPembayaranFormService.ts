@@ -33,6 +33,7 @@ export interface NotaOption {
   SupKode?: string;
   Sisa?: number;
   Cab?: string;
+  Divisi?: string;
 }
 
 export interface NotaItemKolom {

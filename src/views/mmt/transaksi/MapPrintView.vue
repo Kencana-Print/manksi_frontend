@@ -11,6 +11,8 @@ const imageLoaded = ref(false);
 
 const printNomor = route.params.nomor as string;
 const layoutMode = (route.query.layout as string) || "vertikal";
+// Mode preview (popup laporan): tanpa cetak otomatis dan tanpa tombol cetak
+const isPreview = route.query.preview === "1";
 
 const getVal = (key: string) => {
   if (!rawData.value) return "";
@@ -59,6 +61,7 @@ onMounted(async () => {
     style.textContent = "@page { size: A4 landscape; margin: 10mm; }";
     document.head.appendChild(style);
 
+    if (isPreview) return;
     setTimeout(() => {
       window.print();
     }, 400);
@@ -148,8 +151,8 @@ const tglIndo = (dateStr: string) => {
     Gagal memuat data cetak MAP. Pastikan nomor benar.
   </div>
 
-  <div v-else-if="rawData" class="print-container" :class="[layoutMode]">
-    <div class="no-print print-actions">
+  <div v-else-if="rawData" class="print-container" :class="[layoutMode, { 'no-print': isPreview }]">
+    <div v-if="!isPreview" class="no-print print-actions">
       <button @click="handlePrint">🖨️ Cetak MAP</button>
     </div>
     <table class="outer-table">

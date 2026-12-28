@@ -47,6 +47,7 @@ const config = computed(
 const punyaDetail = computed(() => TIPE_DENGAN_DETAIL.includes(props.type));
 const tipeSpk = computed(() => TIPE_SPK.includes(props.type));
 const tampilCab = computed(() => props.type === "BPJ");
+const tampilDivisi = computed(() => props.type === "BPB");
 const tampilNamaSpk = computed(() => ["POE", "POJ"].includes(props.type));
 // PO/BPB MMT: tampilkan sisa yang masih bisa divoucherkan
 const tampilSisa = computed(() => TIPE_SPK.includes(props.type));
@@ -59,7 +60,8 @@ const jumlahKolom = computed(
     (props.type === "BPG" ? 1 : 0) +
     (tampilNamaSpk.value ? 1 : 0) +
     (tampilSisa.value ? 1 : 0) +
-    (tampilCab.value ? 1 : 0),
+    (tampilCab.value ? 1 : 0) +
+    (tampilDivisi.value ? 1 : 0),
 );
 
 const search = ref("");
@@ -77,7 +79,13 @@ const isUsed = (n: NotaOption) => terpakai.value.has(n.Nomor);
 const isSelected = (n: NotaOption) =>
   selected.value.some((s) => s.Nomor === n.Nomor);
 
-const selectable = computed(() => options.value.filter((n) => !isUsed(n)));
+const filterDivisi = ref("");
+const daftar = computed(() =>
+  filterDivisi.value
+    ? options.value.filter((n) => n.Divisi === filterDivisi.value)
+    : options.value,
+);
+const selectable = computed(() => daftar.value.filter((n) => !isUsed(n)));
 const allSelected = computed(
   () =>
     selectable.value.length > 0 && selectable.value.every((n) => isSelected(n)),
@@ -200,6 +208,11 @@ watch(
             placeholder="Cari nomor atau supplier..."
             @keydown.enter="muatDaftar"
           />
+          <select v-if="tampilDivisi" v-model="filterDivisi" class="nm-input" style="max-width: 130px">
+            <option value="">Semua divisi</option>
+            <option value="GARMEN">GARMEN</option>
+            <option value="MMT">MMT</option>
+          </select>
           <v-btn
             size="small"
             :style="{ background: config.color, color: 'white' }"
@@ -226,6 +239,7 @@ watch(
                 <th style="width: 150px">Nomor</th>
                 <th style="width: 100px">Tanggal</th>
                 <th v-if="tampilCab" style="width: 60px">Cab</th>
+                <th v-if="tampilDivisi" style="width: 80px">Divisi</th>
                 <th v-if="type === 'BPG'" style="width: 90px">Jenis</th>
                 <th v-if="!tipeSpk">Keterangan</th>
                 <th v-if="tipeSpk">SPK</th>
@@ -237,7 +251,7 @@ watch(
               </tr>
             </thead>
             <tbody>
-              <template v-for="n in options" :key="n.Nomor">
+              <template v-for="n in daftar" :key="n.Nomor">
                 <tr
                   class="nm-row"
                   :class="{
@@ -269,6 +283,7 @@ watch(
                   <td>{{ n.Nomor }}</td>
                   <td>{{ n.Tanggal }}</td>
                   <td v-if="tampilCab">{{ n.Cab }}</td>
+                  <td v-if="tampilDivisi">{{ n.Divisi }}</td>
                   <td v-if="type === 'BPG'">{{ n.Jenis }}</td>
                   <td v-if="!tipeSpk">{{ n.Keterangan }}</td>
                   <td v-if="tipeSpk">{{ n.Spk }}</td>
@@ -328,7 +343,7 @@ watch(
                   </td>
                 </tr>
               </template>
-              <tr v-if="!options.length">
+              <tr v-if="!daftar.length">
                 <td :colspan="jumlahKolom" class="text-center text-grey py-3">
                   Tidak ada data
                 </td>
