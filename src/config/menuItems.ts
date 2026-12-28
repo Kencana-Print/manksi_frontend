@@ -2265,7 +2265,7 @@ export const createMenuItems = (): NavItem[] => {
                                     menuId: 5557,
                                 },
                                 {
-                                    title: "Monitoring Jadwal Kirim MMT",
+                                    title: "Monitoring Kiriman MMT",
                                     to: "/laporan/produksi-mmt/monitoring-jadwal-kirim",
                                     icon: IconTruckDelivery,
                                     menuId: 5558,

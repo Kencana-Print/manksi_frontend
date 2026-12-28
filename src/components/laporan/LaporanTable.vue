@@ -131,6 +131,9 @@ const kunciBaris = (row: T): string => String(baca(row, props.rowKey));
 
 // Warna teks per nilai sel (kolom.warna), mis. status Open merah
 const warnaSel = (r: any, k: LaporanKolom) => {
+  const p = k.warnaPositif;
+  if (p && Number(baca(r, k.key)) > 0)
+    return { background: p.latar, color: p.teks, fontWeight: "700" };
   if (k.warnaTetap) return { color: k.warnaTetap, fontWeight: "700" };
   if (!k.warna) return {};
   const c = k.warna[String(baca(r, k.key) ?? "").toUpperCase()];
@@ -913,6 +916,12 @@ const exportToExcel = async (opsi: LaporanExportOpsi) => {
       kolomHitung.filter((k) => k.sorotPositif).map((k) => k.key),
     );
 
+    const warnaKolom = new Map(
+      kolomHitung.flatMap((k) =>
+        k.warnaPositif ? [[k.key, k.warnaPositif] as const] : [],
+      ),
+    );
+
     await exportExcel(`${opsi.fileName}.xlsx`, [
       {
         sheetName: opsi.sheetName,
@@ -925,10 +934,15 @@ const exportToExcel = async (opsi: LaporanExportOpsi) => {
         autoFilter: false,
         rowStyleFn: (row: Record<string, NilaiExcel>) =>
           row._total ? { bold: true, fillColor: "FFE0B2" } : null,
-        cellStyleFn: (row: Record<string, NilaiExcel>, key: string) =>
-          !row._total && kunciSorot.has(key) && Number(row[key]) > 0
+        cellStyleFn: (row: Record<string, NilaiExcel>, key: string) => {
+          if (row._total || !(Number(row[key]) > 0)) return null;
+          const p = warnaKolom.get(key);
+          if (p)
+            return { fillColor: p.latar.slice(1), fontColor: p.teks.slice(1) };
+          return kunciSorot.has(key)
             ? { fillColor: "FDB5D3", fontColor: "FF0000" }
-            : null,
+            : null;
+        },
       },
     ]);
     toast.success("Berhasil export data.");

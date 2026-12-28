@@ -3,15 +3,15 @@ import { ref, computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { formatTanggal } from "@/utils/dateFormat";
 import {
-  monitoringJadwalKirimMmtService,
-  type MonitoringJadwalKirimMmtRow,
+  monitoringKirimanMmtService,
+  type MonitoringKirimanMmtRow,
 } from "@/services/laporan/mmt/monitoringJadwalKirimMmtService";
 import { IconPrinter, IconX } from "@tabler/icons-vue";
 
 const route = useRoute();
 const isLoaded = ref(false);
 const isError = ref(false);
-const rows = ref<MonitoringJadwalKirimMmtRow[]>([]);
+const rows = ref<MonitoringKirimanMmtRow[]>([]);
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const getLocalDate = () => {
@@ -39,52 +39,36 @@ const fmtNum = (v: number | undefined, dec = 0) => {
   }).format(Number(v) || 0);
 };
 
-const totals = computed(() => {
-  return rows.value.reduce(
-    (acc, r: any) => {
-      acc.jumlah += Number(r.Jumlah || 0);
-      acc.meter += Number(r.Jumlah_Meter || 0);
-      acc.realisasi += Number(r.Realisasi || 0);
-      acc.selisih += Number(r.Selisih_Jumlah || 0);
-      acc.koli += Number(r.Koli || 0);
-      acc.luar += Number(r.JmlCetakLuar || 0);
-      return acc;
-    },
-    { jumlah: 0, meter: 0, realisasi: 0, selisih: 0, koli: 0, luar: 0 },
-  );
-});
+const KOLOM_TOTAL = [
+  "Order_Pcs",
+  "Order_Meter",
+  "Dijadwalkan_Pcs",
+  "Dijadwalkan_Meter",
+  "Dijadwalkan_Koli",
+  "Dikirim_Pcs",
+  "Dikirim_Meter",
+  "Dikirim_Koli",
+  "Kurang_Pcs",
+  "Kurang_Meter",
+  "Kurang_Koli",
+] as const;
+const desimal = (k: string) => (k.endsWith("Meter") ? 2 : 0);
+const totals = computed(() =>
+  KOLOM_TOTAL.map((k) => ({
+    k,
+    nilai: rows.value.reduce((a, r) => a + r[k], 0),
+  })),
+);
 
 const handlePrint = () => window.print();
 const handleClose = () => window.close();
 
 onMounted(async () => {
   try {
-    const raw = await monitoringJadwalKirimMmtService.getReport({
+    rows.value = await monitoringKirimanMmtService.getReport({
       startDate,
       endDate,
     });
-    rows.value = raw.map((r: any) => ({
-      ...r,
-      Nomor: r.Nomor || "-",
-      Gudang: r.Nama_Gudang || r.Gudang || "-",
-      Tanggal: r.Tanggal || "",
-      No_SPK: r.No_SPK || "-",
-      Nama_Spk: r.Nama_Spk || "-",
-      Panjang: Number(r.Panjang || 0),
-      Lebar: Number(r.Lebar || 0),
-      Kain: r.Kain || "-",
-      Jumlah: Number(r.Jumlah || 0),
-      Jumlah_Meter: Number(r.Jumlah_Meter || 0),
-      Koli: Number(r.Koli || 0),
-      Realisasi: Number(r.Realisasi || 0),
-      Koli_Realisasi: Number(r.Koli_Realisasi || 0),
-      Selisih_Jumlah: Number(r.Selisih_Jumlah || 0),
-      Selisih_Koli: Number(r.Selisih_Koli || 0),
-      JmlCetakLuar: Number(r.JmlCetakLuar || 0),
-      Sup: r.sup_nama || r.Sup || "-",
-      usr_create: r.usr_create || "-",
-      details: Array.isArray(r.details) ? r.details : [],
-    }));
     isLoaded.value = true;
   } catch {
     isError.value = true;
@@ -94,7 +78,7 @@ onMounted(async () => {
 
 <template>
   <div v-if="isError" class="loading-state text-error">
-    Gagal memuat data laporan monitoring jadwal kirim MMT.
+    Gagal memuat data laporan monitoring kiriman MMT.
   </div>
   <div v-else-if="!isLoaded" class="loading-state">
     Mempersiapkan dokumen cetak...
@@ -113,7 +97,7 @@ onMounted(async () => {
 
     <div class="print-page">
       <div class="report-header">
-        <div class="report-title">LAPORAN JADWAL KIRIM GUDANG (WH-010)</div>
+        <div class="report-title">LAPORAN REKAPITULASI JADWAL & KIRIMAN SPK</div>
         <div class="report-sub">
           Periode: {{ formatTanggal(startDate) }} s.d. {{ formatTanggal(endDate) }}
         </div>
@@ -124,103 +108,53 @@ onMounted(async () => {
         <thead>
           <tr>
             <th rowspan="2" style="width: 30px">No</th>
-            <th rowspan="2">No. Kirim</th>
-            <th rowspan="2">No. SPK</th>
+            <th rowspan="2">SPK</th>
             <th rowspan="2">Nama SPK</th>
-            <th rowspan="2">Tanggal</th>
-            <th rowspan="2">Gudang</th>
-            <th rowspan="2">Kain</th>
             <th colspan="2">Ukuran</th>
             <th colspan="2">Order</th>
-            <th colspan="2">Pengiriman</th>
-            <th rowspan="2">Koli</th>
-            <th rowspan="2">Ctk Luar</th>
-            <th rowspan="2">Supplier</th>
-            <th rowspan="2">User</th>
+            <th colspan="3">Dijadwalkan</th>
+            <th colspan="3">Dikirim (SJ Approved)</th>
+            <th colspan="3">Kurang Kirim</th>
           </tr>
           <tr>
-            <th>P</th>
-            <th>L</th>
-            <th>PCS</th>
-            <th>Mtr</th>
-            <th>Realisasi</th>
-            <th>Selisih</th>
+            <th>Panjang</th>
+            <th>Lebar</th>
+            <th>Pcs</th>
+            <th>Meter</th>
+            <th>Pcs</th>
+            <th>Meter</th>
+            <th>Koli</th>
+            <th>Pcs</th>
+            <th>Meter</th>
+            <th>Koli</th>
+            <th>Pcs</th>
+            <th>Meter</th>
+            <th>Koli</th>
           </tr>
         </thead>
         <tbody>
-          <template v-for="(r, idx) in rows" :key="idx">
-            <tr class="master-row">
-              <td class="text-center">{{ idx + 1 }}</td>
-              <td class="text-bold">{{ r.Nomor }}</td>
-              <td class="text-bold">{{ r.No_SPK }}</td>
-              <td>{{ r.Nama_Spk }}</td>
-              <td class="text-center">{{ r.Tanggal ? formatTanggal(r.Tanggal) : '-' }}</td>
-              <td>{{ r.Gudang }}</td>
-              <td>{{ r.Kain }}</td>
-              <td class="text-right">{{ fmtNum(r.Panjang, 2) }}</td>
-              <td class="text-right">{{ fmtNum(r.Lebar, 2) }}</td>
-              <td class="text-right text-bold">{{ fmtNum(r.Jumlah) }}</td>
-              <td class="text-right">{{ fmtNum(r.Jumlah_Meter, 2) }}</td>
-              <td class="text-right text-bold">{{ fmtNum(r.Realisasi) }}</td>
-              <td
-                class="text-right text-bold"
-                :class="{ 'text-red': (r.Selisih_Jumlah || 0) < 0 }"
-              >
-                {{ fmtNum(r.Selisih_Jumlah) }}
-              </td>
-              <td class="text-right">{{ fmtNum(r.Koli) }}</td>
-              <td class="text-right">{{ fmtNum(r.JmlCetakLuar) }}</td>
-              <td>{{ r.Sup }}</td>
-              <td class="text-center">{{ r.usr_create }}</td>
-            </tr>
-            <!-- Detail Rincian Kiriman (Jika ada) -->
-            <tr v-if="r.details && r.details.length > 0" class="detail-nested-row">
-              <td></td>
-              <td colspan="16" class="pa-1">
-                <table class="detail-sub-table">
-                  <thead>
-                    <tr>
-                      <th style="width: 40px">Urut</th>
-                      <th>Kota</th>
-                      <th>Uraian / Ukuran</th>
-                      <th>Size</th>
-                      <th>Jumlah</th>
-                      <th>Koli</th>
-                      <th>Jam Ready</th>
-                      <th>No. SJ</th>
-                      <th>Realisasi</th>
-                      <th>Ekspedisi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="(dtl, didx) in r.details" :key="didx">
-                      <td class="text-center">{{ dtl.No_urut }}</td>
-                      <td>{{ dtl.Kota }}</td>
-                      <td>{{ dtl.Uraian }}</td>
-                      <td class="text-center">{{ dtl.Size }}</td>
-                      <td class="text-right">{{ fmtNum(dtl.Jumlah) }}</td>
-                      <td class="text-right">{{ fmtNum(dtl.Koli) }}</td>
-                      <td class="text-center">{{ dtl['Jam Brg Ready'] || '-' }}</td>
-                      <td class="text-center">{{ dtl['Nomor SJ'] || '-' }}</td>
-                      <td class="text-right">{{ fmtNum(dtl['Realisasi Kirim']) }}</td>
-                      <td>{{ dtl.Expedisi || '-' }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </td>
-            </tr>
-          </template>
+          <tr v-for="(r, idx) in rows" :key="r.SPK">
+            <td class="text-center">{{ idx + 1 }}</td>
+            <td class="text-bold">{{ r.SPK }}</td>
+            <td>{{ r.Nama_SPK || "-" }}</td>
+            <td class="text-right">{{ fmtNum(r.Panjang, 2) }}</td>
+            <td class="text-right">{{ fmtNum(r.Lebar, 2) }}</td>
+            <td
+              v-for="k in KOLOM_TOTAL"
+              :key="k"
+              class="text-right"
+              :class="{ 'text-red': k.startsWith('Kurang') }"
+            >
+              {{ fmtNum(r[k], desimal(k)) }}
+            </td>
+          </tr>
         </tbody>
         <tfoot>
           <tr class="tfoot-row">
-            <td colspan="9" class="text-right text-bold">TOTAL:</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.jumlah) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.meter, 2) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.realisasi) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.selisih) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.koli) }}</td>
-            <td class="text-right text-bold">{{ fmtNum(totals.luar) }}</td>
-            <td colspan="2"></td>
+            <td colspan="5" class="text-right text-bold">TOTAL ({{ fmtNum(rows.length) }} SPK):</td>
+            <td v-for="t in totals" :key="t.k" class="text-right text-bold">
+              {{ fmtNum(t.nilai, desimal(t.k)) }}
+            </td>
           </tr>
         </tfoot>
       </table>
@@ -301,27 +235,6 @@ onMounted(async () => {
   background: #f0f0f0;
   font-weight: bold;
   text-align: center;
-}
-.master-row {
-  background: #fff;
-}
-.detail-nested-row td {
-  background: #f9f9f9;
-  padding: 4px 6px;
-}
-.detail-sub-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 9px;
-  background: white;
-}
-.detail-sub-table th,
-.detail-sub-table td {
-  border: 1px solid #bbb;
-  padding: 2px 4px;
-}
-.detail-sub-table th {
-  background: #e0f2f1;
 }
 .tfoot-row td {
   background: #f4f4f4;

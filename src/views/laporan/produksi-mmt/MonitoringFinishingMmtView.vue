@@ -7,21 +7,15 @@ import type {
   LaporanTableApi,
 } from "@/components/laporan/laporanTypes";
 import SpkPreviewDialog from "@/components/laporan/SpkPreviewDialog.vue";
-import PerusahaanSearchModal from "@/components/lookups/PerusahaanSearchModal.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { formatTanggal } from "@/utils/dateFormat";
-import { IconPrinter, IconSearch, IconX, IconInfoCircle } from "@tabler/icons-vue";
+import { IconPrinter } from "@tabler/icons-vue";
 import {
   monitoringFinishingMmtService,
   type MonitoringFinishingMmtRow,
 } from "@/services/laporan/mmt/monitoringFinishingMmtService";
 
 const toast = useToast();
-
-interface PerusahaanPilihan {
-  perush_kode: string;
-  perush_nama: string;
-}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) =>
@@ -31,34 +25,15 @@ const sekarang = new Date();
 const filterState = ref({
   dtAwal: ymd(new Date(sekarang.getFullYear(), sekarang.getMonth(), 1)),
   dtAkhir: ymd(sekarang),
-  perusahaanKode: "",
-  perusahaanNama: "",
 });
-const showPerusahaan = ref(false);
 
 const selectedSpk = ref("");
 const showSpkPreview = ref(false);
 
-const onPerusahaanDipilih = (p: PerusahaanPilihan) => {
-  filterState.value = {
-    ...filterState.value,
-    perusahaanKode: p.perush_kode,
-    perusahaanNama: p.perush_nama,
-  };
-};
-
-const kosongkanPerusahaan = () => {
-  filterState.value = {
-    ...filterState.value,
-    perusahaanKode: "",
-    perusahaanNama: "",
-  };
-};
-
 const periodeTampil = ref({ awal: "", akhir: "" });
 
 const muatData = async (): Promise<MonitoringFinishingMmtRow[]> => {
-  const { dtAwal, dtAkhir, perusahaanKode } = filterState.value;
+  const { dtAwal, dtAkhir } = filterState.value;
   if (!dtAwal || !dtAkhir) {
     toast.warning("Periode tanggal harus diisi.");
     return [];
@@ -68,43 +43,12 @@ const muatData = async (): Promise<MonitoringFinishingMmtRow[]> => {
     return [];
   }
 
-  const raw = await monitoringFinishingMmtService.getReport({
+  const data = await monitoringFinishingMmtService.getReport({
     startDate: dtAwal,
     endDate: dtAkhir,
   });
 
   periodeTampil.value = { awal: dtAwal, akhir: dtAkhir };
-
-  let data = raw.map((r: any) => ({
-    ...r,
-    spk_perush_kode: r.spk_perush_kode || "-",
-    spk_tanggal: r.spk_tanggal || "",
-    spk_dateline: r.spk_dateline || "",
-    spk_nomor: r.spk_nomor || "",
-    spk_nama: r.spk_nama || "-",
-    spk_panjang: Number(r.spk_panjang || 0),
-    spk_lebar: Number(r.spk_lebar || 0),
-    spk_jumlah: Number(r.spk_jumlah || 0),
-    order_meter: Number(r.order_meter || 0),
-    spk_kain: r.spk_kain || "-",
-    jmlseaming: Number(r.jmlseaming || 0),
-    jmlmataayam: Number(r.jmlmataayam || 0),
-    jmlcoly: Number(r.jmlcoly || 0),
-    cetak_luar: Number(r.cetak_luar || 0),
-    jmlkurang: Number(r.jmlkurang || 0),
-    sisa_seaming: Number(r.sisa_seaming || 0),
-    sisa_mataayam: Number(r.sisa_mataayam || 0),
-    sisa_coly: Number(r.sisa_coly || 0),
-    Tanggal_LHK: r.Tanggal_LHK || "-",
-  }));
-
-  if (perusahaanKode) {
-    const k = perusahaanKode.toLowerCase();
-    data = data.filter((d: any) =>
-      String(d.spk_perush_kode).toLowerCase().includes(k),
-    );
-  }
-
   return data;
 };
 
@@ -117,116 +61,44 @@ const { items, isLoading, canExport, fetchData } =
 
 onMounted(() => fetchData());
 
+// Warna sel sama dengan sistem lama: hasil selesai hijau toska, kekurangan merah
+const SUDAH = { latar: "#E0F2F1", teks: "#00695C" };
+const KURANG = { latar: "#FFEBEE", teks: "#C62828" };
+
+// Kolom mengikuti "Laporan Monitoring Finishing" di sistem MMT lama
 const kolom: LaporanKolom[] = [
-  { key: "spk_perush_kode", title: "Perusahaan", width: 110, excelWidth: 15 },
+  { key: "spk_perush_kode", title: "Perush", width: 90, excelWidth: 15, align: "center", sticky: "left" },
   { key: "spk_tanggal", title: "Tgl SPK", width: 95, tipe: "date" },
-  { key: "spk_dateline", title: "Deadline", width: 95, tipe: "date" },
+  { key: "spk_dateline", title: "Deadline", width: 95, tipe: "date", warnaTetap: "#c62828" },
   { key: "spk_nama", title: "Nama Order", width: 240, excelWidth: 40 },
   { key: "spk_panjang", title: "Panjang", group: "Ukuran", width: 75, tipe: "number" },
   { key: "spk_lebar", title: "Lebar", group: "Ukuran", width: 75, tipe: "number" },
-  { key: "spk_nomor", title: "No SPK", width: 130, excelWidth: 18 },
-  {
-    key: "spk_jumlah",
-    title: "PCS",
-    group: "Order SPK",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "order_meter",
-    title: "Meter",
-    group: "Order SPK",
-    width: 85,
-    tipe: "number",
-    total: true,
-  },
-  { key: "spk_kain", title: "Bahan", width: 120 },
-  {
-    key: "jmlseaming",
-    title: "Seaming",
-    group: "Hasil Selesai",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "jmlmataayam",
-    title: "Mata Ayam",
-    group: "Hasil Selesai",
-    width: 80,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "jmlcoly",
-    title: "Coly",
-    group: "Hasil Selesai",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "cetak_luar",
-    title: "Eksternal",
-    group: "Hasil Selesai",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "jmlkurang",
-    title: "Kurang",
-    width: 80,
-    tipe: "number",
-    total: true,
-    sorotPositif: true,
-    negativeRed: true,
-  },
-  {
-    key: "sisa_seaming",
-    title: "Seaming",
-    group: "Sisa Finishing",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "sisa_mataayam",
-    title: "Mata Ayam",
-    group: "Sisa Finishing",
-    width: 80,
-    tipe: "number",
-    total: true,
-  },
-  {
-    key: "sisa_coly",
-    title: "Coly",
-    group: "Sisa Finishing",
-    width: 75,
-    tipe: "number",
-    total: true,
-  },
-  { key: "Tanggal_LHK", title: "Tgl LHK", width: 95, tipe: "date" },
+  { key: "spk_nomor", title: "No SPK", width: 140, excelWidth: 18, link: true },
+  { key: "spk_kain", title: "Jenis Kain", width: 140 },
+  { key: "spk_jumlah", title: "Qty", group: "Order SPK", width: 75, tipe: "number", total: true },
+  { key: "order_meter", title: "Mtr", group: "Order SPK", width: 85, tipe: "number", total: true },
+  { key: "jmlseaming", title: "Seaming", group: "Hasil Finishing", width: 80, tipe: "number", total: true, warnaPositif: SUDAH },
+  { key: "jmlmataayam", title: "M. Ayam", group: "Hasil Finishing", width: 80, tipe: "number", total: true, warnaPositif: SUDAH },
+  { key: "jmlcoly", title: "Coly", group: "Hasil Finishing", width: 75, tipe: "number", total: true, warnaPositif: SUDAH },
+  { key: "k_seaming", title: "K. Seam", group: "Sisa Kekurangan", width: 80, tipe: "number", total: true, warnaPositif: KURANG },
+  { key: "k_mataayam", title: "K. Ayam", group: "Sisa Kekurangan", width: 80, tipe: "number", total: true, warnaPositif: KURANG },
+  { key: "k_coly", title: "K. Coly", group: "Sisa Kekurangan", width: 75, tipe: "number", total: true, warnaPositif: KURANG },
+  { key: "cetak_luar", title: "Cetak Luar", width: 95, tipe: "number", total: true },
 ];
 
 const tableRef = ref<LaporanTableApi | null>(null);
 
-const onRowDblClick = (row: MonitoringFinishingMmtRow) => {
+const onCellClick = (row: MonitoringFinishingMmtRow, key: string) => {
   const spk = (row.spk_nomor || "").trim();
-  if (spk && spk !== "-") {
+  if (key === "spk_nomor" && spk && spk !== "-") {
     selectedSpk.value = spk;
     showSpkPreview.value = true;
   }
 };
 
 const bukaPrint = () => {
-  const { dtAwal, dtAkhir, perusahaanKode } = filterState.value;
-  const p = new URLSearchParams({
-    startDate: dtAwal,
-    endDate: dtAkhir,
-    ...(perusahaanKode ? { perusahaan: perusahaanKode } : {}),
-  });
+  const { dtAwal, dtAkhir } = filterState.value;
+  const p = new URLSearchParams({ startDate: dtAwal, endDate: dtAkhir });
   window.open(
     `/laporan/produksi-mmt/monitoring-finishing/print?${p.toString()}`,
     "_blank",
@@ -266,11 +138,11 @@ const onExport = () => {
     :is-loading="isLoading"
     :can-export="canExport"
     row-key="spk_nomor"
-    search-placeholder="Cari SPK, perusahaan, order..."
+    search-placeholder="Cari No. SPK, Nama Order, Perusahaan..."
     satuan="spk"
     @refresh="fetchData"
     @export="onExport"
-    @row-dblclick="onRowDblClick"
+    @cell-click="onCellClick"
   >
     <template #extra-actions>
       <button
@@ -291,50 +163,6 @@ const onExport = () => {
         <span class="f-sep">s/d</span>
         <input v-model="filterState.dtAkhir" type="date" class="f-inp" />
       </div>
-
-      <div class="f-group">
-        <span class="f-label">Perusahaan</span>
-        <input
-          :value="filterState.perusahaanKode"
-          readonly
-          class="f-inp f-kode"
-          placeholder="SEMUA"
-          @click="showPerusahaan = true"
-        />
-        <button
-          type="button"
-          class="f-ic"
-          title="Pilih perusahaan"
-          @click="showPerusahaan = true"
-        >
-          <IconSearch :size="14" :stroke-width="1.8" />
-        </button>
-        <input
-          :value="filterState.perusahaanNama"
-          readonly
-          class="f-inp f-nama"
-          placeholder="Semua Perusahaan"
-        />
-        <button
-          v-if="filterState.perusahaanKode"
-          type="button"
-          class="f-ic"
-          title="Kosongkan perusahaan"
-          @click="kosongkanPerusahaan"
-        >
-          <IconX :size="14" :stroke-width="1.8" />
-        </button>
-      </div>
-
-      <div class="d-flex align-center text-grey-darken-1 ga-1 ml-2" style="font-size: 11px">
-        <IconInfoCircle :size="14" class="text-info" />
-        <span>Double-click baris untuk preview SPK.</span>
-      </div>
-
-      <PerusahaanSearchModal
-        v-model="showPerusahaan"
-        @selected="onPerusahaanDipilih"
-      />
     </template>
   </LaporanTable>
 
@@ -368,28 +196,6 @@ const onExport = () => {
   font-size: 11px;
   background: white;
   outline: none;
-}
-.f-kode {
-  width: 75px;
-  cursor: pointer;
-}
-.f-nama {
-  width: 170px;
-}
-.f-ic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  background: #f5f5f5;
-  cursor: pointer;
-  color: #444;
-}
-.f-ic:hover {
-  background: #e9e9e9;
 }
 .lap-btn {
   display: inline-flex;

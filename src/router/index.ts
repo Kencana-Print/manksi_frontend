@@ -8476,7 +8476,7 @@ const router = createRouter({
       component: () =>
         import("@/views/laporan/produksi-mmt/MonitoringJadwalKirimMmtView.vue"),
       meta: {
-        title: "Jadwal Kirim MMT (WH-010)",
+        title: "Monitoring Kiriman MMT",
         layout: "DefaultLayout",
         requiresAuth: true,
         menuId: "5558",
@@ -8488,7 +8488,7 @@ const router = createRouter({
       component: () =>
         import("@/views/laporan/produksi-mmt/MonitoringJadwalKirimMmtPrintView.vue"),
       meta: {
-        title: "Cetak Jadwal Kirim MMT (WH-010)",
+        title: "Cetak Monitoring Kiriman MMT",
         layout: "BlankLayout",
         requiresAuth: true,
         menuId: "5558",
