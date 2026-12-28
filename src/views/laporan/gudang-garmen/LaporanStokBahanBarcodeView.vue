@@ -90,6 +90,7 @@ const semuaHeaders = [
   { title: "IN", key: "Masuk_In", width: "100px", align: "right" },
   { title: "OUT", key: "Keluar_Out", width: "100px", align: "right" },
   { title: "STOK", key: "Stok", width: "100px", align: "right" },
+  { title: "JML ROLL", key: "JumlahRoll", width: "90px", align: "right" },
   {
     title: "SO BELUM REALISASI",
     key: "SoBelumRealisasi",
@@ -293,6 +294,13 @@ const onExport = async () => {
         numFmt: "#,##0",
       },
       {
+        header: "Jml Roll",
+        key: "JumlahRoll",
+        width: 10,
+        align: "right",
+        numFmt: "#,##0",
+      },
+      {
         header: "SO Belum Realisasi",
         key: "SoBelumRealisasi",
         width: 18,
@@ -322,6 +330,7 @@ const onExport = async () => {
       Masuk_In: Number(it.Masuk_In) || 0,
       Keluar_Out: Number(it.Keluar_Out) || 0,
       Stok: Number(it.Stok) || 0,
+      JumlahRoll: Number(it.JumlahRoll) || 0,
       SoBelumRealisasi: Number(it.SoBelumRealisasi) || 0,
       PoBelumBpb: Number(it.PoBelumBpb) || 0,
     }));
@@ -356,6 +365,7 @@ interface MasterRow {
   Masuk_In: number;
   Keluar_Out: number;
   Stok: number;
+  JumlahRoll: number;
   SoBelumRealisasi: number;
   PoBelumBpb: number;
 }
@@ -476,6 +486,13 @@ const onExportDetail = async () => {
         numFmt: "#,##0",
       },
       {
+        header: "Jml Roll",
+        key: "JumlahRoll",
+        width: 10,
+        align: "right",
+        numFmt: "#,##0",
+      },
+      {
         header: "SO Belum Realisasi",
         key: "SoBelumRealisasi",
         width: 18,
@@ -506,6 +523,7 @@ const onExportDetail = async () => {
       Masuk_In: Number(m.Masuk_In) || 0,
       Keluar_Out: Number(m.Keluar_Out) || 0,
       Stok: Number(m.Stok) || 0,
+      JumlahRoll: Number(m.JumlahRoll) || 0,
       SoBelumRealisasi: Number(m.SoBelumRealisasi) || 0,
       PoBelumBpb: Number(m.PoBelumBpb) || 0,
     });
@@ -722,6 +740,9 @@ const onExportDetail = async () => {
       fmtNum(item.Keluar_Out)
     }}</template>
     <template #item.Stok="{ item }">{{ fmtNum(item.Stok) }}</template>
+    <template #item.JumlahRoll="{ item }">{{
+      fmtNum(item.JumlahRoll)
+    }}</template>
     <template #item.SoBelumRealisasi="{ item }">
       <span
         :class="{ 'text-so-outstanding': Number(item.SoBelumRealisasi) > 0 }"
