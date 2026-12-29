@@ -387,6 +387,7 @@ const getNamaGudangProduksi = (kode: string) => {
   if (kode === "GP015") return "GD POTONG P1";
   if (kode === "GP001") return "GD POTONG P4";
   if (kode === "GPM") return "GUDANG PRODUKSI MMT";
+  if (kode === "WH-16") return "GUDANG UTAMA MMT";
   return "GUDANG PRODUKSI";
 };
 
