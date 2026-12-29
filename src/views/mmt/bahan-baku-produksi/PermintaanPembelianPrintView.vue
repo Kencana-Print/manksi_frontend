@@ -1,300 +1,254 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick, watch, computed } from "vue";
+import { ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import api from "@/services/api";
 
-interface PengajuanDetail {
-  No: number | string;
-  SPK: string;
-  Jenis: string;
-  Keterangan: string;
-  Satuan: string;
-  QTY: number | string;
-}
-
-interface PengajuanPrintData {
+interface PrintData {
   NoPengajuan: string;
   Tanggal: string;
-  Kepada: string;
+  Gudang: string;
   JenisPengajuan: string;
   Priority: string;
   Keterangan: string;
-  Details: PengajuanDetail[];
-  Dibuat: string;
-  Diketahui: string;
-  Status_Acc: string;
+  Details: {
+    Kode: string;
+    Nama: string;
+    Panjang: number | string | null;
+    Lebar: number | string | null;
+    Satuan: string;
+    QTY: number | string;
+    Keterangan: string;
+    SPK: string;
+    SpkNama: string;
+  }[];
 }
 
 const route = useRoute();
-const printData = ref<PengajuanPrintData | null>(null);
+const data = ref<PrintData | null>(null);
 const isLoading = ref(true);
 
-const filteredDetails = computed(() => {
-  if (!printData.value || !Array.isArray(printData.value.Details)) return [];
-  return printData.value.Details.map((item, index) => ({
-    ...item,
-    No: index + 1,
-  }));
-});
+const fmtUkuran = (v: number | string | null | undefined) =>
+  v === null || v === undefined || v === ""
+    ? ""
+    : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-const fetchPrintData = async (nomor: string) => {
-  isLoading.value = true;
+onMounted(async () => {
+  const nomor = String(route.params.nomor);
   try {
-    const response = await api.get(
-      `/mmt/bahan-baku-produksi/permintaan-pembelian/print/${encodeURIComponent(nomor)}`
+    const res = await api.get(
+      `/mmt/bahan-baku-produksi/permintaan-pembelian/print/${encodeURIComponent(nomor)}`,
     );
-    printData.value = response.data;
-    document.title = `Cetak Permintaan Pembelian - ${nomor}`;
-  } catch (error) {
-    console.error("Gagal memuat data cetak pengajuan:", error);
+    data.value = res.data;
+    document.title = `Cetak Permintaan Pembelian Bahan - ${nomor}`;
+
+    // Trigger print otomatis setelah DOM dirender
+    setTimeout(() => {
+      window.print();
+    }, 500);
+  } catch (error: any) {
+    alert(error.response?.data?.message || "Gagal memuat data cetak.");
   } finally {
     isLoading.value = false;
   }
-};
-
-watch(isLoading, (newValue) => {
-  if (newValue === false && printData.value) {
-    nextTick(() => {
-      setTimeout(() => {
-        window.print();
-      }, 600);
-    });
-  }
-});
-
-onMounted(() => {
-  const nomor = route.params.nomor as string;
-  if (nomor) fetchPrintData(nomor);
 });
 </script>
 
 <template>
-  <div class="pp-print-container">
-    <div v-if="isLoading" class="text-center pt-10">Memuat data cetak...</div>
-
-    <div v-else-if="printData" class="pp-page">
-      <h2 class="form-title">FORM PERMINTAAN PEMBELIAN (PERSIAPAN)</h2>
-
-      <div class="header-info">
-        <div class="left-column">
-          <div class="info-row">
-            <span class="label">NO. PERMINTAAN PEMBELIAN</span>
-            <span class="value">: {{ printData.NoPengajuan }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">TANGGAL</span>
-            <span class="value">: {{ printData.Tanggal }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">JENIS</span>
-            <span class="value">: {{ printData.JenisPengajuan }}</span>
-          </div>
-        </div>
-
-        <div class="right-column">
-          <div class="info-row">
-            <span class="label">PRIORITY</span>
-            <span class="value">: {{ printData.Priority }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">DITUJUKAN KE</span>
-            <span class="value">: {{ printData.Kepada || '-' }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">KETERANGAN</span>
-            <span class="value">: {{ printData.Keterangan || '-' }}</span>
-          </div>
+  <div v-if="isLoading" class="pa-4 text-center">Memuat dokumen...</div>
+  <div v-else-if="data" class="print-container">
+    <!-- Dua rangkap atas-bawah -->
+    <div v-for="copy in 2" :key="copy" class="print-block">
+      <div class="header-area">
+        <div class="doc-title">PERMINTAAN PEMBELIAN BAHAN</div>
+        <div class="logo-area">
+          <img src="/logo.png" alt="Kencana Print" style="height: 30px" />
         </div>
       </div>
 
-      <div class="items-table-wrapper">
-        <table class="items-table">
-          <thead>
-            <tr>
-              <th style="width: 5%">NO</th>
-              <th style="width: 18%">NO SPK</th>
-              <th style="width: 40%">NAMA BAHAN / BARANG</th>
-              <th style="width: 10%" class="text-right">QTY</th>
-              <th style="width: 10%" class="text-center">SATUAN</th>
-              <th style="width: 17%">KETERANGAN</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(item, index) in filteredDetails"
-              :key="'item-' + index"
-            >
-              <td class="text-center">{{ item.No }}</td>
-              <td class="text-center">{{ item.SPK || '-' }}</td>
-              <td>{{ item.Jenis }}</td>
-              <td class="text-right font-weight-bold">{{ item.QTY }}</td>
-              <td class="text-center">{{ item.Satuan }}</td>
-              <td>{{ item.Keterangan || '-' }}</td>
-            </tr>
-            <tr
-              v-for="i in Math.max(0, 6 - filteredDetails.length)"
-              :key="'empty-' + i"
-              class="empty-row"
-            >
-              <td>&nbsp;</td>
-              <td></td>
-              <td></td>
-              <td></td>
-              <td></td>
-              <td></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <table class="info-table">
+        <tr>
+          <td width="90">No.Permintaan</td>
+          <td width="10">:</td>
+          <td width="200">{{ data.NoPengajuan }}</td>
+          <td width="60">Gudang</td>
+          <td width="10">:</td>
+          <td>{{ data.Gudang }}</td>
+        </tr>
+        <tr>
+          <td>Tanggal</td>
+          <td>:</td>
+          <td>{{ data.Tanggal }}</td>
+          <td>Jenis</td>
+          <td>:</td>
+          <td>{{ data.JenisPengajuan }}</td>
+        </tr>
+        <tr>
+          <td>Keterangan</td>
+          <td>:</td>
+          <td>{{ data.Keterangan }}</td>
+          <td>Priority</td>
+          <td>:</td>
+          <td>{{ data.Priority }}</td>
+        </tr>
+      </table>
 
-      <div class="signature-footer">
-        <div class="signature-box">
-          <div class="signature-label">Pemohon,</div>
-          <div class="spacer"></div>
-          <div class="signer-name">{{ printData.Dibuat }}</div>
-          <div class="signer-role">Staff / User</div>
+      <table class="detail-table">
+        <thead>
+          <tr>
+            <th width="30">No</th>
+            <th width="100">Kode</th>
+            <th>Nama</th>
+            <th width="45" class="tr">Panjang</th>
+            <th width="45" class="tr">Lebar</th>
+            <th width="50">Satuan</th>
+            <th width="70" class="tr">Jumlah</th>
+            <th width="120">Keterangan</th>
+            <th width="130">SPK</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(item, i) in data.Details" :key="i">
+            <td class="tc">{{ Number(i) + 1 }}</td>
+            <td>{{ item.Kode }}</td>
+            <td>{{ item.Nama }}</td>
+            <td class="tr">{{ fmtUkuran(item.Panjang) }}</td>
+            <td class="tr">{{ fmtUkuran(item.Lebar) }}</td>
+            <td class="tc">{{ item.Satuan }}</td>
+            <td class="tr fw">{{ fmtUkuran(item.QTY) }}</td>
+            <td>{{ item.Keterangan }}</td>
+            <td>
+              {{ item.SPK }}
+              <div class="spk-nama">{{ item.SpkNama }}</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="spacer"></div>
+
+      <div class="ttd-area">
+        <div class="ttd-box">
+          <div class="ttd-title">Pemohon,</div>
+          <div class="ttd-sign">(........................)</div>
+          <div class="ttd-name">Admin Gudang</div>
         </div>
-
-        <div class="signature-box">
-          <div class="signature-label">Mengetahui,</div>
-          <div class="spacer"></div>
-          <div class="signer-name">{{ printData.Diketahui }}</div>
-          <div class="signer-role">
-            {{ printData.Status_Acc === 'Y' ? 'SPV / Manager (ACC)' : 'SPV / Manager' }}
-          </div>
+        <div class="ttd-box">
+          <div class="ttd-title">Mengetahui,</div>
+          <div class="ttd-sign">(........................)</div>
+          <div class="ttd-name">Kepala Gudang</div>
         </div>
       </div>
-    </div>
-
-    <div v-else class="text-center pt-10 text-grey">
-      Data Permintaan Pembelian tidak ditemukan.
     </div>
   </div>
 </template>
 
 <style scoped>
-.pp-print-container {
-  width: 100%;
-  min-height: 100vh;
-  background-color: #fff;
-  font-family: Arial, Helvetica, sans-serif;
-  color: #000;
-  padding: 20px;
-  box-sizing: border-box;
+@media print {
+  @page {
+    margin: 10mm;
+    size: A4 portrait;
+  }
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }
 
-.pp-page {
-  max-width: 800px;
+.print-container {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  color: #000;
+  background: white;
+  width: 100%;
+  max-width: 210mm;
   margin: 0 auto;
 }
 
-.form-title {
-  text-align: center;
-  font-size: 15px;
-  font-weight: bold;
-  text-decoration: underline;
-  margin-bottom: 20px;
-}
-
-.header-info {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 14px;
-  font-size: 11px;
-}
-
-.left-column,
-.right-column {
-  width: 48%;
-}
-
-.info-row {
-  display: flex;
-  margin-bottom: 4px;
-}
-
-.label {
-  width: 110px;
-  font-weight: 600;
-}
-
-.value {
-  flex: 1;
-}
-
-.items-table-wrapper {
-  margin-bottom: 30px;
-}
-
-.items-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11px;
-}
-
-.items-table th,
-.items-table td {
-  border: 1px solid #000;
-  padding: 5px 6px;
-}
-
-.items-table th {
-  background-color: #f2f2f2;
-  font-weight: bold;
-  text-align: center;
-}
-
-.text-center {
-  text-align: center;
-}
-
-.text-right {
-  text-align: right;
-}
-
-.font-weight-bold {
-  font-weight: bold;
-}
-
-.signature-footer {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 40px;
-}
-
-.signature-box {
+.print-block {
+  /* (297mm - 2 x margin 10mm) / 2 = 138.5mm; dibulatkan ke bawah agar tidak melompat halaman */
+  min-height: 138mm;
+  padding: 10mm 15mm;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  width: 160px;
-  font-size: 11px;
+  border-bottom: 1px dashed #ccc;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.print-block:last-child {
+  border-bottom: none;
 }
 
-.signature-label {
+.header-area {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 15px;
+}
+.doc-title {
+  font-size: 16px;
   font-weight: bold;
+  letter-spacing: 1px;
+}
+
+.info-table {
+  width: 100%;
   margin-bottom: 10px;
+  line-height: 1.4;
+}
+.info-table td {
+  vertical-align: top;
+}
+
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 10px;
+}
+.detail-table th,
+.detail-table td {
+  border: 1px solid #000;
+  padding: 4px 6px;
+}
+.detail-table th {
+  text-align: left;
+  background-color: #f5f5f5 !important;
+}
+
+.tc {
+  text-align: center;
+}
+.tr {
+  text-align: right;
+}
+.fw {
+  font-weight: bold;
+}
+.spk-nama {
+  font-size: 9px;
+  color: #444;
 }
 
 .spacer {
-  height: 50px;
+  flex-grow: 1;
 }
 
-.signer-name {
-  font-weight: bold;
-  text-decoration: underline;
+.ttd-area {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20px;
+  border-top: 1px solid #000;
+  padding-top: 10px;
 }
-
-.signer-role {
+.ttd-box {
+  width: 20%;
+  text-align: center;
+}
+.ttd-title {
+  margin-bottom: 40px;
+}
+.ttd-name {
   font-size: 10px;
-}
-
-@media print {
-  @page {
-    size: A4 portrait;
-    margin: 15mm 10mm;
-  }
-  .pp-print-container {
-    padding: 0;
-  }
+  margin-top: 5px;
 }
 </style>

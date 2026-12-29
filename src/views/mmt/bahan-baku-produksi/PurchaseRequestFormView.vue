@@ -211,7 +211,7 @@ const {
                               d.mbd_keterangan ||
                               d.Keterangan ||
                               "",
-                          jumlahPo: Number(d.Jumlah_PO ?? d.mbd_qty_po ?? 0),
+                          jumlahPo: Number(d.Qty_PO ?? 0), // sumber yang sama dengan validasi server
                           jumlahDatang: Number(
                               d.Jumlah_Datang ?? d.mbd_qty_datang ?? 0,
                           ),
@@ -815,7 +815,7 @@ const totalQty = computed(() => {
                             :disabled="
                                 isEditMode || isLocked || !!formData.noMppb
                             "
-                            title="Cari Dokumen Pengajuan Permintaan"
+                            title="Cari Dokumen Permintaan Pembelian"
                         >
                             <IconSearch :size="13" />
                         </button>
