@@ -9,6 +9,7 @@ import TabByDivisi from "./components/TabByDivisi.vue";
 import TabBySales from "./components/TabBySales.vue";
 import TabSalesPerformance from "./components/TabSalesPerformance.vue";
 import TabProyeksi from "./components/TabProyeksi.vue";
+import TabNewCustomer from "./components/TabNewCustomer.vue";
 import { IconFileSpreadsheet, IconRefresh } from "@tabler/icons-vue";
 
 const toast = useToast();
@@ -43,6 +44,7 @@ const byDivisi = ref<any[]>([]);
 const bySales = ref<any[]>([]);
 const salesPerformance = ref<any[]>([]);
 const proyeksi = ref<any[]>([]);
+const newCustomer = ref<any[]>([]);
 
 const fetchData = async () => {
   if (filterState.value.bulanAkhir < filterState.value.bulanAwal) {
@@ -61,6 +63,7 @@ const fetchData = async () => {
     bySales.value = data.bySales || [];
     salesPerformance.value = data.salesPerformance || [];
     proyeksi.value = data.proyeksi || [];
+    newCustomer.value = data.newCustomer || [];
   } catch (e: any) {
     toast.error(e.response?.data?.message || "Gagal memuat data.");
   } finally {
@@ -87,6 +90,7 @@ const TAB_TITLES: Record<string, string> = {
   sales: "LAPORAN TARGET ACHIEVEMENT BY SALES",
   performance: "LAPORAN SALES PERFORMANCE",
   proyeksi: "LAPORAN PROYEKSI SALES",
+  customer: "LAPORAN NEW CUSTOMER",
 };
 
 const BLUE = { argb: "FF1565C0" };
@@ -270,11 +274,11 @@ const buildSalesSheet = (
     ws.getCell(jRow, 2).value = r.Bulan;
     ws.getCell(jRow, 3).value = r.SalKode;
     ws.getCell(jRow, 4).value = r.SalNama;
-    ws.getCell(jRow, 5).value = Number(r.Target) || 0;
+    ws.getCell(jRow, 5).value = r.Target === null ? null : Number(r.Target) || 0;
     ws.getCell(jRow, 5).numFmt = '"Rp"#,##0.00';
     ws.getCell(jRow, 6).value = Number(r.Realisasi) || 0;
     ws.getCell(jRow, 6).numFmt = '"Rp"#,##0.00';
-    ws.getCell(jRow, 7).value = Number(r.Ach) || 0;
+    ws.getCell(jRow, 7).value = r.Target === null ? null : Number(r.Ach) || 0;
     ws.getCell(jRow, 7).numFmt = '0.00"%"';
 
     const isTotal = r.SalNama === "SUB TOTAL" || r.SalNama === "GRAND TOTAL";
@@ -488,6 +492,49 @@ const buildProyeksiSheet = (
   ws.getColumn(3).width = 22;
 };
 
+// ── Tab 5: New Customer ──
+const buildCustomerSheet = (ws: ExcelJS.Worksheet, info: any) => {
+  const cols = [
+    "Nama Customer",
+    "Tgl SO Pertama",
+    "No. SO Pertama",
+    "Nominal SO Pertama",
+    "Jml SO Bulan Itu",
+    "Total Bulan Itu",
+    "Sales / MO",
+    "Dibuat Oleh",
+  ];
+  addCompanyHeader(
+    ws,
+    info.namaPerush,
+    info.alamatPerush,
+    info.telpPerush,
+    TAB_TITLES.customer,
+    periodeLabelBulan(),
+  );
+  cols.forEach((c, i) => (ws.getCell(7, i + 1).value = c));
+  styleHeaderRow(ws, 7, cols.length);
+  newCustomer.value.forEach((r, i) => {
+    const row = ws.getRow(8 + i);
+    row.values = [
+      r.CusNama,
+      r.Tanggal,
+      r.Nomor,
+      Number(r.Nominal) || 0,
+      r.JmlSo,
+      Number(r.TotalBulan) || 0,
+      r.Sales,
+      r.Pembuat,
+    ];
+    for (let c = 1; c <= cols.length; c++) row.getCell(c).border = thinBorder;
+    row.getCell(4).numFmt = '"Rp"#,##0';
+    row.getCell(6).numFmt = '"Rp"#,##0';
+  });
+  [40, 15, 20, 20, 16, 20, 24, 24].forEach(
+    (w, i) => (ws.getColumn(i + 1).width = w),
+  );
+};
+
 // ── Export utama ──
 const isExporting = ref(false);
 const onExport = async () => {
@@ -498,7 +545,9 @@ const onExport = async () => {
         ? bySales.value
         : activeTab.value === "performance"
           ? salesPerformance.value
-          : proyeksi.value;
+          : activeTab.value === "customer"
+            ? newCustomer.value
+            : proyeksi.value;
 
   if (!rows.length) return toast.warning("Tidak ada data untuk diexport.");
   isExporting.value = true;
@@ -512,6 +561,7 @@ const onExport = async () => {
     if (activeTab.value === "divisi") buildDivisiSheet(ws, info);
     else if (activeTab.value === "sales") buildSalesSheet(ws, info);
     else if (activeTab.value === "performance") buildPerformanceSheet(ws, info);
+    else if (activeTab.value === "customer") buildCustomerSheet(ws, info);
     else buildProyeksiSheet(ws, info);
 
     const fileNameMap: Record<string, string> = {
@@ -519,6 +569,7 @@ const onExport = async () => {
       sales: "Target_Achievement_By_Sales",
       performance: "Sales_Performance",
       proyeksi: "Proyeksi_Sales",
+      customer: "New_Customer",
     };
 
     const buf = await wb.xlsx.writeBuffer();
@@ -587,6 +638,7 @@ const onExport = async () => {
       <v-tab value="sales">By Sales</v-tab>
       <v-tab value="performance">Sales Performance</v-tab>
       <v-tab value="proyeksi">Proyeksi</v-tab>
+      <v-tab value="customer">New Customer</v-tab>
     </v-tabs>
 
     <div class="tab-content">
@@ -611,6 +663,11 @@ const onExport = async () => {
         :is-loading="isLoading"
         :tahun="filterState.tahun"
         @updated="reloadProyeksi"
+      />
+      <TabNewCustomer
+        v-show="activeTab === 'customer'"
+        :items="newCustomer"
+        :is-loading="isLoading"
       />
     </div>
   </div>
