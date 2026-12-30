@@ -8,6 +8,7 @@ export interface PermintaanPembelianBahanBrowseItem {
   Tanggal: string;
   Keterangan: string | null;
   Cab: string;
+  Divisi: string;
   Bagian: string;
   Usr: string;
   Created: string | null;
@@ -42,6 +43,7 @@ export interface PermintaanPembelianBahanBrowseParams {
 export interface PermintaanPembelianBahanDetailExportRow extends PermintaanPembelianBahanDetailRow {
   Tanggal: string;
   Cab: string;
+  Divisi: string;
   Status: string;
 }
 
