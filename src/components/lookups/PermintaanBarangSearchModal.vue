@@ -10,6 +10,7 @@ import {
 const props = defineProps<{
   modelValue: boolean;
   jenis: string;
+  untukBpb?: boolean;
 }>();
 const emit = defineEmits(["update:modelValue", "selected"]);
 
@@ -46,14 +47,19 @@ const fetchData = async () => {
   if (!props.jenis) return;
   isLoading.value = true;
   try {
-    const res = await api.get("/lookups/permintaan-barang-garmen", {
-      params: {
-        q: search.value,
-        jenis: props.jenis,
-        page: currentPage.value,
-        limit: perPage.value,
+    const res = await api.get(
+      props.untukBpb
+        ? "/lookups/permintaan-barang-bpb"
+        : "/lookups/permintaan-barang-garmen",
+      {
+        params: {
+          q: search.value,
+          jenis: props.jenis,
+          page: currentPage.value,
+          limit: perPage.value,
+        },
       },
-    });
+    );
     items.value = res.data.data.items;
     totalItems.value = res.data.data.total;
   } catch (e) {
@@ -155,6 +161,8 @@ const selectItem = (item: any) => {
               </th>
               <th v-if="props.jenis === 'ACCESORIES'">GUDANG PRODUKSI</th>
               <th>KETERANGAN</th>
+              <th v-if="props.untukBpb" class="th-mb">PERMINTAAN PEMBELIAN</th>
+              <th v-if="props.untukBpb" class="th-tahap">TAHAP</th>
               <th style="width: 80px">PEMINTA</th>
             </tr>
           </thead>
@@ -172,6 +180,8 @@ const selectItem = (item: any) => {
                 {{ item.GudangProduksi }}
               </td>
               <td>{{ item.Keterangan }}</td>
+              <td v-if="props.untukBpb">{{ item.PermintaanPembelian }}</td>
+              <td v-if="props.untukBpb">{{ item.Tahap }}</td>
               <td>{{ item.Peminta }}</td>
             </tr>
           </tbody>
@@ -414,5 +424,11 @@ const selectItem = (item: any) => {
   background: white;
   cursor: pointer;
   outline: none;
+}
+.th-mb {
+  width: 200px;
+}
+.th-tahap {
+  width: 70px;
 }
 </style>

@@ -14,6 +14,12 @@ export const bpbNonBahanFormService = {
       },
     ),
 
+  getPermintaanBarangDetail: (minNomor: string, jenis: string) =>
+    api.get(
+      `/garmen/barang/bpb-nonbahan/form/permintaan-barang/${encodeURIComponent(minNomor)}`,
+      { params: { jenis } },
+    ),
+
   getPoDetail: (poNomor: string, bpbNomor: string = "") =>
     api.get(
       `/garmen/barang/bpb-nonbahan/form/po/${encodeURIComponent(poNomor)}`,
