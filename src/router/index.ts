@@ -8918,6 +8918,18 @@ const router = createRouter({
       },
     },
     {
+      path: "/laporan/marketing/achievement-po",
+      name: "LapAchievementPo",
+      component: () =>
+        import("@/views/laporan/marketing/AchievementPoView.vue"),
+      meta: {
+        title: "Laporan Achievement PO Harian Sales",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "977",
+      },
+    },
+    {
       path: "/laporan/marketing/kunjungan-sales",
       name: "LapKunjunganSales",
       component: () =>
