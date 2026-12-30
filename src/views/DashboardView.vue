@@ -399,8 +399,14 @@ const AI_CHAT_ALLOWED_KODE = [
   "WIDI",
   "HARIS",
 ];
-const canAccessAiChat = computed(() =>
-  AI_CHAT_ALLOWED_KODE.includes((authStore.user?.kode || "").toUpperCase()),
+// Selain kode di daftar, semua user berjabatan MGR menurut HRD (kar_jab_kode)
+const AI_CHAT_ALLOWED_JABATAN = ["MGR"];
+const canAccessAiChat = computed(
+  () =>
+    AI_CHAT_ALLOWED_KODE.includes((authStore.user?.kode || "").toUpperCase()) ||
+    AI_CHAT_ALLOWED_JABATAN.includes(
+      (authStore.user?.jabatanHrd || "").toUpperCase(),
+    ),
 );
 const router = useRouter();
 const isSpkDialogVisible = ref(false);
