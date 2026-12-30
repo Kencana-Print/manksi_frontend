@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
+import DivisiPermintaanFilter from "@/components/DivisiPermintaanFilter.vue";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import { useBrowse } from "@/composables/useBrowse";
@@ -33,7 +34,7 @@ const startDate = ref(getThirtyDaysAgo());
 const endDate = ref(getToday());
 
 const headers = [
-    { title: "Nomor", key: "Nomor", width: "160px" },
+    { title: "Nomor", key: "Nomor", width: "160px", fixed: true },
     {
         title: "Tanggal",
         key: "Tanggal",
@@ -324,7 +325,7 @@ const handleExportDetailExcel = async () => {
 
 <template>
     <BaseBrowse
-        title="Permintaan Pembelian"
+        title="Permintaan Pembelian Bahan"
         menu-id="5531"
         item-value="Nomor"
         :icon="IconClipboardList"
@@ -345,6 +346,7 @@ const handleExportDetailExcel = async () => {
         @export="exportToExcel('Permintaan_Pembelian_Header')"
     >
         <template #filter-left>
+      <DivisiPermintaanFilter />
             <div class="filter-group">
                 <span class="filter-label">Periode</span>
                 <input
@@ -372,7 +374,7 @@ const handleExportDetailExcel = async () => {
                 @click="handlePrint(currentSelected[0])"
             >
                 <v-icon :icon="IconPrinter" size="16" class="mr-1" />
-                Cetak Form
+                Cetak
             </v-btn>
             <v-btn
                 v-if="canExport"

@@ -1,3 +1,8 @@
+import {
+    DIVISI_PERMINTAAN,
+    KUNCI_DIVISI,
+    RUTE_PERMINTAAN,
+} from "@/config/divisiPermintaan";
 import { createRouter, createWebHistory } from "vue-router";
 import { useAuthStore } from "@/stores/authStore";
 import { useTabsStore } from "@/stores/tabsStore";
@@ -2289,6 +2294,22 @@ const router = createRouter({
             },
         },
         {
+            // Pintu satu menu: buka divisi terakhir, atau divisi pertama yang boleh dilihat.
+            path: RUTE_PERMINTAAN,
+            redirect: () => {
+                const auth = useAuthStore();
+                const boleh = DIVISI_PERMINTAAN.filter((d) =>
+                    auth.can(d.menuId, "view"),
+                );
+                const terakhir = localStorage.getItem(KUNCI_DIVISI);
+                const tujuan =
+                    boleh.find((d) => d.to === terakhir) ??
+                    boleh[0] ??
+                    DIVISI_PERMINTAAN[0];
+                return tujuan.to;
+            },
+        },
+        {
             path: "/garmen/bahan-baku/permintaan-pembelian-bahan",
             name: "PermintaanPembelianBahanBrowse",
             component: () =>
@@ -4213,7 +4234,7 @@ const router = createRouter({
             component: () =>
                 import("@/views/mmt/bahan-baku-produksi/PermintaanPembelianView.vue"),
             meta: {
-                title: "Permintaan Pembelian",
+                title: "Permintaan Pembelian Bahan",
                 layout: "DefaultLayout",
                 requiresAuth: true,
                 menuId: "5531",
@@ -4226,7 +4247,7 @@ const router = createRouter({
             component: () =>
                 import("@/views/mmt/bahan-baku-produksi/PermintaanPembelianFormView.vue"),
             meta: {
-                title: "Tambah Permintaan Pembelian",
+                title: "Tambah Permintaan Pembelian Bahan",
                 layout: "DefaultLayout",
                 requiresAuth: true,
                 menuId: "5531",
@@ -4240,7 +4261,7 @@ const router = createRouter({
             component: () =>
                 import("@/views/mmt/bahan-baku-produksi/PermintaanPembelianFormView.vue"),
             meta: {
-                title: "Ubah Permintaan Pembelian",
+                title: "Ubah Permintaan Pembelian Bahan",
                 layout: "DefaultLayout",
                 requiresAuth: true,
                 menuId: "5531",
@@ -4254,7 +4275,7 @@ const router = createRouter({
             component: () =>
                 import("@/views/mmt/bahan-baku-produksi/PermintaanPembelianPrintView.vue"),
             meta: {
-                title: "Cetak Permintaan Pembelian",
+                title: "Cetak Permintaan Pembelian Bahan",
                 layout: "BlankLayout",
                 requiresAuth: true,
                 menuId: "5531",

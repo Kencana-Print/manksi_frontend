@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
+import { format } from "date-fns";
 import BaseForm from "@/components/BaseForm.vue";
 import { useForm } from "@/composables/useForm";
 import {
@@ -52,9 +53,9 @@ interface PengajuanForm {
 
 const initialData: PengajuanForm = {
     nomor: "AUTO",
-    tanggal: new Date().toISOString().substring(0, 10),
-    gudangKode: "",
-    gudangNama: "",
+    tanggal: format(new Date(), "yyyy-MM-dd"),
+    gudangKode: "WH-16",
+    gudangNama: "Gudang Bahan MMT",
     jenis: "",
     priority: "Urgent",
     kepada: "",
@@ -165,6 +166,10 @@ const {
             throw new Error("Mohon pilih Gudang Peminta terlebih dahulu.");
         }
 
+        if (!dataToSave.jenis) {
+            throw new Error("Mohon pilih Jenis Permintaan.");
+        }
+
         const validItems = dataToSave.items.filter(
             (it) => it.kodeBahan.trim() !== "" && it.qty > 0,
         );
@@ -207,6 +212,17 @@ const {
 });
 
 const onSelectGudang = (g: { Kode: string; Nama: string }) => {
+    const adaBahan = formData.value.items.some((it) => it.kodeBahan);
+    if (adaBahan && formData.value.gudangKode !== g.Kode) {
+        if (
+            !confirm(
+                "Gudang diubah, daftar bahan sebelumnya mungkin tidak sesuai. Kosongkan daftar bahan?",
+            )
+        )
+            return;
+        formData.value.items.splice(1);
+        removeItem(0);
+    }
     formData.value.gudangKode = g.Kode;
     formData.value.gudangNama = g.Nama;
 };
@@ -222,7 +238,16 @@ const onSelectBahan = (b: any) => {
         formData.value.items[activeRowIndex.value]
     ) {
         const row = formData.value.items[activeRowIndex.value];
-        row.kodeBahan = b.Kode || b.brg_kode || "";
+        const kode = b.Kode || b.brg_kode || "";
+        if (
+            formData.value.items.some(
+                (it) => it !== row && it.kodeBahan === kode,
+            )
+        ) {
+            toast.warning(`Bahan ${kode} sudah ada.`);
+            return;
+        }
+        row.kodeBahan = kode;
         row.namaBahan = b.Nama || b.brg_nama || "";
         row.satuan = b.Satuan || b.brg_satuan || "";
         row.panjang = b.Panjang ?? b.brg_panjang ?? "";
@@ -347,14 +372,14 @@ const totalQty = computed(() => {
         :disabled-save="isLocked"
         :title="
             isEditMode
-                ? `Ubah Permintaan Pembelian (${formData.nomor})`
-                : 'Tambah Permintaan Pembelian Baru'
+                ? `Ubah Permintaan Pembelian Bahan (${formData.nomor})`
+                : 'Tambah Permintaan Pembelian Bahan Baru'
         "
         menu-id="5531"
         :icon="IconClipboardList"
         :is-loading="isLoading"
         :is-saving="isSaving"
-        item-name="Permintaan Pembelian"
+        item-name="Permintaan Pembelian Bahan"
         desktop-mode
         v-model:show-save-dialog="showSaveDialog"
         v-model:show-cancel-dialog="showCancelDialog"
@@ -445,8 +470,7 @@ const totalQty = computed(() => {
                     <label class="lbl">Jenis Permintaan</label>
                     <select v-model="formData.jenis" class="inp flex-grow-1">
                         <option value="Bahan Baku">Bahan Baku</option>
-                        <option value="Sparepart">Sparepart</option>
-                        <option value="ATK">ATK</option>
+                        <option value="Bahan Penolong">Bahan Penolong</option>
                     </select>
                 </div>
             </div>
@@ -459,8 +483,8 @@ const totalQty = computed(() => {
                 <div class="fr">
                     <label class="lbl">Priority</label>
                     <select v-model="formData.priority" class="inp flex-grow-1">
-                        <option value="Normal">Normal</option>
                         <option value="Urgent">Urgent</option>
+                        <option value="Top Urgent">Top Urgent</option>
                     </select>
                 </div>
 
@@ -603,8 +627,9 @@ const totalQty = computed(() => {
                                     >
                                         <input
                                             type="text"
-                                            v-model="it.kodeBahan"
+                                            :value="it.kodeBahan"
                                             class="ci fw text-primary"
+                                            readonly
                                             placeholder="Cari..."
                                             @click="openBahanLookup(idx)"
                                         />
@@ -665,9 +690,9 @@ const totalQty = computed(() => {
                                 <td class="p0">
                                     <input
                                         type="text"
-                                        v-model="it.satuan"
-                                        class="ci tc"
-                                        placeholder=""
+                                        :value="it.satuan"
+                                        class="ci ro tc"
+                                        readonly
                                     />
                                 </td>
 

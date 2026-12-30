@@ -1,4 +1,8 @@
 // config/menuItems.ts
+import {
+    DIVISI_PERMINTAAN,
+    RUTE_PERMINTAAN,
+} from "@/config/divisiPermintaan";
 import { ref } from "vue";
 import {
     IconSettings,
@@ -728,9 +732,10 @@ export const createMenuItems = (): NavItem[] => {
                         { divider: true },
                         {
                             title: "Permintaan Pembelian Bahan",
-                            to: "/garmen/bahan-baku/permintaan-pembelian-bahan",
+                            to: RUTE_PERMINTAAN,
                             icon: IconShoppingCart,
                             menuId: 190,
+                            altMenuIds: [5531],
                         },
                         {
                             title: "QC Bahan",
@@ -2748,6 +2753,16 @@ export const createMenuItems = (): NavItem[] => {
         "Maklon Barang (Parent Garmen)",
     );
 
+    // Permintaan Pembelian Bahan MMT dilebur ke menu Bahan Baku (divisi dipilih lewat filter).
+    cabut(mmt.items, (i) => i.to === DIVISI_PERMINTAAN[1].to, "PP Bahan MMT");
+    const bahanBaku = cabut(
+        garmen.items,
+        (i) => i.menuId === 920,
+        "Bahan Baku (Garmen)",
+    );
+    // Pemegang 5531 tanpa 920 tetap harus melihat foldernya.
+    if (bahanBaku) bahanBaku.altMenuIds = [5531];
+
     const lintasDivisi: NavItem[] = [
         cabut(
             ppic.items,
@@ -2804,7 +2819,7 @@ export const createMenuItems = (): NavItem[] => {
             ].filter((i): i is NavItem => i !== null),
         },
         cabut(garmen.items, (i) => i.menuId === 59, "Barang (Garmen)"),
-        cabut(garmen.items, (i) => i.menuId === 920, "Bahan Baku (Garmen)"),
+        bahanBaku,
         {
             title: "Gudang FG",
             icon: IconBoxMultiple,

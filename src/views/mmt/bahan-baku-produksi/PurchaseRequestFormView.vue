@@ -11,6 +11,7 @@ import {
     IconTrash,
     IconCheck,
     IconX,
+    IconLock,
 } from "@tabler/icons-vue";
 import api from "@/services/api";
 import { useAuthStore } from "@/stores/authStore";
@@ -211,7 +212,7 @@ const {
                               d.mbd_keterangan ||
                               d.Keterangan ||
                               "",
-                          jumlahPo: Number(d.Jumlah_PO ?? d.mbd_qty_po ?? 0),
+                          jumlahPo: Number(d.Qty_PO ?? 0), // sumber yang sama dengan validasi server
                           jumlahDatang: Number(
                               d.Jumlah_Datang ?? d.mbd_qty_datang ?? 0,
                           ),
@@ -815,7 +816,7 @@ const totalQty = computed(() => {
                             :disabled="
                                 isEditMode || isLocked || !!formData.noMppb
                             "
-                            title="Cari Dokumen Pengajuan Permintaan"
+                            title="Cari Dokumen Permintaan Pembelian"
                         >
                             <IconSearch :size="13" />
                         </button>
@@ -981,34 +982,33 @@ const totalQty = computed(() => {
                     type="warning"
                     variant="tonal"
                     density="compact"
-                    class="ma-2"
+                    class="ma-2 flex-0-0"
                     icon="mdi-lock"
                 >
                     Dokumen terkunci: sudah di-ACC Manager dan status PO
                     <b>{{ formData.statusPo || "-" }}</b
-                    >. Bahan dan jumlah hanya bisa diubah selama status PO
-                    <b>ONPROSES</b>.
+                    >. Kode bahan, SPK, jumlah, dan baris hanya bisa diubah selama
+                    status PO <b>ONPROSES</b>.
                 </v-alert>
                 <v-alert
                     v-else-if="isEditMode && formData.statusPo === 'ONPROSES'"
                     type="info"
                     variant="tonal"
                     density="compact"
-                    class="ma-2"
+                    class="ma-2 flex-0-0"
                     icon="mdi-information"
                 >
-                    Status PO <b>ONPROSES</b>: bahan boleh ditambah, diganti,
-                    atau dikurangi. Baris bertanda <b>PO</b> sudah di-PO: tidak
-                    bisa dihapus atau diganti, dan jumlahnya tidak boleh
-                    kurang dari kolom <b>Di PO</b>. Perubahan tidak perlu ACC
-                    Manager ulang.
+                    Status PO <b>ONPROSES</b>: bahan boleh ditambah, diganti, atau
+                    dikurangi. Baris bertanda <v-icon size="14">mdi-lock</v-icon>
+                    sudah di-PO: tidak bisa dihapus atau diganti, dan jumlahnya
+                    tidak boleh kurang dari kolom <b>Sudah PO</b>.
                 </v-alert>
                 <v-alert
                     v-if="qtyBawahPo"
                     type="error"
                     variant="tonal"
                     density="compact"
-                    class="ma-2"
+                    class="ma-2 flex-0-0"
                 >
                     Ada baris dengan jumlah di bawah jumlah yang sudah di-PO.
                     Naikkan jumlahnya agar bisa disimpan.
@@ -1037,7 +1037,7 @@ const totalQty = computed(() => {
                                     style="width: 75px"
                                     class="tr"
                                 >
-                                    Di PO
+                                    Sudah PO
                                 </th>
                                 <th
                                     v-if="isEditMode"
@@ -1088,13 +1088,24 @@ const totalQty = computed(() => {
                                             @click="openSpkLookup(idx)"
                                         />
                                         <button
-                                            v-if="!isLocked"
                                             type="button"
                                             class="blkp"
+                                            :disabled="isLocked"
                                             @click="openSpkLookup(idx)"
-                                            title="Cari SPK"
+                                            :title="
+                                                isLocked
+                                                    ? 'Dokumen terkunci'
+                                                    : 'Cari SPK'
+                                            "
                                         >
-                                            <IconSearch :size="12" />
+                                            <component
+                                                :is="
+                                                    isLocked
+                                                        ? IconLock
+                                                        : IconSearch
+                                                "
+                                                :size="12"
+                                            />
                                         </button>
                                     </div>
                                 </td>
@@ -1130,13 +1141,26 @@ const totalQty = computed(() => {
                                             @click="openBahanLookup(idx)"
                                         />
                                         <button
-                                            v-if="!isLocked && !isPoRow(it)"
                                             type="button"
                                             class="blkp"
+                                            :disabled="isLocked || isPoRow(it)"
                                             @click="openBahanLookup(idx)"
-                                            title="Cari Master Bahan"
+                                            :title="
+                                                isPoRow(it)
+                                                    ? 'Sudah di-PO: bahan tidak bisa diganti'
+                                                    : isLocked
+                                                      ? 'Dokumen terkunci'
+                                                      : 'Cari Master Bahan'
+                                            "
                                         >
-                                            <IconSearch :size="12" />
+                                            <component
+                                                :is="
+                                                    isLocked || isPoRow(it)
+                                                        ? IconLock
+                                                        : IconSearch
+                                                "
+                                                :size="12"
+                                            />
                                         </button>
                                     </div>
                                 </td>
@@ -1231,7 +1255,7 @@ const totalQty = computed(() => {
                                         v-if="isPoRow(it)"
                                         class="text-caption text-warning font-weight-bold"
                                         title="Sudah di-PO: baris tidak bisa dihapus"
-                                        >PO</span
+                                        ><v-icon size="14">mdi-lock</v-icon></span
                                     >
                                     <button
                                         v-else

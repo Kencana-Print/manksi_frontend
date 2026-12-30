@@ -403,7 +403,7 @@ defineExpose({ search, currentPage, getFilteredItems });
       <div class="bt-table-wrap" ref="tableWrapRef">
         <v-data-table
           v-model="internalSelected"
-          :headers="headers"
+          :headers="finalHeadersForColgroup"
           :items="pagedItems"
           :loading="isLoading"
           :item-value="itemValue"
@@ -916,6 +916,48 @@ defineExpose({ search, currentPage, getFilteredItems });
 }
 .bt-expanded-inner {
   padding: 6px 10px;
+}
+
+/* Aturan sel tabel utama (max-width: 0, tinggi 28px, table-layout fixed) tidak
+   boleh ikut mengenai isi baris expand. Gaya rincian disamakan dengan BaseBrowse. */
+.bt-table :deep(tbody td.bt-expanded-cell) {
+  height: auto !important;
+  max-width: none !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  padding: 0 !important;
+}
+.bt-expanded-inner {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.bt-table :deep(.bt-expanded-inner table) {
+  table-layout: auto !important;
+  width: auto !important;
+  border-collapse: collapse;
+  background: rgb(var(--v-theme-surface));
+}
+.bt-table :deep(.bt-expanded-inner th) {
+  background: #1565c0;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.bt-table :deep(.bt-expanded-inner tbody td) {
+  height: 26px !important;
+  max-width: none !important;
+  font-size: 11px;
+  padding: 3px 10px !important;
+}
+.bt-table :deep(.v-data-table__td--expanded-row .v-btn) {
+  width: 20px;
+  height: 20px;
 }
 
 /* ── Summary bar ── */
