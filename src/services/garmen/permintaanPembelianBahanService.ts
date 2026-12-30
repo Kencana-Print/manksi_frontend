@@ -36,6 +36,7 @@ export interface PermintaanPembelianBahanBrowseParams {
   startDate: string;
   endDate: string;
   cabang?: string;
+  divisi?: string;
 }
 
 export interface PermintaanPembelianBahanDetailExportRow extends PermintaanPembelianBahanDetailRow {

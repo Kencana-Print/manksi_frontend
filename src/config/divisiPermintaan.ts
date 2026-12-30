@@ -10,6 +10,12 @@ export const DIVISI_PERMINTAAN = [
     to: "/mmt/bahan-baku-produksi/permintaan-pembelian",
     menuId: "5531",
   },
+  // Spanduk memakai halaman, tabel, dan nomor MBB Garmen; beda di divisi dan lookup bahan SB.
+  {
+    label: "Spanduk",
+    to: "/spanduk/bahan-baku/permintaan-pembelian-bahan",
+    menuId: "190",
+  },
 ];
 
 export const RUTE_PERMINTAAN = "/permintaan-pembelian-bahan";

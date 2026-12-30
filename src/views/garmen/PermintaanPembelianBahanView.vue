@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onActivated } from "vue";
 import { useToast } from "vue-toastification";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import DivisiPermintaanFilter from "@/components/DivisiPermintaanFilter.vue";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import {
@@ -27,6 +27,19 @@ interface RowCtx {
 
 const toast = useToast();
 const router = useRouter();
+// Dibaca sekali saat halaman dibuat: tiap divisi punya instance sendiri (keep-alive),
+// dan useRoute() di halaman nonaktif menunjuk route yang sedang aktif.
+const divisi = String(useRoute().meta.divisi ?? "GARMEN").toUpperCase();
+const RUTE_FORM =
+  divisi === "SPANDUK"
+    ? {
+        create: "PermintaanPembelianBahanSpandukCreate",
+        edit: "PermintaanPembelianBahanSpandukEdit",
+      }
+    : {
+        create: "PermintaanPembelianBahanCreate",
+        edit: "PermintaanPembelianBahanEdit",
+      };
 const browseRef = ref<InstanceType<typeof BaseBrowse> | null>(null);
 
 // ─── Helpers ──────────────────────────────────────────────
@@ -126,6 +139,7 @@ const fetchData = async () => {
     const res = await permintaanPembelianBahanService.getBrowse({
       startDate: filterStart.value,
       endDate: filterEnd.value,
+      divisi,
     });
     items.value = res.data.data ?? [];
   } catch (e) {
@@ -174,7 +188,7 @@ const rowPropsFn = (data: RowCtx) => {
 
 // ─── Navigasi form ────────────────────────────────────────
 const onAdd = () => {
-  router.push({ name: "PermintaanPembelianBahanCreate" });
+  router.push({ name: RUTE_FORM.create });
 };
 
 const onEdit = () => {
@@ -185,7 +199,7 @@ const onEdit = () => {
     return;
   }
   router.push({
-    name: "PermintaanPembelianBahanEdit",
+    name: RUTE_FORM.edit,
     params: { nomor: it.Nomor },
   });
 };
@@ -317,6 +331,7 @@ const doExportDetail = async () => {
     const res = await permintaanPembelianBahanService.getDetailRange({
       startDate: filterStart.value,
       endDate: filterEnd.value,
+      divisi,
     });
     const rows = (res.data.data ?? []).filter((r) => nomorTampil.has(r.Nomor));
     if (!rows.length) {
