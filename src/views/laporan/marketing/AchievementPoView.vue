@@ -71,6 +71,7 @@ const filter = ref({
   salKode: "",
 });
 const salesList = ref<ApSales[]>([]);
+const salesLoaded = ref(false);
 const data = ref<ApBrowse | null>(null);
 const isLoading = ref(false);
 const isExporting = ref(false);
@@ -99,6 +100,8 @@ const loadSales = async () => {
   } catch (e: unknown) {
     salesList.value = [];
     toast.error(pesanError(e, "Gagal memuat daftar sales."));
+  } finally {
+    salesLoaded.value = true;
   }
 };
 
@@ -504,6 +507,9 @@ onMounted(async () => {
       <div class="sum-item">
         <span class="sum-label">Target</span>
         <span class="sum-val">{{ fmtNum(data?.target.bulanan) }}</span>
+        <span v-if="data?.target.gabungDari?.length" class="sum-note">
+          (termasuk target {{ data?.target.gabungDari.join(", ") }})
+        </span>
       </div>
       <div class="sum-item">
         <span class="sum-label">Per hari</span>
@@ -512,6 +518,9 @@ onMounted(async () => {
           ({{ data.target.hariKerja }} hari kerja; Minggu dan
           {{ data.target.hariLibur }} hari libur dikecualikan)
         </span>
+      </div>
+      <div v-if="salesLoaded && salesList.length === 0" class="sum-warn">
+        Belum ada sales dengan target pada bulan ini.
       </div>
       <div v-if="data && !data.target.ada" class="sum-warn">
         Target bulan ini belum ada di data target; target dianggap 0.

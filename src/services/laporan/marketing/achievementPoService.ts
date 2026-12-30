@@ -43,6 +43,7 @@ export interface ApBrowse {
     ada: boolean;
     bulanan: number;
     hariKerja: number;
+    gabungDari: string[];
     hariLibur: number;
     kalenderLiburAda: boolean;
     perHari: number;
