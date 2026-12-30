@@ -438,23 +438,75 @@ interface AccLhk {
   nomor: string;
   jml: number;
   path: string;
+  desain: { urut: number; nama: string; jml: number }[];
   somap: { nomor: string; jml: number; cab: string }[];
 }
+interface AccBaris {
+  key: string;
+  urut: number;
+  nama: string;
+  lhk: AccLhk;
+  idx: number;
+  pertama: boolean;
+  pertamaUrut: number;
+}
 const accLhk = ref<AccLhk[]>([]);
+const accDetail = ref<{ pd2_pd_desain: string }[]>([]);
 const isLoadingAccLhk = ref(false);
 const accTargetIdx = ref(0);
 const showSoMapModal = ref(false);
 
+// Satu baris per desain mengikuti urutan detail PD; isian SO/MAP + path hanya
+// di baris pertama tiap LHK, baris berikutnya dari LHK yang sama "ikut".
+const accBaris = computed<AccBaris[]>(() => {
+  const pertamaDi = new Map<string, number>();
+  const hasil: AccBaris[] = [];
+  accDetail.value.forEach((d, i) => {
+    const urut = i + 1;
+    accLhk.value.forEach((l, idx) => {
+      if (!l.desain.some((x) => x.urut === urut)) return;
+      const awal = pertamaDi.get(l.nomor);
+      if (awal === undefined) pertamaDi.set(l.nomor, urut);
+      hasil.push({
+        key: `${urut}-${l.nomor}`,
+        urut,
+        nama: d.pd2_pd_desain,
+        lhk: l,
+        idx,
+        pertama: awal === undefined,
+        pertamaUrut: awal ?? urut,
+      });
+    });
+  });
+  // LHK tanpa data desain (data lama) tetap tampil supaya tidak ikut batal diam-diam
+  accLhk.value.forEach((l, idx) => {
+    if (pertamaDi.has(l.nomor)) return;
+    hasil.push({
+      key: `0-${l.nomor}`,
+      urut: 0,
+      nama: "(desain tidak tercatat)",
+      lhk: l,
+      idx,
+      pertama: true,
+      pertamaUrut: 0,
+    });
+  });
+  return hasil;
+});
+
 const loadAccLhk = async (nomor: string) => {
   isLoadingAccLhk.value = true;
   accLhk.value = [];
+  accDetail.value = [];
   try {
     const res = await svc.getDetail(nomor);
     const rows: any[] = res.data.data?.lhk ?? [];
+    accDetail.value = res.data.data?.detail ?? [];
     accLhk.value = rows.map((l) => ({
       nomor: l.nomor,
       jml: Number(l.jml) || 0,
       path: "",
+      desain: Array.isArray(l.desain) ? l.desain : [],
       somap: [],
     }));
   } catch {
@@ -489,8 +541,9 @@ const removeSoMap = (idx: number, nomor: string) => {
     (s) => s.nomor !== nomor,
   );
 };
+// Path hanya wajib bila LHK di-ACC (punya SO/MAP) dan ada tujuan non-MT1
 const wajibPath = (l: AccLhk) =>
-  !l.somap.length || l.somap.some((s) => s.cab !== "MT1");
+  l.somap.length > 0 && l.somap.some((s) => s.cab !== "MT1");
 
 const isSavingStatus = ref(false);
 const isResumingStatus = ref(false);
@@ -528,13 +581,15 @@ const saveStatusManual = async () => {
       toast.error("PD ini belum punya LHK.");
       return;
     }
-    const kurang = accLhk.value.find(
-      (l) => !l.somap.length || (wajibPath(l) && !l.path.trim()),
-    );
-    if (kurang) {
+    if (!accLhk.value.some((l) => l.somap.length)) {
       toast.error(
-        `LHK ${kurang.nomor}: nomor SO/MAP dan path desain wajib diisi.`,
+        "Minimal satu LHK harus punya SO/MAP. Bila semua tidak dipakai, gunakan status Cancel.",
       );
+      return;
+    }
+    const kurang = accLhk.value.find((l) => wajibPath(l) && !l.path.trim());
+    if (kurang) {
+      toast.error(`LHK ${kurang.nomor}: path desain wajib diisi.`);
       return;
     }
     const salah = accLhk.value.find(
@@ -565,7 +620,7 @@ const saveStatusManual = async () => {
       await svc.closePD(statusNomor.value, {
         items: accLhk.value.map((l) => ({
           lhkNomor: l.nomor,
-          path: l.path.trim(),
+          path: l.somap.length ? l.path.trim() : "",
           targets: l.somap.map((s) => ({
             soMapNomor: s.nomor,
             jml: Number(s.jml),
@@ -914,6 +969,7 @@ const openEdit = () => {
             <table v-else-if="detailCache[item.Nomor]" class="pd-detail-table">
               <thead>
                 <tr>
+                  <th style="width: 36px">No</th>
                   <th>Nama Desain</th>
                   <th style="width: 130px">Desainer</th>
                   <th style="width: 70px">Jml</th>
@@ -924,7 +980,8 @@ const openEdit = () => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="d in detailCache[item.Nomor]" :key="d.pd2_id">
+                <tr v-for="(d, idx) in detailCache[item.Nomor]" :key="d.pd2_id">
+                  <td class="tc">{{ idx + 1 }}</td>
                   <td>{{ d.pd2_pd_desain }}</td>
                   <td>{{ d.pd2_desainer_nama || "-" }}</td>
                   <td class="tr">{{ d.pd2_pd_jml }}</td>
@@ -934,7 +991,7 @@ const openEdit = () => {
                   <td>{{ lhkUntuk(item.Nomor, d.pd2_id) }}</td>
                 </tr>
                 <tr v-if="!detailCache[item.Nomor]?.length">
-                  <td colspan="7" class="tc" style="color: #999">
+                  <td colspan="8" class="tc" style="color: #999">
                     Tidak ada item.
                   </td>
                 </tr>
@@ -982,67 +1039,82 @@ const openEdit = () => {
             PD ini belum punya LHK.
           </div>
           <div v-else class="acc-lhk-list">
-            <div v-for="(l, i) in accLhk" :key="l.nomor" class="acc-lhk-card">
+            <div v-for="r in accBaris" :key="r.key" class="acc-lhk-card">
               <div class="acc-lhk-head">
-                <b>{{ l.nomor }}</b> &middot; {{ l.jml }} pcs
+                <span v-if="r.urut" class="acc-lhk-no">{{ r.urut }}.</span>
+                {{ r.nama }} &middot; <b>{{ r.lhk.nomor }}</b>
+                <template v-if="r.pertama && r.lhk.desain.length > 1">
+                  &middot; total LHK {{ r.lhk.jml }} pcs
+                </template>
               </div>
-              <div class="lookup-field mb-2">
-                <label class="lookup-label"
-                  >SO / MAP dan jumlah ACC (wajib, boleh lebih dari satu)</label
-                >
-                <div class="acc-chips">
-                  <div v-for="s in l.somap" :key="s.nomor" class="acc-row">
-                    <v-chip
-                      size="x-small"
-                      closable
-                      @click:close="removeSoMap(i, s.nomor)"
-                      >{{ s.nomor }}</v-chip
+              <div v-if="!r.pertama" class="acc-lhk-ikut">
+                Ikut pengisian No. {{ r.pertamaUrut }} (satu LHK)
+              </div>
+              <template v-else>
+                <div class="lookup-field mb-2">
+                  <label class="lookup-label"
+                    >SO / MAP dan jumlah ACC (kosongkan bila LHK ini tidak
+                    di-ACC)</label
+                  >
+                  <div class="acc-chips">
+                    <div
+                      v-for="s in r.lhk.somap"
+                      :key="s.nomor"
+                      class="acc-row"
                     >
-                    <input
-                      v-model.number="s.jml"
-                      type="number"
-                      min="1"
-                      :max="l.jml"
-                      class="acc-jml"
-                    />
-                    <span class="acc-unit">pcs</span>
+                      <v-chip
+                        size="x-small"
+                        closable
+                        @click:close="removeSoMap(r.idx, s.nomor)"
+                        >{{ s.nomor }}</v-chip
+                      >
+                      <input
+                        v-model.number="s.jml"
+                        type="number"
+                        min="1"
+                        :max="r.lhk.jml"
+                        class="acc-jml"
+                      />
+                      <span class="acc-unit">pcs</span>
+                    </div>
+                    <button
+                      type="button"
+                      class="acc-add"
+                      @click="openSoMapModal(r.idx)"
+                    >
+                      <IconPlus :size="12" /> Tambah
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    class="acc-add"
-                    @click="openSoMapModal(i)"
+                  <div
+                    class="acc-sisa"
+                    :class="{
+                      'acc-sisa-over': sisaOf(r.lhk) < 0,
+                      'acc-sisa-batal': sisaOf(r.lhk) > 0,
+                    }"
                   >
-                    <IconPlus :size="12" /> Tambah
-                  </button>
+                    ACC {{ totalOf(r.lhk) }} dari {{ r.lhk.jml }} pcs<template
+                      v-if="sisaOf(r.lhk) > 0"
+                    >
+                      &mdash; sisa {{ sisaOf(r.lhk) }} pcs otomatis
+                      dibatalkan</template
+                    ><template v-else-if="sisaOf(r.lhk) < 0">
+                      &mdash; melebihi jumlah LHK</template
+                    >
+                  </div>
                 </div>
-                <div
-                  class="acc-sisa"
-                  :class="{
-                    'acc-sisa-over': sisaOf(l) < 0,
-                    'acc-sisa-batal': sisaOf(l) > 0,
-                  }"
-                >
-                  ACC {{ totalOf(l) }} dari {{ l.jml }} pcs<template
-                    v-if="sisaOf(l) > 0"
-                  >
-                    &mdash; sisa {{ sisaOf(l) }} pcs otomatis
-                    dibatalkan</template
-                  ><template v-else-if="sisaOf(l) < 0">
-                    &mdash; melebihi jumlah LHK</template
-                  >
-                </div>
-              </div>
-              <v-text-field
-                v-model="l.path"
-                :label="
-                  wajibPath(l)
-                    ? 'Path desain (wajib)'
-                    : 'Path desain (opsional, mitra MT1)'
-                "
-                variant="outlined"
-                density="compact"
-                hide-details
-              />
+                <v-text-field
+                  v-if="r.lhk.somap.length"
+                  v-model="r.lhk.path"
+                  :label="
+                    wajibPath(r.lhk)
+                      ? 'Path desain (wajib)'
+                      : 'Path desain (opsional, mitra MT1)'
+                  "
+                  variant="outlined"
+                  density="compact"
+                  hide-details
+                />
+              </template>
             </div>
           </div>
         </template>
@@ -1362,6 +1434,15 @@ const openEdit = () => {
   font-size: 11px;
   margin-bottom: 8px;
   color: #37474f;
+}
+.acc-lhk-no {
+  display: inline-block;
+  min-width: 18px;
+  color: #90a4ae;
+}
+.acc-lhk-ikut {
+  font-size: 11px;
+  color: #90a4ae;
 }
 .acc-chips {
   display: flex;
