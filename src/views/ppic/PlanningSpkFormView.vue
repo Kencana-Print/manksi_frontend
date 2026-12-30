@@ -40,6 +40,9 @@ interface TabRow {
   StatusMarker: string;
   MarkerNomor: string;
   PembuatMarker: string;
+  PembuatSumber: string;
+  PicRencana: string;
+  BisaDitunjuk: boolean;
   plan_qty_po: number;
   plan_qty_jadwal: number;
   plan_line_kelompok: string; // tidak dipakai di koli
@@ -150,6 +153,9 @@ const emptyRow = (defaultTgl: string): TabRow => ({
   StatusMarker: "",
   MarkerNomor: "",
   PembuatMarker: "",
+  PembuatSumber: "",
+  PicRencana: "",
+  BisaDitunjuk: false,
   plan_qty_po: 0,
   plan_qty_jadwal: 0,
   plan_line_kelompok: "",
@@ -192,6 +198,9 @@ const mapRow = (r: any, defaultTgl: string): TabRow => ({
   StatusMarker: r.StatusMarker ?? "",
   MarkerNomor: r.MarkerNomor ?? "",
   PembuatMarker: r.PembuatMarker ?? "",
+  PembuatSumber: r.PembuatSumber ?? "",
+  PicRencana: r.PicRencana ?? "",
+  BisaDitunjuk: !!r.BisaDitunjuk,
   plan_qty_po: Number(r.plan_qty_po) || 0,
   plan_qty_jadwal: Number(r.plan_qty_jadwal) || 0,
   plan_line_kelompok: r.plan_line_kelompok ?? "",
@@ -364,6 +373,65 @@ const loadKelompok = async () => {
 };
 loadKelompok();
 
+// ─── Pengerja Marker (ditunjuk PPIC, tersimpan langsung) ─────────────────────
+interface PengerjaMarker {
+  kode: string;
+  nama: string;
+}
+const pengerjaMarker = ref<PengerjaMarker[]>([]);
+const sedangMenunjuk = ref<Set<number>>(new Set());
+
+const loadPengerjaMarker = async () => {
+  try {
+    const res = await planningSpkFormService.getPengerjaMarker();
+    pengerjaMarker.value = res.data.data ?? [];
+  } catch (e: any) {
+    toast.error(
+      e.response?.data?.message ?? "Gagal memuat daftar pengerja marker.",
+    );
+  }
+};
+loadPengerjaMarker();
+
+const namaPengerja = (kode: string) =>
+  pengerjaMarker.value.find((p) => p.kode === kode)?.nama ?? kode;
+
+const pembuatTampil = (row: TabRow) => {
+  if (!row.PembuatMarker) return "—";
+  return row.PembuatSumber === "RENCANA"
+    ? `${row.PembuatMarker} (ditunjuk)`
+    : row.PembuatMarker;
+};
+
+const onTunjukPengerja = async (row: TabRow, ev: Event) => {
+  const el = ev.target as HTMLSelectElement;
+  const baru = el.value;
+  const lama = row.PicRencana;
+  if (baru === lama || !row.MarkerNomor) return;
+
+  sedangMenunjuk.value.add(row._key);
+  try {
+    await planningSpkFormService.tunjukPengerjaMarker(row.MarkerNomor, baru);
+    const nama = baru ? namaPengerja(baru) : "";
+    // Penunjukan berlaku per permintaan marker: baris lain dengan permintaan
+    // yang sama ikut berubah.
+    for (const r of formData.value.detail.cutting) {
+      if (r.MarkerNomor !== row.MarkerNomor || !r.BisaDitunjuk) continue;
+      r.PicRencana = baru;
+      r.PembuatMarker = nama;
+      r.PembuatSumber = baru ? "RENCANA" : "";
+    }
+    toast.success(
+      baru ? `Pengerja marker: ${nama}` : "Penunjukan pengerja dibatalkan.",
+    );
+  } catch (e: any) {
+    el.value = lama;
+    toast.error(e.response?.data?.message ?? "Gagal menunjuk pengerja marker.");
+  } finally {
+    sedangMenunjuk.value.delete(row._key);
+  }
+};
+
 const openSpkModal = (tab: TabKey, idx: number) => {
   activeTab.value = tab;
   activeRowIdx.value = idx;
@@ -435,6 +503,9 @@ const resolveSpk = async (tab: TabKey, idx: number, nomor: string) => {
     row.StatusMarker = s.StatusMarker ?? "";
     row.MarkerNomor = s.MarkerNomor ?? "";
     row.PembuatMarker = s.PembuatMarker ?? "";
+    row.PembuatSumber = s.PembuatSumber ?? "";
+    row.PicRencana = s.PicRencana ?? "";
+    row.BisaDitunjuk = !!s.BisaDitunjuk;
     row._spkDetail = [
       `SPK     : ${s.spk_nomor}`,
       `Tgl SPK : ${s.spk_tanggal ?? "-"}`,
@@ -502,6 +573,9 @@ const resolveSpk = async (tab: TabKey, idx: number, nomor: string) => {
     row.StatusMarker = "";
     row.MarkerNomor = "";
     row.PembuatMarker = "";
+    row.PembuatSumber = "";
+    row.PicRencana = "";
+    row.BisaDitunjuk = false;
     row._spkDetail = "";
   } finally {
     row._spkLoading = false;
@@ -1225,7 +1299,25 @@ const statusMarkerClass = (s: string) => {
                         >
                         <template v-else>—</template>
                       </td>
-                      <td class="ro-cell">{{ row.PembuatMarker || "—" }}</td>
+                      <td v-if="row.BisaDitunjuk" class="td-flush">
+                        <select
+                          :value="row.PicRencana"
+                          class="gi gi-sel"
+                          :disabled="sedangMenunjuk.has(row._key)"
+                          :title="'Permintaan ' + row.MarkerNomor"
+                          @change="onTunjukPengerja(row, $event)"
+                        >
+                          <option value="">-- Pilih --</option>
+                          <option
+                            v-for="p in pengerjaMarker"
+                            :key="p.kode"
+                            :value="p.kode"
+                          >
+                            {{ p.nama }}
+                          </option>
+                        </select>
+                      </td>
+                      <td v-else class="ro-cell">{{ pembuatTampil(row) }}</td>
                       <td style="padding: 0">
                         <input
                           type="number"
@@ -2373,5 +2465,8 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 .w-pembuat-marker {
   width: 120px;
+}
+.td-flush {
+  padding: 0;
 }
 </style>

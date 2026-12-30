@@ -26,4 +26,9 @@ export const planningSpkFormService = {
 
   getKelompok: (lini: "POTONG" | "JAHIT" = "POTONG", cab = "P04") =>
     api.get("/ppic/planning-spk-form/kelompok", { params: { lini, cab } }),
+
+  getPengerjaMarker: () => api.get("/ppic/planning-spk-form/pengerja-marker"),
+
+  tunjukPengerjaMarker: (nomor: string, pengerja: string) =>
+    api.post("/ppic/planning-spk-form/pengerja-marker", { nomor, pengerja }),
 };

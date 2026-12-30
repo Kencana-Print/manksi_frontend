@@ -47,6 +47,7 @@ interface DetailRow {
   StatusMarker?: string;
   MarkerNomor?: string;
   PembuatMarker?: string;
+  PembuatSumber?: string;
   QtyPo: number;
   QtyJadwal: number;
   LineKelompok: string;
@@ -750,6 +751,16 @@ const statusBahanClass = (s: string) => {
   return "sb-warn";
 };
 
+const pembuatTampil = (d: {
+  PembuatMarker?: string;
+  PembuatSumber?: string;
+}) =>
+  !d.PembuatMarker
+    ? "—"
+    : d.PembuatSumber === "RENCANA"
+      ? `${d.PembuatMarker} (ditunjuk)`
+      : d.PembuatMarker;
+
 const statusMarkerClass = (s: string) => {
   if (s === "Done Serah Terima") return "sb-ready";
   if (s === "Selesai Dikerjakan") return "sb-po";
@@ -1116,7 +1127,7 @@ fetchData();
                         >
                         <template v-else>—</template>
                       </td>
-                      <td>{{ d.PembuatMarker || "—" }}</td>
+                      <td>{{ pembuatTampil(d) }}</td>
                       <td class="tr fw">{{ fmt(d.QtyJadwal) }}</td>
                       <td>{{ d.LineKelompok || "—" }}</td>
                       <td class="tr fw">
