@@ -39,6 +39,7 @@ interface TabRow {
   EstimasiKedatangan: string;
   StatusMarker: string;
   MarkerNomor: string;
+  PembuatMarker: string;
   plan_qty_po: number;
   plan_qty_jadwal: number;
   plan_line_kelompok: string; // tidak dipakai di koli
@@ -148,6 +149,7 @@ const emptyRow = (defaultTgl: string): TabRow => ({
   EstimasiKedatangan: "",
   StatusMarker: "",
   MarkerNomor: "",
+  PembuatMarker: "",
   plan_qty_po: 0,
   plan_qty_jadwal: 0,
   plan_line_kelompok: "",
@@ -189,6 +191,7 @@ const mapRow = (r: any, defaultTgl: string): TabRow => ({
   EstimasiKedatangan: r.EstimasiKedatangan ?? "",
   StatusMarker: r.StatusMarker ?? "",
   MarkerNomor: r.MarkerNomor ?? "",
+  PembuatMarker: r.PembuatMarker ?? "",
   plan_qty_po: Number(r.plan_qty_po) || 0,
   plan_qty_jadwal: Number(r.plan_qty_jadwal) || 0,
   plan_line_kelompok: r.plan_line_kelompok ?? "",
@@ -431,6 +434,7 @@ const resolveSpk = async (tab: TabKey, idx: number, nomor: string) => {
     row.EstimasiKedatangan = s.EstimasiKedatangan ?? "";
     row.StatusMarker = s.StatusMarker ?? "";
     row.MarkerNomor = s.MarkerNomor ?? "";
+    row.PembuatMarker = s.PembuatMarker ?? "";
     row._spkDetail = [
       `SPK     : ${s.spk_nomor}`,
       `Tgl SPK : ${s.spk_tanggal ?? "-"}`,
@@ -497,6 +501,7 @@ const resolveSpk = async (tab: TabKey, idx: number, nomor: string) => {
     row.EstimasiKedatangan = "";
     row.StatusMarker = "";
     row.MarkerNomor = "";
+    row.PembuatMarker = "";
     row._spkDetail = "";
   } finally {
     row._spkLoading = false;
@@ -1136,6 +1141,7 @@ const statusMarkerClass = (s: string) => {
                     <th rowspan="2" style="width: 150px">Status Bahan</th>
                     <th rowspan="2" style="width: 95px">Est. Kedatangan</th>
                     <th rowspan="2" class="w-marker">Status Marker</th>
+                    <th rowspan="2" class="w-pembuat-marker">Pembuat Marker</th>
                     <th rowspan="2" style="width: 85px" class="tr bg-yellow">
                       Qty Target
                     </th>
@@ -1219,6 +1225,7 @@ const statusMarkerClass = (s: string) => {
                         >
                         <template v-else>—</template>
                       </td>
+                      <td class="ro-cell">{{ row.PembuatMarker || "—" }}</td>
                       <td style="padding: 0">
                         <input
                           type="number"
@@ -1288,7 +1295,7 @@ const statusMarkerClass = (s: string) => {
                     </tr>
                   </template>
                   <tr v-if="!formData.detail.cutting.length">
-                    <td colspan="13" class="empty-row">Klik + Tambah Baris</td>
+                    <td colspan="14" class="empty-row">Klik + Tambah Baris</td>
                   </tr>
                 </tbody>
               </table>
@@ -2363,5 +2370,8 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 .w-marker {
   width: 140px;
+}
+.w-pembuat-marker {
+  width: 120px;
 }
 </style>

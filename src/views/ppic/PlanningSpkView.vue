@@ -46,6 +46,7 @@ interface DetailRow {
   EstimasiKedatangan?: string;
   StatusMarker?: string;
   MarkerNomor?: string;
+  PembuatMarker?: string;
   QtyPo: number;
   QtyJadwal: number;
   LineKelompok: string;
@@ -428,6 +429,7 @@ const kolomCutting: ExcelColumn[] = [
   { header: "Status Bahan", key: "StatusBahan", width: 24 },
   { header: "Est. Kedatangan", key: "EstKedatangan", width: 14 },
   { header: "Status Marker", key: "StatusMarker", width: 18 },
+  { header: "Pembuat Marker", key: "PembuatMarker", width: 18 },
   { header: "Qty Target", key: "QtyJadwal", align: "right", numFmt: "#,##0" },
   { header: "Proses Produksi", key: "LineKelompok", width: 16 },
   { header: "Output", key: "Output", align: "right", numFmt: "#,##0" },
@@ -584,6 +586,7 @@ const doExportDetail = async () => {
           StatusBahan: "",
           EstKedatangan: "",
           StatusMarker: "",
+          PembuatMarker: "",
           QtyJadwal: p.cutting.reduce(
             (s, d) => s + (Number(d.QtyJadwal) || 0),
             0,
@@ -605,6 +608,7 @@ const doExportDetail = async () => {
             ? formatTanggal(d.EstimasiKedatangan)
             : "",
           StatusMarker: d.StatusMarker || "",
+          PembuatMarker: d.PembuatMarker || "",
           QtyJadwal: Number(d.QtyJadwal) || 0,
           LineKelompok: d.LineKelompok || "",
           Output: angkaAtauKosong(d.Output),
@@ -1045,6 +1049,7 @@ fetchData();
                     <th rowspan="2">Status Bahan</th>
                     <th rowspan="2">Est. Kedatangan</th>
                     <th rowspan="2">Status Marker</th>
+                    <th rowspan="2">Pembuat Marker</th>
                     <th rowspan="2" class="tr">Qty Target</th>
                     <th rowspan="2">Proses Produksi</th>
                     <th rowspan="2" class="tr">Output</th>
@@ -1059,7 +1064,7 @@ fetchData();
                     v-if="detailCache[item.Nomor].cutting.length"
                     class="sum-row-cutting"
                   >
-                    <td colspan="10">
+                    <td colspan="11">
                       <div class="grp-bar">
                         <span class="grp-title">Cutting</span>
                         <span class="grp-chip"
@@ -1111,6 +1116,7 @@ fetchData();
                         >
                         <template v-else>—</template>
                       </td>
+                      <td>{{ d.PembuatMarker || "—" }}</td>
                       <td class="tr fw">{{ fmt(d.QtyJadwal) }}</td>
                       <td>{{ d.LineKelompok || "—" }}</td>
                       <td class="tr fw">

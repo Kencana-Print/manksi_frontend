@@ -76,6 +76,9 @@ const getExportSource = () =>
 // dari yang boleh meminta, supaya peminta tidak merealisasikan sendiri.
 const BAGIAN_REALISASI_ASET = ["GA", "EDP", "IT", "TEKNISI"];
 
+// Superadmin (sama dengan form lain): boleh melihat jenis ASET di browse.
+const BAGIAN_SUPERADMIN = ["EDP", "DIREKSI", "AUDIT"];
+
 onMounted(async () => {
   // Penyesuaian Jenis berdasarkan Bagian/Role User (Sesuai FormCreate Delphi)
   const bagian = (authStore.user?.bagian || "").toUpperCase();
@@ -105,7 +108,10 @@ onMounted(async () => {
     filterState.value.jenis = "ACCESORIES";
   }
 
-  if (BAGIAN_REALISASI_ASET.includes(bagian)) {
+  if (
+    BAGIAN_REALISASI_ASET.includes(bagian) ||
+    BAGIAN_SUPERADMIN.includes(bagian)
+  ) {
     jenisOptions.value = [...jenisOptions.value, "ASET"];
   }
 
