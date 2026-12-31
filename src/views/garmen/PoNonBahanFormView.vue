@@ -1370,6 +1370,7 @@ const onPrintCancel = () => {
                 <th style="width: 100px">Kode</th>
                 <th style="width: 200px">Nama Barang</th>
                 <th style="width: 200px">Nama External</th>
+                <th style="width: 220px">Spesifikasi</th>
                 <th style="width: 60px" class="text-center">Satuan</th>
                 <th style="width: 80px" class="text-right">Qty Minta</th>
                 <th style="width: 80px" class="text-right">Sudah PO</th>
@@ -1413,10 +1414,7 @@ const onPrintCancel = () => {
                 <th v-if="canSeeBeli" style="width: 130px" class="text-right">
                   Total
                 </th>
-                <th v-if="isDetailRinci" style="min-width: 240px">
-                  Spesifikasi
-                </th>
-                <th v-if="isDetailRinci" style="min-width: 130px">Kegunaan</th>
+                <th v-if="isDetailRinci" style="width: 130px">Kegunaan</th>
                 <th style="width: 36px" class="text-center">Aksi</th>
               </tr>
             </thead>
@@ -1441,6 +1439,15 @@ const onPrintCancel = () => {
                     :readonly="kunciIsi"
                     maxlength="100"
                     placeholder="Nama di PO..."
+                  />
+                </td>
+                <td class="p0">
+                  <input
+                    v-model="item.ket"
+                    class="ci"
+                    placeholder="Spesifikasi..."
+                    :maxlength="MAX_KET"
+                    :title="item.ket"
                   />
                 </td>
                 <td class="text-center text-grey-darken-1">
@@ -1599,15 +1606,6 @@ const onPrintCancel = () => {
                   />
                 </td>
 
-                <td v-if="isDetailRinci" class="p0">
-                  <input
-                    v-model="item.ket"
-                    class="ci"
-                    placeholder="..."
-                    :maxlength="MAX_KET"
-                    :title="item.ket"
-                  />
-                </td>
                 <td v-if="isDetailRinci" class="p0">
                   <input v-model="item.kegunaan" class="ci" placeholder="..." />
                 </td>
