@@ -215,25 +215,33 @@ const onImageError = (e: Event) => {
   const img = e.target as HTMLImageElement;
 
   // ← BARU: kalau ini form Kaosan, coba ekstensi berikutnya dulu
-  if (isKaosanForm.value && isNewFormatSO.value && props.formData.spk_invdc) {
+  if (
+    isKaosanForm.value &&
+    isNewFormatSO.value &&
+    props.formData.spk_invdc &&
+    kaosanExtIndex.value < KAOSAN_EXTENSIONS.length
+  ) {
     kaosanExtIndex.value++;
+    const invdc = props.formData.spk_invdc;
+    const cab = props.formData.spk_cab || "HO-";
     if (kaosanExtIndex.value < KAOSAN_EXTENSIONS.length) {
-      const invdc = props.formData.spk_invdc;
-      const cab = props.formData.spk_cab || "HO-";
       const cabangKaosan = invdc.includes(".") ? invdc.split(".")[0] : cab;
       resolvedImageUrl.value = buildKaosanUrl(
         cabangKaosan,
         invdc,
         KAOSAN_EXTENSIONS[kaosanExtIndex.value],
       );
-      isImageError.value = false;
-      return;
     } else {
-      isImageError.value = true;
-      img.style.display = "none";
-      resolvedImageUrl.value = "";
-      return;
+      // Gambar retail tidak ada: pakai upload sendiri, lalu rantai di bawah
+      const base = (
+        api.defaults.baseURL ||
+        import.meta.env.VITE_API_URL ||
+        ""
+      ).replace(/\/api\/?$/, "");
+      resolvedImageUrl.value = `${base}/images/${cab}/${encodeURIComponent(props.formData.spk_nomor)}.jpg`;
     }
+    isImageError.value = false;
+    return;
   }
 
   // ── logic lama untuk non-Kaosan (SO biasa / MAP) tetap sama persis ──
