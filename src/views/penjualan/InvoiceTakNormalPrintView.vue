@@ -17,7 +17,7 @@ const detail = ref<any[]>([]);
 const totals = ref<any>({});
 const isReady = ref(false);
 const isLoading = ref(true);
-const printerName = ref("EPSON LX-310 ESC/P");
+const printerName = ref("EPSON LQ-310 ESC/P2");
 const isPrinting = ref(false);
 
 const doPrint = () => window.print();
@@ -434,7 +434,7 @@ onMounted(() => {
               border: 1px solid #ccc;
               border-radius: 4px;
             "
-            placeholder="Contoh: EPSON LX-310"
+            placeholder="Contoh: EPSON LQ-310"
           />
         </div>
       </div>

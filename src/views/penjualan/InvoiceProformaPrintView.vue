@@ -6,7 +6,7 @@ import qz from "qz-tray";
 
 const route = useRoute();
 const nomor = route.params.nomor as string;
-const printerName = ref("EPSON LX-310 ESC/P");
+const printerName = ref("EPSON LQ-310 ESC/P2");
 const isPrinting = ref(false);
 
 const header = ref<any>({});
