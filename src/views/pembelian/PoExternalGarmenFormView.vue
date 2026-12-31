@@ -9,6 +9,8 @@ import { IconShoppingBagPlus, IconSearch } from "@tabler/icons-vue";
 
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
+import SpkLookupModal from "@/modal/SpkLookupModal.vue";
+import { cabUntukMppb } from "@/utils/cabMppb";
 import AccountSearchModal from "@/components/lookups/AccountSearchModal.vue";
 import KonfirmasiDialog from "@/components/dialogs/KonfirmasiDialog.vue";
 import { useKonfirmasi } from "@/composables/useKonfirmasi";
@@ -82,6 +84,12 @@ const { tampilKonfirmasi, opsiKonfirmasi, tanyaKonfirmasi, jawabKonfirmasi } =
 // Cabang terakhir yang sah di form ini — utk mengembalikan select saat
 // konfirmasi pindah form dibatalkan, dan membedakan pindah dalam grup.
 const cabTerakhir = ref("");
+// Cabang berkedip sesaat saat berubah mengikuti dokumen rujukan
+const cabBerkedip = ref(false);
+const kedipCab = () => {
+  cabBerkedip.value = true;
+  setTimeout(() => (cabBerkedip.value = false), 3000);
+};
 
 const formatDateLocal = (value?: string | Date) => {
   if (!value) return "";
@@ -97,6 +105,7 @@ const fmt = (n: number) => (Number(n) || 0).toLocaleString("id-ID");
 // ── Modal & tab state ──
 const showSupModal = ref(false);
 const showSpkModal = ref(false);
+const showMppbModal = ref(false);
 const showAccountModal = ref(false);
 const activeDpIndex = ref<number | null>(null);
 const activeTab = ref<"po" | "komponen">("po");
@@ -265,11 +274,21 @@ const onCabChange = async () => {
       return;
     }
   }
-  router.replace({ query: { ...route.query, cab: target } });
+  router.replace({
+    query: { ...route.query, cab: target, mppb: undefined, dari: undefined },
+  });
 };
 
 onMounted(async () => {
   await loadInit();
+  // Datang dari form MMT dengan MPPB terpilih
+  const mppb = String(route.query.mppb || "");
+  if (mppb && !isEditMode.value) {
+    formData.value.NomorSPK = mppb;
+    await loadSpk(mppb);
+    const dari = String(route.query.dari || "");
+    if (dari) kedipCab();
+  }
   if (isEditMode.value) {
     await fetchData();
     cabTerakhir.value = formData.value.Cab;
@@ -415,7 +434,7 @@ const loadSpk = async (nomor: string) => {
     );
     applySpkResult(res.data.data);
   } catch (e: any) {
-    toast.error(e.response?.data?.message || "Nomor SPK tidak ditemukan.");
+    toast.error(e.response?.data?.message || "Nomor Dokumen tidak ditemukan.");
     formData.value.NomorSPK = "";
     formData.value.NamaSPK = "";
   } finally {
@@ -432,6 +451,51 @@ const onSpkEnter = () => loadSpk(formData.value.NomorSPK);
 const setSpk = (v: any) => {
   formData.value.NomorSPK = v.Nomor || v.spk_nomor;
   loadSpk(formData.value.NomorSPK);
+};
+
+// MPPB menentukan cabang PO sesuai divisinya
+const setMppb = async (row: any) => {
+  const nomor = String(row.SPK || "");
+  const cabAktif = String(formData.value.Cab || "").toUpperCase();
+  const target = cabUntukMppb(
+    Number(row.KodeDivisi),
+    cabAktif,
+    cabangOptions.value,
+  );
+  if (target !== cabAktif) {
+    if (isEditMode.value) {
+      toast.error(
+        `MPPB ini untuk cabang ${target}. PO yang sudah tersimpan tidak bisa pindah cabang.`,
+      );
+      return;
+    }
+    if (!cabangOptions.value.includes(target)) {
+      toast.error(`Anda tidak punya akses ke cabang ${target}.`);
+      return;
+    }
+    if (!CAB_GARMEN.includes(target)) {
+      if (
+        formTerisi() &&
+        !(await tanyaKonfirmasi({
+          judul: "Pindah Form PO External MMT",
+          pesan: `MPPB ini milik cabang ${target}. Isian yang belum disimpan akan hilang.`,
+          pertanyaan: "Pindah ke form PO External MMT?",
+          labelYa: "Pindah",
+          labelTidak: "Batal",
+        }))
+      )
+        return;
+      router.replace({
+        query: { ...route.query, cab: target, mppb: nomor, dari: cabAktif },
+      });
+      return;
+    }
+    formData.value.Cab = target;
+    cabTerakhir.value = target;
+    kedipCab();
+  }
+  formData.value.NomorSPK = nomor;
+  loadSpk(nomor);
 };
 
 // ── Supplier ──
@@ -491,7 +555,7 @@ const validateSave = () => {
     return toast.warning("Dateline PO tidak boleh sebelum Tanggal.");
   }
   if (!formData.value.NomorSPK?.trim()) {
-    return toast.warning("Nomor SPK harus diisi.");
+    return toast.warning("Nomor Dokumen harus diisi.");
   }
   if (!formData.value.SupKode?.trim()) {
     return toast.warning("Supplier belum diisi.");
@@ -574,6 +638,7 @@ const validateSave = () => {
           <select
             v-model="formData.Cab"
             class="inp"
+            :class="{ 'cab-kedip': cabBerkedip }"
             style="width: 90px"
             :disabled="isFormDisabled"
             @change="onCabChange"
@@ -587,7 +652,7 @@ const validateSave = () => {
         <div class="sep mt-1 mb-1" />
 
         <div class="fr">
-          <label class="lbl">No. SPK</label>
+          <label class="lbl">No. Dokumen</label>
           <div class="igrp" style="width: 150px">
             <input
               v-model="formData.NomorSPK"
@@ -601,13 +666,23 @@ const validateSave = () => {
             <button
               type="button"
               class="blkp"
-              title="Cari SPK (F1)"
+              title="Cari Dokumen (F1)"
               @click="showSpkModal = true"
               :disabled="spkFieldLocked || isFormDisabled"
             >
               <IconSearch :size="13" />
             </button>
           </div>
+          <button
+            type="button"
+            class="blkp ml-1"
+            style="width: auto; padding: 0 8px; font-size: 11px"
+            title="Cari referensi dari MPPB"
+            @click="showMppbModal = true"
+            :disabled="spkFieldLocked || isFormDisabled"
+          >
+            MPPB
+          </button>
         </div>
         <div class="fr">
           <label class="lbl">Product</label>
@@ -642,7 +717,7 @@ const validateSave = () => {
           />
         </div>
         <div class="fr">
-          <label class="lbl">Jumlah SPK</label>
+          <label class="lbl">Jumlah Dokumen</label>
           <input
             :value="formData.JumlahSpk"
             readonly
@@ -758,7 +833,7 @@ const validateSave = () => {
             :class="{ active: activeTab === 'komponen' }"
             @click="activeTab = 'komponen'"
           >
-            Komponen &amp; Keterangan SPK
+            Komponen &amp; Keterangan Dokumen
           </button>
         </div>
 
@@ -946,7 +1021,7 @@ const validateSave = () => {
 
           <div class="poe-half">
             <div class="tbl-header purple">
-              <span class="tbl-title">Keterangan SPK</span>
+              <span class="tbl-title">Keterangan Dokumen</span>
             </div>
             <div class="poe-ket-wrap">
               <textarea
@@ -968,6 +1043,13 @@ const validateSave = () => {
     filter-mode="po-external"
     @selected="setSpk"
   />
+  <SpkLookupModal
+    :is-visible="showMppbModal"
+    only-mppb
+    default-divisi="4"
+    @close="showMppbModal = false"
+    @select="setMppb"
+  />
   <AccountSearchModal v-model="showAccountModal" @selected="setAccount" />
   <KonfirmasiDialog
     :tampil="tampilKonfirmasi"
@@ -977,6 +1059,21 @@ const validateSave = () => {
 </template>
 
 <style scoped>
+.cab-kedip {
+  animation: cab-kedip 0.5s ease-in-out 6;
+}
+@keyframes cab-kedip {
+  50% {
+    background: #fbbf24;
+    border-color: #b45309;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cab-kedip {
+    animation: none;
+    background: #fde68a;
+  }
+}
 /* ── header (left-column), diadaptasi dari PoBahanFormView ── */
 .poe-left-container {
   display: flex;

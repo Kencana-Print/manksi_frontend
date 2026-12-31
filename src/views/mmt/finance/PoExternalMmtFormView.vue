@@ -25,6 +25,7 @@ import { useKonfirmasi } from "@/composables/useKonfirmasi";
 
 // Modals Lookup Manksi
 import SpkLookupModal from "@/modal/SpkLookupModal.vue";
+import { cabUntukMppb } from "@/utils/cabMppb";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import AccountSearchModal from "@/components/lookups/AccountSearchModal.vue";
 
@@ -50,6 +51,12 @@ const initialCab = CAB_MMT.includes(cabQuery)
 // Cabang terakhir yang sah di form ini — utk mengembalikan select saat
 // konfirmasi pindah form dibatalkan, dan membedakan pindah dalam grup.
 const cabTerakhir = ref(initialCab);
+// Cabang berkedip sesaat saat berubah mengikuti dokumen rujukan
+const cabBerkedip = ref(false);
+const kedipCab = () => {
+  cabBerkedip.value = true;
+  setTimeout(() => (cabBerkedip.value = false), 3000);
+};
 const { tampilKonfirmasi, opsiKonfirmasi, tanyaKonfirmasi, jawabKonfirmasi } =
     useKonfirmasi();
 // Cabang saat simpan — dipakai utk kembali ke browse PO External (Pembelian)
@@ -376,7 +383,7 @@ const {
     submitApi: async (dataToSave: PoExtForm) => {
         // Validasi wajib (replika Delphi)
         if (!dataToSave.spkNomor)
-            throw new Error("Nomor SPK harus diisi terlebih dahulu.");
+            throw new Error("Nomor Dokumen harus diisi terlebih dahulu.");
         if (!dataToSave.supKode)
             throw new Error(
                 "Kode Supplier / Rekanan harus diisi terlebih dahulu.",
@@ -494,7 +501,9 @@ const onCabChange = async () => {
             return;
         }
     }
-    router.replace({ query: { ...route.query, cab: target } });
+    router.replace({
+        query: { ...route.query, cab: target, mppb: undefined, dari: undefined },
+    });
 };
 
 // --- Keyboard Shortcuts (F-Keys) ---
@@ -507,6 +516,23 @@ const handleKeydown = (e: KeyboardEvent) => {
 
 onMounted(async () => {
     window.addEventListener("keydown", handleKeydown);
+
+    // Datang dari form Garmen dengan MPPB terpilih
+    const mppb = String(route.query.mppb || "");
+    if (mppb && !route.params.nomor) {
+        try {
+            const res = await api.get(`${API_URL}/lookup-mppb`, {
+                params: { keyword: mppb },
+            });
+            const row = (res.data?.data || []).find((r: any) => r.SPK === mppb);
+            if (row) await handleSpkSelect(row);
+            const dari = String(route.query.dari || "");
+            if (row && dari)
+                kedipCab();
+        } catch (err) {
+            console.error("Gagal memuat MPPB:", err);
+        }
+    }
 
     // Jika mode tambah baru: cek date-close
     if (!route.params.nomor) {
@@ -660,6 +686,49 @@ const handleSpkSelect = async (payload: any) => {
     const noSpk = spk.Spk || spk.SPK || spk.spk || spk.spk_nomor || "";
     if (!noSpk) return;
 
+    // MPPB menentukan cabang PO sesuai divisinya
+    if (noSpk.startsWith("MPB.")) {
+        const cabAktif = String(formData.value.cab || "").toUpperCase();
+        const target = cabUntukMppb(
+            Number(spk.KodeDivisi),
+            cabAktif,
+            cabangOptions.value,
+        );
+        if (target !== cabAktif) {
+            if (isEditRoute.value) {
+                toast.error(
+                    `MPPB ini untuk cabang ${target}. PO yang sudah tersimpan tidak bisa pindah cabang.`,
+                );
+                return;
+            }
+            if (!cabangOptions.value.includes(target)) {
+                toast.error(`Anda tidak punya akses ke cabang ${target}.`);
+                return;
+            }
+            if (CAB_GARMEN.includes(target)) {
+                if (
+                    formTerisi() &&
+                    !(await tanyaKonfirmasi({
+                        judul: "Pindah Form PO External Garmen",
+                        pesan: `MPPB ini milik cabang ${target}. Isian yang belum disimpan akan hilang.`,
+                        pertanyaan: "Pindah ke form PO External Garmen?",
+                        labelYa: "Pindah",
+                        labelTidak: "Batal",
+                    }))
+                )
+                    return;
+                router.replace({
+                    query: { ...route.query, cab: target, mppb: noSpk, dari: cabAktif },
+                });
+                return;
+            }
+            formData.value.cab = target;
+            cabTerakhir.value = target;
+            kedipCab();
+        }
+    }
+
+    const dariMppb = formData.value.spkNomor.startsWith("MPB.");
     formData.value.spkNomor = noSpk;
     formData.value.spkNama = spk.Nama || spk.nama || "";
     formData.value.divisi = String(spk.Divisi || spk.divisi || "");
@@ -680,10 +749,17 @@ const handleSpkSelect = async (payload: any) => {
     }
 
     // joKode dari 3-4 karakter nomor SPK (posisi index 3,4 = MT untuk MMT)
-    const prefix = noSpk.substring(3, 5);
+    // MPPB tidak punya jenis order & ukuran angka: hitung per pcs
+    const isMppb = noSpk.startsWith("MPB.");
+    const prefix = isMppb ? "" : noSpk.substring(3, 5);
     formData.value.joKode = prefix;
-    formData.value.joNama =
-        prefix === "MT" ? "MMT / BANNER" : "KONVEKSI / KAOS";
+    formData.value.joNama = isMppb
+        ? ""
+        : prefix === "MT"
+          ? "MMT / BANNER"
+          : "KONVEKSI / KAOS";
+    if (isMppb) formData.value.tipeHitung = "pcs";
+    else if (dariMppb) formData.value.tipeHitung = "meter";
 
     // Cabang pembuat mengikuti cabang SPK — hanya bila grup MMT; cab SPK
     // grup Garmen diabaikan agar tidak keluar dari form MMT diam-diam.
@@ -691,6 +767,8 @@ const handleSpkSelect = async (payload: any) => {
         .trim()
         .toUpperCase();
     if (cabSpk && CAB_MMT.includes(cabSpk)) {
+        if (cabSpk !== formData.value.cab)
+            kedipCab();
         formData.value.cab = cabSpk;
         cabTerakhir.value = cabSpk;
     }
@@ -954,6 +1032,7 @@ const onDpNominalBlur = (e: Event, idx: number) => {
                     <select
                         v-model="formData.cab"
                         class="inp"
+            :class="{ 'cab-kedip': cabBerkedip }"
                         style="width: 100px"
                         :disabled="isFormReadOnly"
                         @change="onCabChange"
@@ -1025,11 +1104,11 @@ const onDpNominalBlur = (e: Event, idx: number) => {
 
             <!-- CARD 3: Referensi SPK & Pekerjaan (Card Mandiri) -->
             <div class="sec">
-                <div class="sec-title">Referensi SPK</div>
+                <div class="sec-title">Referensi Dokumen</div>
 
                 <!-- Nomor SPK -->
                 <div class="fr">
-                    <label class="lbl">Nomor SPK</label>
+                    <label class="lbl">No. Dokumen</label>
                     <div class="igrp flex-1">
                         <input
                             v-model="formData.spkNomor"
@@ -1041,7 +1120,7 @@ const onDpNominalBlur = (e: Event, idx: number) => {
                         <button
                             type="button"
                             class="blkp"
-                            title="Cari SPK (F1)"
+                            title="Cari Dokumen (F1)"
                             :disabled="isFormReadOnly"
                             @click="isSpkModalVisible = true"
                         >
@@ -1052,7 +1131,7 @@ const onDpNominalBlur = (e: Event, idx: number) => {
 
                 <!-- Nama SPK — readonly auto-isi -->
                 <div class="fr">
-                    <label class="lbl">Nama SPK</label>
+                    <label class="lbl">Nama Dokumen</label>
                     <input
                         v-model="formData.spkNama"
                         class="inp flex-1 ro font-weight-medium"
@@ -1125,7 +1204,7 @@ const onDpNominalBlur = (e: Event, idx: number) => {
                             class="inp ro tr"
                             style="width: 55px"
                             placeholder="P"
-                            title="Panjang SPK"
+                            title="Panjang Dokumen"
                             readonly
                         />
                         <span class="text-caption text-grey">&times;</span>
@@ -1134,7 +1213,7 @@ const onDpNominalBlur = (e: Event, idx: number) => {
                             class="inp ro tr"
                             style="width: 55px"
                             placeholder="L"
-                            title="Lebar SPK"
+                            title="Lebar Dokumen"
                             readonly
                         />
                         <span class="lbl-inline ml-1">Qty:</span>
@@ -1642,6 +1721,8 @@ const onDpNominalBlur = (e: Event, idx: number) => {
     <!-- === MODALS LOOKUP === -->
     <SpkLookupModal
         :is-visible="isSpkModalVisible"
+        :with-mppb="formData.cab !== 'MT1'"
+        :default-divisi="formData.cab === 'P02' ? '1' : '5'"
         @close="isSpkModalVisible = false"
         @select="handleSpkSelect"
     />
@@ -1665,6 +1746,21 @@ const onDpNominalBlur = (e: Event, idx: number) => {
 </template>
 
 <style scoped>
+.cab-kedip {
+  animation: cab-kedip 0.5s ease-in-out 6;
+}
+@keyframes cab-kedip {
+  50% {
+    background: #fbbf24;
+    border-color: #b45309;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cab-kedip {
+    animation: none;
+    background: #fde68a;
+  }
+}
 :deep(.form-grid-container.two-column) {
     --left-col-width: 380px;
 }

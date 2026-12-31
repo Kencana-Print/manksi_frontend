@@ -48,8 +48,8 @@ const headers = [
   { title: "Tanggal", key: "Tanggal", width: "100px", align: "center" as const },
   { title: "Nomor PO", key: "NomorPO", width: "150px" },
   { title: "Cab", key: "Cab", width: "70px", align: "center" as const },
-  { title: "No. SPK", key: "SPK", width: "140px" },
-  { title: "Nama SPK", key: "NamaSPK", minWidth: "200px" },
+  { title: "No. Dokumen", key: "SPK", width: "140px" },
+  { title: "Nama Dokumen", key: "NamaSPK", minWidth: "200px" },
   { title: "Kd Sup", key: "Kdsup", width: "85px", align: "center" as const },
   { title: "Supplier", key: "Supplier", minWidth: "160px" },
   { title: "Qty Terima", key: "Jumlah", width: "95px", align: "end" as const },
@@ -296,7 +296,7 @@ const handlePrint = (item?: any) => {
             </v-chip>
           </div>
           <span class="text-caption text-grey">
-            SPK: {{ (item.raw || item).SPK }} — {{ (item.raw || item).NamaSPK }}
+            Dokumen: {{ (item.raw || item).SPK }} — {{ (item.raw || item).NamaSPK }}
           </span>
         </div>
 

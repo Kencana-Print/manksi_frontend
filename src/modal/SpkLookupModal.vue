@@ -8,7 +8,7 @@
     <v-card class="dialog-card d-flex flex-column" style="height: 85vh">
       <v-toolbar color="primary" density="compact">
         <v-toolbar-title class="text-subtitle-1 font-weight-bold">
-          🔍 Pencarian SPK (Surat Perintah Kerja)
+          🔍 {{ multiDokumen ? "Pencarian Dokumen Referensi" : "Pencarian SPK (Surat Perintah Kerja)" }}
         </v-toolbar-title>
         <v-spacer></v-spacer>
         <v-btn
@@ -20,10 +20,36 @@
       </v-toolbar>
 
       <v-card-text class="pa-4 d-flex flex-column flex-grow-1">
+        <!-- Sumber referensi: SPK atau MPPB per divisi -->
+        <div v-if="withMppb || onlyMppb" class="d-flex align-center ga-3 mb-3">
+          <v-btn-toggle
+            v-if="!onlyMppb"
+            v-model="source"
+            mandatory
+            density="compact"
+            color="primary"
+            variant="outlined"
+            divided
+          >
+            <v-btn value="spk" size="small">SPK</v-btn>
+            <v-btn value="mppb" size="small">MPPB</v-btn>
+          </v-btn-toggle>
+          <v-select
+            v-if="source === 'mppb'"
+            v-model="divisi"
+            :items="DIVISI_OPTIONS"
+            label="Divisi"
+            variant="outlined"
+            density="compact"
+            hide-details
+            style="max-width: 200px"
+          />
+        </div>
+
         <!-- SEARCH BAR -->
         <v-text-field
           v-model="searchKeyword"
-          label="Cari Nomor atau Nama SPK... (Tekan Enter)"
+          :label="`Cari Nomor atau Nama ${multiDokumen ? 'Dokumen' : 'SPK'}... (Tekan Enter)`"
           prepend-inner-icon="mdi-magnify"
           variant="outlined"
           density="compact"
@@ -36,7 +62,7 @@
 
         <!-- DATA TABLE -->
         <v-data-table
-          :headers="headers"
+          :headers="shownHeaders"
           :items="SPKList"
           :loading="loading"
           hover
@@ -92,7 +118,7 @@
 
           <template #no-data>
             <div class="text-center pa-4 text-grey-darken-1">
-              Tidak ada data SPK ditemukan.
+              Tidak ada data {{ multiDokumen ? "dokumen" : "SPK" }} ditemukan.
             </div>
           </template>
 
@@ -122,7 +148,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { AxiosError } from "axios";
 import api from "@/services/api";
 import { useToast } from "vue-toastification";
@@ -150,6 +176,9 @@ interface SPKItem {
 // --- Props & Emits ---
 const props = defineProps<{
   isVisible: boolean;
+  withMppb?: boolean;
+  onlyMppb?: boolean;
+  defaultDivisi?: string;
 }>();
 
 const emit = defineEmits<{
@@ -164,6 +193,17 @@ const API_URL = "/mmt/spk/lookup";
 const SPKList = ref<SPKItem[]>([]);
 const searchKeyword = ref("");
 const loading = ref(false);
+
+const source = ref<"spk" | "mppb">("spk");
+const divisi = ref("5");
+const DIVISI_OPTIONS = [
+  { title: "Semua", value: "" },
+  { title: "Spanduk", value: "1" },
+  { title: "Kaosan", value: "3" },
+  { title: "Garmen", value: "4" },
+  { title: "MMT", value: "5" },
+  { title: "FIT U", value: "6" },
+];
 
 const headers = [
   { title: "Nomor SPK", key: "SPK", width: "160px" },
@@ -192,6 +232,30 @@ const headers = [
   },
 ];
 
+const multiDokumen = computed(() => !!(props.withMppb || props.onlyMppb));
+
+const shownHeaders = computed(() =>
+  source.value === "mppb"
+    ? headers
+        .filter((h) => !["Sudah_Cetak", "Kurang_Cetak"].includes(h.key))
+        .map((h) =>
+          h.key === "SPK"
+            ? { ...h, title: "Nomor MPPB" }
+            : h.key === "Nama"
+              ? { ...h, title: "Nama Dokumen" }
+              : h,
+        )
+    : headers.map((h) =>
+        !multiDokumen.value
+          ? h
+          : h.key === "SPK"
+            ? { ...h, title: "No. Dokumen" }
+            : h.key === "Nama"
+              ? { ...h, title: "Nama Dokumen" }
+              : h,
+      ),
+);
+
 // Helper untuk mengekstrak objek asli baik dari Vuetify proxy wrapper (item.raw) maupun direct object
 const resolveItem = (item: any): SPKItem => {
   return (item?.raw || item) as SPKItem;
@@ -201,10 +265,14 @@ const resolveItem = (item: any): SPKItem => {
 const fetchSPKData = async () => {
   loading.value = true;
   try {
+    const isMppb = source.value === "mppb";
     const response = await api.get<{ success: boolean; data: SPKItem[] }>(
-      API_URL,
+      isMppb ? "/mmt/po-external-mmt/lookup-mppb" : API_URL,
       {
-        params: { keyword: searchKeyword.value || "" },
+        params: {
+          keyword: searchKeyword.value || "",
+          ...(isMppb ? { divisi: divisi.value } : {}),
+        },
       },
     );
 
@@ -249,12 +317,18 @@ const handleDoubleClick = (_event: MouseEvent, rowData: any) => {
   selectSPK(rowData.item || rowData);
 };
 
+watch([source, divisi], () => {
+  if (props.isVisible) fetchSPKData();
+});
+
 // Auto fetch saat modal dibuka
 watch(
   () => props.isVisible,
   (val) => {
     if (val) {
       searchKeyword.value = "";
+      source.value = props.onlyMppb ? "mppb" : "spk";
+      divisi.value = props.defaultDivisi ?? "5";
       fetchSPKData();
     } else {
       SPKList.value = [];

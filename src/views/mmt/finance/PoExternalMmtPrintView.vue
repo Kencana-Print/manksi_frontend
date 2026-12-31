@@ -42,7 +42,7 @@
                             </td>
                         </tr>
                         <tr>
-                            <td>Ref SPK / ID</td>
+                            <td>Ref. Dokumen</td>
                             <td>: {{ poData.poe_spk_nomor || "-" }}</td>
                         </tr>
                     </table>

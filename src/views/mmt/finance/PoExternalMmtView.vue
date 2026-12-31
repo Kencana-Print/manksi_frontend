@@ -74,8 +74,8 @@ const headers = computed(() => {
     { title: "Tanggal", key: "Tanggal", width: "100px", align: "center" as const },
     { title: "Deadline", key: "DateLinePO", width: "100px", align: "center" as const },
     { title: "Cab", key: "Cab", width: "70px", align: "center" as const },
-    { title: "No. SPK", key: "SPK", width: "140px" },
-    { title: "Nama SPK", key: "NamaSPK", minWidth: "180px" },
+    { title: "No. Dokumen", key: "SPK", width: "140px" },
+    { title: "Nama Dokumen", key: "NamaSPK", minWidth: "180px" },
     { title: "Kd Sup", key: "KdSup", width: "85px", align: "center" as const },
     { title: "Supplier", key: "Supplier", minWidth: "160px" },
     { title: "Qty PO", key: "QtyPO", width: "85px", align: "end" as const },
@@ -687,7 +687,7 @@ const closePengajuanDialog = () => {
             </v-chip>
           </div>
           <span class="text-caption text-grey">
-            SPK: {{ (item.raw || item).SPK }} — {{ (item.raw || item).NamaSPK }}
+            Dokumen: {{ (item.raw || item).SPK }} — {{ (item.raw || item).NamaSPK }}
           </span>
         </div>
 
@@ -776,7 +776,7 @@ const closePengajuanDialog = () => {
           rows="4"
           bg-color="white"
           hide-details
-          placeholder="Contoh: Perubahan Qty alokasi karena revisi SPK..."
+          placeholder="Contoh: Perubahan Qty alokasi karena revisi dokumen..."
           autofocus
         />
       </v-card-text>
