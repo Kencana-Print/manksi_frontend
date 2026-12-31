@@ -519,7 +519,11 @@ onMounted(async () => {
     }
 
     isLoaded.value = true;
-    if (isSpandukMmtPrint.value || isP01Print.value) {
+    if (isSpandukMmtPrint.value) {
+      // Layout Spanduk sudah selebar penuh A4 landscape (297 x 208 mm) dan punya
+      // padding sendiri, jadi margin halaman 0 supaya tidak melebihi area cetak
+      injectPageStyle("@page { size: A4 landscape; margin: 0; }");
+    } else if (isP01Print.value) {
       injectPageStyle("@page { size: A4 landscape; margin: 8mm 10mm; }");
     } else {
       injectPageStyle("@page { size: A4 portrait; margin: 0; }");
@@ -927,6 +931,20 @@ Keterangan Komponen :
           <!-- Alokasi — halaman terpisah, sama gaya panel SO -->
           <div v-if="alokasi.length > 0" class="print-half-so alokasi-panel-so">
             <h2 class="alokasi-title-so">ALOKASI PENGIRIMAN :</h2>
+            <table class="alokasi-info-so">
+              <tbody>
+                <tr>
+                  <td class="w-label-so">No. SPK</td>
+                  <td class="w-colon-so">:</td>
+                  <td>{{ spk.spk_nomor }}</td>
+                </tr>
+                <tr>
+                  <td class="w-label-so">Nama SPK</td>
+                  <td class="w-colon-so">:</td>
+                  <td>{{ spk.spk_nama }}</td>
+                </tr>
+              </tbody>
+            </table>
             <div class="alokasi-cols-so mt-2-so">
               <table
                 class="alokasi-table-so"
@@ -2643,7 +2661,7 @@ Keterangan Komponen :
   display: flex;
   flex-wrap: wrap;
   width: 297mm;
-  min-height: 209mm;
+  min-height: 208mm;
   margin: 0 auto;
   box-sizing: border-box;
 }
@@ -2654,7 +2672,7 @@ Keterangan Komponen :
   padding: 7mm 10mm 7mm 9mm;
   box-sizing: border-box;
   min-width: 0;
-  height: 209mm;
+  height: 208mm;
   overflow: hidden;
 }
 .border-right-so {
@@ -2802,6 +2820,15 @@ Keterangan Komponen :
   font-weight: bold;
   text-decoration: underline;
   margin-bottom: 12px;
+}
+.alokasi-info-so {
+  border-collapse: collapse;
+  font-size: 10pt;
+  font-weight: bold;
+}
+.alokasi-info-so td {
+  padding: 1px 0;
+  vertical-align: top;
 }
 .alokasi-table-so {
   width: 100%;
