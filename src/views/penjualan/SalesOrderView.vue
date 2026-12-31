@@ -652,11 +652,19 @@ const onGambarError = () => {
     divisi.includes("KAOSAN") || divisi === "3" || divisi.includes("DIVISI 3");
   const isNewFormatSO = String(nomor || "").startsWith("SO-");
 
-  if (isKaosan && isNewFormatSO) {
+  const base = (api.defaults.baseURL || "").replace(/\/api\/?$/, "");
+  const cab = selectedItem.value.Cab || "HO-";
+  const map = selectedItem.value.MAP || "";
+  const invdc = selectedItem.value["Pesanan/Invoice"] || "";
+
+  if (
+    isKaosan &&
+    isNewFormatSO &&
+    invdc &&
+    kaosanExtIndex.value < KAOSAN_EXTENSIONS.length
+  ) {
     kaosanExtIndex.value++;
     if (kaosanExtIndex.value < KAOSAN_EXTENSIONS.length) {
-      const invdc = selectedItem.value["Pesanan/Invoice"] || "";
-      const cab = selectedItem.value.Cab || "HO-";
       const cabangKaosan = invdc.includes(".") ? invdc.split(".")[0] : cab;
       gambarUrl.value = buildKaosanUrl(
         cabangKaosan,
@@ -664,14 +672,11 @@ const onGambarError = () => {
         KAOSAN_EXTENSIONS[kaosanExtIndex.value],
       );
     } else {
-      gambarFallbackStep.value = 99;
+      // Gambar retail tidak ada: pakai upload sendiri, lalu rantai di bawah
+      gambarUrl.value = `${base}/images/${cab}/${encodeURIComponent(nomor)}.jpg`;
     }
     return;
   }
-
-  const base = (api.defaults.baseURL || "").replace(/\/api\/?$/, "");
-  const cab = selectedItem.value.Cab || "HO-";
-  const map = selectedItem.value.MAP || "";
 
   // [FIX] Fallback chain baru: nomor sendiri (sudah dicoba di
   // onLihatGambar, ini yang gagal) -> gambar MAP -> file-gambar/nomor

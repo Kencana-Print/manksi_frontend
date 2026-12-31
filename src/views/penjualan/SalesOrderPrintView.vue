@@ -258,24 +258,29 @@ const handleSignatureError = (e: Event) => {
 const handleImageError = (e: Event) => {
   const img = e.target as HTMLImageElement;
 
-  if (isKaosan.value && isNewFormatSO.value && data.value.spk_invdc) {
-    const currentIdx = Number(img.dataset.kaosanExtIdx || "0");
-    const nextIdx = currentIdx + 1;
-
+  const extIdx = Number(img.dataset.kaosanExtIdx || "0");
+  if (
+    isKaosan.value &&
+    isNewFormatSO.value &&
+    data.value.spk_invdc &&
+    extIdx < KAOSAN_EXTENSIONS.length
+  ) {
+    const nextIdx = extIdx + 1;
+    img.dataset.kaosanExtIdx = String(nextIdx);
+    const invdc = data.value.spk_invdc;
+    const cab = data.value.spk_cab || "HO-";
     if (nextIdx < KAOSAN_EXTENSIONS.length) {
-      img.dataset.kaosanExtIdx = String(nextIdx);
-      const invdc = data.value.spk_invdc;
-      const cab = data.value.spk_cab || "HO-";
       const cabangKaosan = invdc.includes(".") ? invdc.split(".")[0] : cab;
       img.src = buildKaosanUrl(cabangKaosan, invdc, KAOSAN_EXTENSIONS[nextIdx]);
-      return;
+    } else {
+      // Gambar retail tidak ada: pakai upload sendiri, lalu rantai di bawah
+      const base = (
+        api.defaults.baseURL ||
+        import.meta.env.VITE_API_URL ||
+        ""
+      ).replace(/\/api\/?$/, "");
+      img.src = `${base}/images/${cab}/${encodeURIComponent(data.value.spk_nomor)}.jpg`;
     }
-    if (img.dataset.fallbackTried === "true") {
-      img.style.display = "none";
-      return;
-    }
-    img.dataset.fallbackTried = "true";
-    img.src = `/file-gambar/${encodeURIComponent(data.value.spk_nomor)}.jpg`;
     return;
   }
 
