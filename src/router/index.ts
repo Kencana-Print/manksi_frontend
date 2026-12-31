@@ -3142,6 +3142,30 @@ const router = createRouter({
       },
     },
     {
+      path: "/garmen/barang/po-pekerjaan/create",
+      name: "PoPekerjaanFormCreate",
+      component: () => import("@/views/garmen/PoPekerjaanFormView.vue"),
+      meta: {
+        title: "Tambah PO Pekerjaan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "66",
+        browseRoute: "PoNonBahanGarmenBrowse",
+      },
+    },
+    {
+      path: "/garmen/barang/po-pekerjaan/edit/:nomor",
+      name: "PoPekerjaanFormEdit",
+      component: () => import("@/views/garmen/PoPekerjaanFormView.vue"),
+      meta: {
+        title: "Ubah PO Pekerjaan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "66",
+        browseRoute: "PoNonBahanGarmenBrowse",
+      },
+    },
+    {
       path: "/garmen/barang/po-nonbahan/print/:nomor",
       name: "PoNonBahanGarmenPrint",
       component: () => import("@/views/garmen/PoNonBahanPrintView.vue"),
