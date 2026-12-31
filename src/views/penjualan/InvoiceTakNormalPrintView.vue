@@ -17,7 +17,7 @@ const detail = ref<any[]>([]);
 const totals = ref<any>({});
 const isReady = ref(false);
 const isLoading = ref(true);
-const printerName = ref("EPSON LX-310 ESC/P");
+const printerName = ref("EPSON LQ-310 ESC/P2");
 const isPrinting = ref(false);
 
 const doPrint = () => window.print();
@@ -339,9 +339,12 @@ const printQZ = async () => {
     // 3. Siapkan data teks. Tambahkan ESC/POS Init (\x1B\x40) agar settingan printer kereset tiap ngeprint
     const content = generateTxt();
     const data = [
-      "\x1B\x40", // ESC @ (Initialize Printer)
-      "\x1B\x43" + String.fromCharCode(66), // ESC C 66: Set panjang kertas 66 baris (11 inci)
+      "\x1B\x40", // ESC @: Inisialisasi/Reset printer
+      "\x1B\x43" + String.fromCharCode(66), // ESC C 66: panjang kertas 66 baris (11 inci)
+      "\x0F", // SI: aktifkan condensed print (~17 cpi), sama seperti Invoice normal
+      "\x1B\x6C\x00", // ESC l 0: left margin = kolom 0
       { type: "raw", format: "plain", data: content },
+      "\x12", // DC2: batalkan condensed
       "\x0C", // Form Feed
     ];
 
@@ -434,7 +437,7 @@ onMounted(() => {
               border: 1px solid #ccc;
               border-radius: 4px;
             "
-            placeholder="Contoh: EPSON LX-310"
+            placeholder="Contoh: EPSON LQ-310"
           />
         </div>
       </div>

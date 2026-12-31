@@ -3,12 +3,12 @@ import type { ApiResult } from "@/services/piutang/rekapPembayaranService";
 
 const BASE = "/ppic/lhk-marker-form";
 
-export type StatusBahan = "READY" | "SEBAGIAN" | "BELUM";
-
-export interface BahanBelumReadyItem {
-  kode: string;
-  nama: string;
-  stok: number;
+// Status bahan per SPK, sama dengan kolom Status Bahan di Planning SPK PPIC
+export interface AntreanSpkItem {
+  nomor: string;
+  nama: string | null;
+  statusBahan: string;
+  estimasi: string;
 }
 
 export interface AntreanMarkerItem {
@@ -26,11 +26,8 @@ export interface AntreanMarkerItem {
   jmlSpkSelesai: number;
   totalJml: number | string;
   spkNomor: string | null;
-  spkList?: { nomor: string; nama: string | null }[];
+  spkList?: AntreanSpkItem[];
   status: string;
-  jmlBahan: number;
-  bahanBelumReady: BahanBelumReadyItem[];
-  statusBahan: StatusBahan;
 }
 
 export interface AntreanMarkerData {

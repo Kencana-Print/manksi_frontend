@@ -44,6 +44,9 @@ const alamatTurun = computed(() => {
     : [String(master.value.tujuanNama)];
 });
 
+// PO Pekerjaan: tabel NO, URAIAN, VOL, SAT, HARGA, JUMLAH dan tanpa alamat pengiriman
+const isPekerjaan = computed(() => master.value.po_jenis === "PEKERJAAN");
+
 const fetchData = async () => {
   try {
     const res = await poNonBahanFormService.getDetail(
@@ -155,7 +158,17 @@ onMounted(fetchData);
     <div class="vendor-name">{{ master.vendor }}</div>
 
     <table class="tbl">
-      <thead>
+      <thead v-if="isPekerjaan">
+        <tr>
+          <th class="col-no">NO</th>
+          <th>URAIAN</th>
+          <th class="col-vol">VOL</th>
+          <th class="col-sat">SAT</th>
+          <th class="col-harga">HARGA</th>
+          <th class="col-jumlah">JUMLAH</th>
+        </tr>
+      </thead>
+      <thead v-else>
         <tr>
           <th style="width: 70px">Code</th>
           <th>Product Name/Description</th>
@@ -167,7 +180,20 @@ onMounted(fetchData);
       </thead>
       <tbody>
         <template v-for="(it, i) in reportData" :key="i">
-          <tr class="item-row">
+          <tr v-if="isPekerjaan" class="item-row">
+            <td class="tc">{{ i + 1 }}</td>
+            <td>
+              <div class="nm">{{ it.nama }}</div>
+              <div v-if="it.spesifikasi" class="spek-sub">
+                {{ it.spesifikasi }}
+              </div>
+            </td>
+            <td class="tr">{{ fmt(it.qty) }}</td>
+            <td class="tc">{{ it.satuan }}</td>
+            <td class="tr">{{ fmtHarga(it.harga) }}</td>
+            <td class="tr">{{ fmt(it.subtotal) }}</td>
+          </tr>
+          <tr v-else class="item-row">
             <td class="tc">{{ it.kode }}</td>
             <td>
               <div class="nm">{{ it.nama }}</div>
@@ -224,7 +250,7 @@ onMounted(fetchData);
 
     <div class="ket-box">{{ master.po_ket }}</div>
 
-    <div class="notes">
+    <div v-if="!isPekerjaan" class="notes">
       <div class="notes-h">Notes and Instructions</div>
       <div class="notes-b">
         <b>alamat pengiriman di:</b><br />
@@ -358,6 +384,26 @@ onMounted(fetchData);
 }
 .tr .ppn-line {
   padding-left: 0;
+}
+.spek-sub {
+  font-size: 10px;
+  white-space: pre-line;
+  word-break: break-word;
+}
+.col-no {
+  width: 36px;
+}
+.col-vol {
+  width: 70px;
+}
+.col-sat {
+  width: 50px;
+}
+.col-harga {
+  width: 100px;
+}
+.col-jumlah {
+  width: 120px;
 }
 .qty {
   display: flex;

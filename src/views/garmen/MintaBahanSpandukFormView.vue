@@ -23,7 +23,8 @@ interface SpkRow {
   pcs: number;
   jumlah: number;
   ket: string;
-  terkunci: boolean;
+  // Batas minimum qty (Butuh Yard SPK) untuk Keterangan BARU; null = tanpa batas
+  minJumlah: number | null;
 }
 
 interface BahanItem {
@@ -93,7 +94,7 @@ const barisKosong = (): SpkRow => ({
   pcs: 0,
   jumlah: 0,
   ket: "",
-  terkunci: false,
+  minJumlah: null,
 });
 
 const cabangDefault = CABANG_PEMINTA_SPANDUK.includes(
@@ -142,7 +143,7 @@ const {
       route.params.nomor as string,
     );
     const h = res.data.data.header;
-    const rows = res.data.data.details as Omit<SpkRow, "terkunci">[];
+    const rows = res.data.data.details as Omit<SpkRow, "minJumlah">[];
     return {
       nomor: h.min_nomor,
       tanggal: formatDateLocal(h.min_tanggal),
@@ -160,7 +161,7 @@ const {
       pin_status: h.pin_status || "",
       pin_acc: h.pin_acc,
       pin_dipakai: h.pin_dipakai,
-      details: rows.map((r) => ({ ...r, terkunci: false })),
+      details: rows.map((r) => ({ ...r, minJumlah: null })),
     };
   },
   submitApi: async (data: typeof initialData): Promise<unknown> => {
@@ -202,8 +203,8 @@ const totalQty = computed(() =>
     0,
   ),
 );
-const adaBarisTerkunci = computed(() =>
-  formData.value.details.some((d: SpkRow) => d.terkunci),
+const adaBatasMinimum = computed(() =>
+  formData.value.details.some((d: SpkRow) => d.minJumlah !== null),
 );
 const divisiOptions = computed(() => divisiPeminta(formData.value.cabang));
 const divisiSpkPeminta = computed(
@@ -251,11 +252,12 @@ const isiBarisDariInfo = (row: SpkRow, data: SpkInfoData) => {
       );
     }
     row.pcs = p.pcs;
-    row.jumlah = p.jumlah;
-    row.terkunci = true;
+    row.minJumlah = p.jumlah;
+    // Isi awal = batas minimum; boleh dinaikkan, tidak boleh di bawahnya
+    if (!(Number(row.jumlah) >= p.jumlah)) row.jumlah = p.jumlah;
     return;
   }
-  row.terkunci = false;
+  row.minJumlah = null;
   const mkb = data.mkbDetails.find((d) => d.kode === formData.value.bahan);
   if (!(row.pcs > 0)) row.pcs = Number(data.spkInfo.Jumlah) || 0;
   if (!(row.jumlah > 0) && mkb) row.jumlah = mkb.jumlah;
@@ -372,6 +374,14 @@ const validateBeforeSave = () => {
   if (rows.length === 0) return toast.warning("Isi minimal satu SPK/MAP.");
   if (rows.some((d: SpkRow) => !(Number(d.jumlah) > 0)))
     return toast.warning("Qty setiap SPK harus lebih dari 0.");
+  const kurang = rows.find(
+    (d: SpkRow) => d.minJumlah !== null && Number(d.jumlah) < d.minJumlah,
+  );
+  if (kurang) {
+    return toast.warning(
+      `Qty SPK ${kurang.spk} kurang dari kebutuhan SPK (${kurang.minJumlah}).`,
+    );
+  }
   showSaveDialog.value = true;
 };
 
@@ -605,8 +615,12 @@ const doNotPrint = () => {
                     type="number"
                     v-model.number="item.jumlah"
                     class="cell-input tr fw-bold"
-                    :class="{ 'cell-ro': item.terkunci }"
-                    :readonly="item.terkunci"
+                    :min="item.minJumlah ?? undefined"
+                    :title="
+                      item.minJumlah !== null
+                        ? 'Minimal ' + item.minJumlah
+                        : undefined
+                    "
                     v-select-on-focus
                   />
                 </td>
@@ -636,11 +650,11 @@ const doNotPrint = () => {
             Tambah SPK
           </v-btn>
           <span
-            v-if="adaBarisTerkunci"
+            v-if="adaBatasMinimum"
             class="text-caption text-grey-darken-1 ml-3"
           >
-            Qty SPK dikunci dari pemakaian bahan SPK (Keterangan BARU). MAP
-            diisi manual.
+            Keterangan BARU: qty minimal sama dengan kebutuhan bahan SPK (Butuh
+            Yard), boleh lebih. MAP diisi manual.
           </span>
           <v-spacer />
           <div class="text-caption font-weight-bold">

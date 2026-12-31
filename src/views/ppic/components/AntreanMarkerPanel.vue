@@ -13,6 +13,7 @@ import {
   lhkMarkerFormService as svc,
   type AntreanMarkerData,
   type AntreanMarkerItem,
+  type AntreanSpkItem,
 } from "@/services/ppic/lhkMarkerFormService";
 import { formatTanggal } from "@/utils/dateFormat";
 import {
@@ -73,41 +74,27 @@ const toggleSpk = (nomor: string) => {
 };
 
 // Fallback ke spkNomor lama kalau backend belum kirim spkList
-const spkItems = (r: AntreanMarkerItem) =>
+const spkItems = (r: AntreanMarkerItem): AntreanSpkItem[] =>
   r.spkList ??
   (r.spkNomor
-    ? r.spkNomor.split(", ").map((n) => ({ nomor: n, nama: null }))
+    ? r.spkNomor
+        .split(", ")
+        .map((n) => ({ nomor: n, nama: null, statusBahan: "", estimasi: "" }))
     : []);
 
 const spkTampil = (r: AntreanMarkerItem) =>
   expanded.value.has(r.nomor) ? spkItems(r) : spkItems(r).slice(0, MAX_SPK);
 
-// ── Status bahan (stok gudang barcode) ──
-const MAX_BHN = 2;
-
-const bhnLabel = (r: AntreanMarkerItem): string => {
-  if (r.statusBahan === "READY") return "Ready";
-  if (r.statusBahan === "BELUM") return "Belum ready";
-  return `Sebagian (${r.bahanBelumReady.length} dari ${r.jmlBahan} belum)`;
+// ── Status bahan per SPK (sama dengan Planning SPK PPIC) ──
+const bhnClass = (s: string): string => {
+  if (s === "Ready" || s === "Sudah realisasi") return "sb-ready";
+  if (s === "PO") return "sb-po";
+  if (s === "MKB belum dibuat") return "sb-none";
+  return "sb-warn";
 };
 
-const bhnClass = (r: AntreanMarkerItem): string => `bhn-${r.statusBahan}`;
-
-const bhnTampil = (r: AntreanMarkerItem) => r.bahanBelumReady.slice(0, MAX_BHN);
-
-const bhnTitle = (r: AntreanMarkerItem): string =>
-  r.bahanBelumReady
-    .map((b) => `${b.kode}${b.nama ? ` - ${b.nama}` : ""} (stok ${b.stok})`)
-    .join("\n");
-
-// Bisa diambil / diambil alih bila minimal satu bahan ready
-const bisaDiambil = (r: AntreanMarkerItem): boolean =>
-  r.statusBahan !== "BELUM";
-
-const pesanBelumReady = (r: AntreanMarkerItem): string =>
-  r.bahanBelumReady.length
-    ? ` Bahan belum ready: ${r.bahanBelumReady.map((b) => b.kode).join(", ")}.`
-    : "";
+const bhnTitle = (s: AntreanSpkItem): string =>
+  s.estimasi ? `Estimasi kedatangan ${formatTanggal(s.estimasi)}` : "";
 
 // ── Konfirmasi umum (Ambil, Ambil Alih, Lepas) ──
 const showConfirm = ref(false);
@@ -143,7 +130,7 @@ const runConfirm = async () => {
 const ambil = (r: AntreanMarkerItem) =>
   askConfirm(
     "Ambil permintaan",
-    `Ambil permintaan ${r.nomor} (${r.jmlSpk} SPK${Number(r.totalJml) > 0 ? `, ${fmtJml(r.totalJml)} marker` : ""})?${pesanBelumReady(r)}`,
+    `Ambil permintaan ${r.nomor} (${r.jmlSpk} SPK${Number(r.totalJml) > 0 ? `, ${fmtJml(r.totalJml)} marker` : ""})?`,
     async () => {
       await svc.ambilPermintaan(r.nomor);
       toast.success("Permintaan diambil.");
@@ -154,7 +141,7 @@ const ambil = (r: AntreanMarkerItem) =>
 const ambilAlih = (r: AntreanMarkerItem) =>
   askConfirm(
     "Ambil alih permintaan",
-    `Ambil alih permintaan ${r.nomor} dari ${r.picNama ?? r.pic}?${pesanBelumReady(r)}`,
+    `Ambil alih permintaan ${r.nomor} dari ${r.picNama ?? r.pic}?`,
     async () => {
       await svc.ambilAlihPermintaan(r.nomor);
       toast.success("Permintaan diambil alih.");
@@ -185,13 +172,18 @@ const isExporting = ref(false);
 const kolomSpk: ExcelColumn[] = [
   { header: "No SPK", key: "NomorSPK", width: 22 },
   { header: "Nama SPK", key: "NamaSPK", width: 34 },
+  { header: "Status Bahan", key: "StatusBahan", width: 22 },
+  {
+    header: "Estimasi Kedatangan",
+    key: "Estimasi",
+    width: 18,
+    align: "center",
+  },
 ];
 
 const kolomSiap: ExcelColumn[] = [
   { header: "No. Permintaan", key: "Nomor", width: 20 },
   { header: "Deadline", key: "Deadline", width: 12, align: "center" },
-  { header: "Status Bahan", key: "StatusBahan", width: 22 },
-  { header: "Bahan Belum Ready", key: "BahanBelum", width: 44 },
   {
     header: "Jml SPK",
     key: "JmlSpk",
@@ -216,8 +208,6 @@ const kolomSaya: ExcelColumn[] = [
   { header: "Deadline", key: "Deadline", width: 12, align: "center" },
   { header: "Diambil", key: "Diambil", width: 16 },
   { header: "SPK Ber-LHK", key: "SpkLhk", width: 12, align: "center" },
-  { header: "Status Bahan", key: "StatusBahan", width: 22 },
-  { header: "Bahan Belum Ready", key: "BahanBelum", width: 44 },
   {
     header: "Total Marker",
     key: "TotalMarker",
@@ -234,11 +224,6 @@ const kolomLain: ExcelColumn[] = [
   ...kolomSaya,
 ];
 
-const bahanBelumText = (r: AntreanMarkerItem): string =>
-  r.bahanBelumReady
-    .map((b) => `${b.kode}${b.nama ? ` - ${b.nama}` : ""} (stok ${b.stok})`)
-    .join("; ");
-
 // 1 permintaan = beberapa baris (1 per SPK); sel induk hanya di baris pertama
 const barisDetail = (list: AntreanMarkerItem[]): BarisExport[] => {
   const rows: BarisExport[] = [];
@@ -249,8 +234,6 @@ const barisDetail = (list: AntreanMarkerItem[]): BarisExport[] => {
       Deadline: formatTanggal(r.deadline),
       Diambil: r.tglAmbil ?? "",
       SpkLhk: `${r.jmlSpkSelesai} / ${r.jmlSpk}`,
-      StatusBahan: bhnLabel(r),
-      BahanBelum: bahanBelumText(r),
       JmlSpk: Number(r.jmlSpk) || 0,
       TotalMarker: Number(r.totalJml) || 0,
       RevisiDari: r.asalNomor ?? "",
@@ -261,7 +244,13 @@ const barisDetail = (list: AntreanMarkerItem[]): BarisExport[] => {
     );
     const spk = spkItems(r);
     if (!spk.length) {
-      rows.push({ ...induk, NomorSPK: "", NamaSPK: "" });
+      rows.push({
+        ...induk,
+        NomorSPK: "",
+        NamaSPK: "",
+        StatusBahan: "",
+        Estimasi: "",
+      });
       continue;
     }
     spk.forEach((s, i) =>
@@ -269,6 +258,8 @@ const barisDetail = (list: AntreanMarkerItem[]): BarisExport[] => {
         ...(i === 0 ? induk : kosong),
         NomorSPK: s.nomor,
         NamaSPK: s.nama ?? "",
+        StatusBahan: s.statusBahan,
+        Estimasi: s.estimasi ? formatTanggal(s.estimasi) : "",
       }),
     );
   }
@@ -360,9 +351,8 @@ const onExportDetail = async () => {
             <tr>
               <th>No. Permintaan</th>
               <th>Deadline</th>
-              <th>SPK</th>
+              <th>SPK / Status Bahan</th>
               <th class="tr">Jml SPK</th>
-              <th>Status Bahan</th>
               <th>Keterangan</th>
               <th style="width: 80px"></th>
             </tr>
@@ -376,6 +366,13 @@ const onExportDetail = async () => {
               <td class="cell-spk">
                 <div v-for="s in spkTampil(r)" :key="s.nomor" class="spk-line">
                   <span class="mono">{{ s.nomor }}</span>
+                  <span
+                    v-if="s.statusBahan"
+                    class="bhn-chip"
+                    :class="bhnClass(s.statusBahan)"
+                    :title="bhnTitle(s)"
+                    >{{ s.statusBahan }}</span
+                  >
                   <span v-if="s.nama" class="spk-nama" :title="s.nama">{{
                     s.nama
                   }}</span>
@@ -395,20 +392,6 @@ const onExportDetail = async () => {
               </td>
               <td class="tr">{{ r.jmlSpk }}</td>
               <td>
-                <span
-                  class="bhn-chip"
-                  :class="bhnClass(r)"
-                  :title="bhnTitle(r)"
-                  >{{ bhnLabel(r) }}</span
-                >
-                <div v-for="b in bhnTampil(r)" :key="b.kode" class="sub">
-                  {{ b.kode }}<span v-if="b.nama"> - {{ b.nama }}</span>
-                </div>
-                <div v-if="r.bahanBelumReady.length > MAX_BHN" class="sub">
-                  +{{ r.bahanBelumReady.length - MAX_BHN }} bahan lain
-                </div>
-              </td>
-              <td>
                 {{ r.keterangan || "-" }}
                 <div v-if="r.asalNomor" class="sub">
                   revisi dari {{ r.asalNomor }}
@@ -425,17 +408,13 @@ const onExportDetail = async () => {
                   size="x-small"
                   color="teal"
                   variant="flat"
-                  :disabled="!bisaDiambil(r)"
-                  :title="
-                    bisaDiambil(r) ? '' : 'Semua bahan belum ready di gudang'
-                  "
                   @click="ambil(r)"
                   >Ambil</v-btn
                 >
               </td>
             </tr>
             <tr v-if="!data.siap.length">
-              <td colspan="7" class="empty">
+              <td colspan="6" class="empty">
                 Tidak ada permintaan yang menunggu.
               </td>
             </tr>
@@ -458,7 +437,6 @@ const onExportDetail = async () => {
               <th>Deadline</th>
               <th>SPK</th>
               <th class="tc">SPK Ber-LHK</th>
-              <th>Status Bahan</th>
               <th>Diambil</th>
               <th>Keterangan</th>
               <th style="width: 150px"></th>
@@ -492,20 +470,6 @@ const onExportDetail = async () => {
               </td>
               <td class="tc">{{ r.jmlSpkSelesai }} / {{ r.jmlSpk }}</td>
               <td>
-                <span
-                  class="bhn-chip"
-                  :class="bhnClass(r)"
-                  :title="bhnTitle(r)"
-                  >{{ bhnLabel(r) }}</span
-                >
-                <div v-for="b in bhnTampil(r)" :key="b.kode" class="sub">
-                  {{ b.kode }}<span v-if="b.nama"> - {{ b.nama }}</span>
-                </div>
-                <div v-if="r.bahanBelumReady.length > MAX_BHN" class="sub">
-                  +{{ r.bahanBelumReady.length - MAX_BHN }} bahan lain
-                </div>
-              </td>
-              <td>
                 {{ r.tglAmbil }}
                 <div v-if="r.picAsalNama" class="sub">
                   diambil alih dari {{ r.picAsalNama }}
@@ -536,7 +500,7 @@ const onExportDetail = async () => {
               </td>
             </tr>
             <tr v-if="!data.saya.length">
-              <td colspan="8" class="empty">
+              <td colspan="7" class="empty">
                 Belum ada permintaan yang kamu ambil.
               </td>
             </tr>
@@ -562,7 +526,6 @@ const onExportDetail = async () => {
               <th>Deadline</th>
               <th>SPK</th>
               <th class="tc">SPK Ber-LHK</th>
-              <th>Status Bahan</th>
               <th>Diambil</th>
               <th style="width: 100px"></th>
             </tr>
@@ -595,37 +558,19 @@ const onExportDetail = async () => {
                 </button>
               </td>
               <td class="tc">{{ r.jmlSpkSelesai }} / {{ r.jmlSpk }}</td>
-              <td>
-                <span
-                  class="bhn-chip"
-                  :class="bhnClass(r)"
-                  :title="bhnTitle(r)"
-                  >{{ bhnLabel(r) }}</span
-                >
-                <div v-for="b in bhnTampil(r)" :key="b.kode" class="sub">
-                  {{ b.kode }}<span v-if="b.nama"> - {{ b.nama }}</span>
-                </div>
-                <div v-if="r.bahanBelumReady.length > MAX_BHN" class="sub">
-                  +{{ r.bahanBelumReady.length - MAX_BHN }} bahan lain
-                </div>
-              </td>
               <td>{{ r.tglAmbil }}</td>
               <td class="tc">
                 <v-btn
                   size="x-small"
                   variant="tonal"
                   color="orange-darken-2"
-                  :disabled="!bisaDiambil(r)"
-                  :title="
-                    bisaDiambil(r) ? '' : 'Semua bahan belum ready di gudang'
-                  "
                   @click="ambilAlih(r)"
                   >Ambil Alih</v-btn
                 >
               </td>
             </tr>
             <tr v-if="!data.lain.length">
-              <td colspan="8" class="empty">Tidak ada.</td>
+              <td colspan="7" class="empty">Tidak ada.</td>
             </tr>
           </tbody>
         </table>
@@ -782,22 +727,27 @@ const onExportDetail = async () => {
 }
 .bhn-chip {
   display: inline-block;
+  flex-shrink: 0;
   padding: 1px 8px;
   border-radius: 10px;
   font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
 }
-.bhn-READY {
+.sb-ready {
   background: #e8f5e9;
   color: #2e7d32;
 }
-.bhn-SEBAGIAN {
+.sb-po {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+.sb-warn {
   background: #fff3e0;
   color: #e65100;
 }
-.bhn-BELUM {
-  background: #ffebee;
+.sb-none {
+  background: #fdecea;
   color: #c62828;
 }
 .dl-late {

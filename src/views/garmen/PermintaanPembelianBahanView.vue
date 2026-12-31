@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onActivated } from "vue";
 import { useToast } from "vue-toastification";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import DivisiPermintaanFilter from "@/components/DivisiPermintaanFilter.vue";
 import BaseBrowse from "@/components/BaseBrowse.vue";
 import {
@@ -27,6 +27,19 @@ interface RowCtx {
 
 const toast = useToast();
 const router = useRouter();
+// Dibaca sekali saat halaman dibuat: tiap divisi punya instance sendiri (keep-alive),
+// dan useRoute() di halaman nonaktif menunjuk route yang sedang aktif.
+const divisi = String(useRoute().meta.divisi ?? "GARMEN").toUpperCase();
+const RUTE_FORM =
+  divisi === "SPANDUK"
+    ? {
+        create: "PermintaanPembelianBahanSpandukCreate",
+        edit: "PermintaanPembelianBahanSpandukEdit",
+      }
+    : {
+        create: "PermintaanPembelianBahanCreate",
+        edit: "PermintaanPembelianBahanEdit",
+      };
 const browseRef = ref<InstanceType<typeof BaseBrowse> | null>(null);
 
 // ─── Helpers ──────────────────────────────────────────────
@@ -93,6 +106,7 @@ const headers = [
   { title: "NOMOR", key: "Nomor", width: "170px" },
   { title: "TANGGAL", key: "Tanggal", width: "100px", align: "center" },
   { title: "CAB", key: "Cab", width: "60px", align: "center" },
+  { title: "DIVISI", key: "Divisi", width: "90px", align: "center" },
   { title: "BAGIAN", key: "Bagian", width: "110px" },
   { title: "JML ITEM", key: "JmlItem", width: "80px", align: "end" },
   { title: "KETERANGAN", key: "Keterangan" },
@@ -126,6 +140,7 @@ const fetchData = async () => {
     const res = await permintaanPembelianBahanService.getBrowse({
       startDate: filterStart.value,
       endDate: filterEnd.value,
+      divisi,
     });
     items.value = res.data.data ?? [];
   } catch (e) {
@@ -174,7 +189,7 @@ const rowPropsFn = (data: RowCtx) => {
 
 // ─── Navigasi form ────────────────────────────────────────
 const onAdd = () => {
-  router.push({ name: "PermintaanPembelianBahanCreate" });
+  router.push({ name: RUTE_FORM.create });
 };
 
 const onEdit = () => {
@@ -185,7 +200,7 @@ const onEdit = () => {
     return;
   }
   router.push({
-    name: "PermintaanPembelianBahanEdit",
+    name: RUTE_FORM.edit,
     params: { nomor: it.Nomor },
   });
 };
@@ -277,6 +292,7 @@ const doExport = async () => {
         { header: "Nomor", key: "nomor", width: 22 },
         { header: "Tanggal", key: "tanggal", width: 12 },
         { header: "Cab", key: "cab", width: 8 },
+        { header: "Divisi", key: "divisi", width: 10 },
         { header: "Bagian", key: "bagian", width: 16 },
         {
           header: "Jml Item",
@@ -291,6 +307,7 @@ const doExport = async () => {
         nomor: r.Nomor,
         tanggal: formatTanggal(r.Tanggal),
         cab: r.Cab,
+        divisi: r.Divisi,
         bagian: r.Bagian,
         jmlItem: Number(r.JmlItem),
         status: r.Status,
@@ -317,6 +334,7 @@ const doExportDetail = async () => {
     const res = await permintaanPembelianBahanService.getDetailRange({
       startDate: filterStart.value,
       endDate: filterEnd.value,
+      divisi,
     });
     const rows = (res.data.data ?? []).filter((r) => nomorTampil.has(r.Nomor));
     if (!rows.length) {
@@ -330,6 +348,7 @@ const doExportDetail = async () => {
         { header: "Nomor", key: "nomor", width: 22 },
         { header: "Tanggal", key: "tanggal", width: 12 },
         { header: "Cab", key: "cab", width: 8 },
+        { header: "Divisi", key: "divisi", width: 10 },
         { header: "Status", key: "status", width: 12 },
         { header: "Kode Bahan", key: "kode", width: 18 },
         { header: "Nama Bahan", key: "nama", width: 36 },
@@ -352,6 +371,7 @@ const doExportDetail = async () => {
         nomor: r.Nomor,
         tanggal: formatTanggal(r.Tanggal),
         cab: r.Cab,
+        divisi: r.Divisi,
         status: r.Status,
         kode: r.Kode,
         nama: r.Nama,

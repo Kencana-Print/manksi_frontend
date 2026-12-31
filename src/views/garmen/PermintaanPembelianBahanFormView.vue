@@ -34,6 +34,7 @@ interface PembelianHeader {
   buffer: boolean;
   cab: string;
   status: string;
+  divisi: string;
 }
 
 interface PembelianFormData {
@@ -54,10 +55,7 @@ interface SpkItem {
   Nama?: string;
 }
 
-// Cermin aturan server: P02/P05 hanya bahan SB; HO- boleh SB dan non-SB;
-// cabang lain hanya non-SB
-const CAB_SPANDUK = ["P02", "P05"];
-const CAB_SEMUA_JENIS = ["HO-"];
+// Cermin aturan server: divisi SPANDUK hanya bahan SB, divisi GARMEN bukan SB
 const MAX_JUMLAH = 999999.99;
 
 const route = useRoute();
@@ -65,6 +63,8 @@ const toast = useToast();
 const authStore = useAuthStore();
 
 const isEditMode = computed(() => !!route.params.nomor);
+// Untuk dokumen baru; saat ubah, divisi diambil dari dokumennya.
+const divisiRoute = String(route.meta.divisi ?? "GARMEN").toUpperCase();
 
 const todayLocal = (() => {
   const d = new Date();
@@ -96,6 +96,7 @@ const defaultData: PembelianFormData = {
     buffer: false,
     cab: "",
     status: "",
+    divisi: divisiRoute,
   },
   dtl: [newRow()],
 };
@@ -141,6 +142,7 @@ const {
         buffer: d.header.Buffer === "Y",
         cab: d.header.Cab,
         status: d.header.Status,
+        divisi: d.header.Divisi || "GARMEN",
       },
       dtl: rows.length ? rows : [newRow()],
     };
@@ -150,6 +152,7 @@ const {
       tanggal: data.header.tanggal,
       keterangan: data.header.keterangan.trim(),
       buffer: data.header.buffer,
+      divisi: data.header.divisi,
       items: data.dtl
         .filter((r) => !isBlank(r))
         .map((r) => ({
@@ -182,9 +185,9 @@ const cabDokumen = computed(() =>
     .toUpperCase(),
 );
 
+const divisiDokumen = computed(() => formData.value.header.divisi);
 const jenisSesuai = (kode: string): boolean =>
-  CAB_SEMUA_JENIS.includes(cabDokumen.value) ||
-  kode.startsWith("SB") === CAB_SPANDUK.includes(cabDokumen.value);
+  kode.startsWith("SB") === (divisiDokumen.value === "SPANDUK");
 
 // ── Aksi baris ──
 const editable = computed(() =>
@@ -219,7 +222,7 @@ const onBahanSelected = (item: BahanItem) => {
   if (!row) return;
   if (!jenisSesuai(item.Kode)) {
     toast.warning(
-      `Bahan ${item.Kode} tidak sesuai jenis bahan cabang ${cabDokumen.value}.`,
+      `Bahan ${item.Kode} tidak sesuai divisi ${divisiDokumen.value}.`,
     );
     return;
   }
@@ -326,7 +329,7 @@ const validateSave = () => {
     }
     if (!jenisSesuai(r.kode)) {
       return toast.warning(
-        `Baris ${no}: bahan tidak sesuai jenis bahan cabang ${cabDokumen.value}.`,
+        `Baris ${no}: bahan tidak sesuai divisi ${divisiDokumen.value}.`,
       );
     }
     const jml = Number(r.jumlah);
@@ -397,6 +400,10 @@ void pesanError;
             class="inp ro"
             style="width: 80px"
           />
+        </div>
+        <div class="fr">
+          <label class="lbl">Divisi</label>
+          <input :value="divisiDokumen" readonly class="inp ro w-divisi" />
         </div>
         <div class="fr">
           <label class="lbl fw">Tanggal</label>
@@ -598,7 +605,7 @@ void pesanError;
 
   <BahanSearchModal
     v-model="showBahanModal"
-    :tipe="CAB_SPANDUK.includes(cabDokumen) ? 'SPANDUK' : undefined"
+    :tipe="divisiDokumen === 'SPANDUK' ? 'SPANDUK' : undefined"
     @selected="onBahanSelected"
   />
   <SpkSearchModal
@@ -873,5 +880,8 @@ void pesanError;
   font-size: 11px;
   color: #555;
   cursor: pointer;
+}
+.w-divisi {
+  width: 80px;
 }
 </style>

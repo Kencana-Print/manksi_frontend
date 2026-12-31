@@ -124,8 +124,14 @@ const showFilterAset = computed(() =>
     ...BAGIAN_PEMBELIAN,
   ].includes(userBagian.value),
 );
+// Bagian yang boleh melihat PO Pekerjaan; samakan dengan BAGIAN_PO_ASET_LIHAT di backend
+const showFilterPekerjaan = computed(() =>
+  ["GA", "EDP", "FINANCE", "AUDIT", "DIREKSI", ...BAGIAN_PEMBELIAN].includes(
+    userBagian.value,
+  ),
+);
 // Jenis yang memakai kolom Spesifikasi dan Kegunaan
-const JENIS_RINCI = ["SPAREPART", "ATK/RTK", "ASET"];
+const JENIS_RINCI = ["SPAREPART", "ATK/RTK", "ASET", "PEKERJAAN"];
 
 // Fallback: kalau bagian tidak cocok dengan daftar mana pun, tampilkan semua
 const noJenisMatched = computed(
@@ -240,14 +246,21 @@ const getDetailItems = (nomor: string) => {
 };
 
 // ── Actions ──
-const onAdd = () =>
-  router.push(
+const onAdd = () => {
+  if (filterState.value.jenis === "PEKERJAAN") {
+    return router.push({ name: "PoPekerjaanFormCreate" });
+  }
+  return router.push(
     `/garmen/barang/po-nonbahan/create/${encodeURIComponent(filterState.value.jenis)}`,
   );
+};
 
 const onEdit = (item: any) => {
   const safeNomor = encodeURIComponent(encodeURIComponent(item.Nomor));
-  router.push(`/garmen/barang/po-nonbahan/edit/${safeNomor}`);
+  if (item.Jenis === "PEKERJAAN") {
+    return router.push(`/garmen/barang/po-pekerjaan/edit/${safeNomor}`);
+  }
+  return router.push(`/garmen/barang/po-nonbahan/edit/${safeNomor}`);
 };
 
 const onDelete = async (item: any) => {
@@ -503,6 +516,15 @@ const rowPropsFn = (data: any) => {
             />
             ASET
           </label>
+          <label class="radio-label" v-if="showFilterPekerjaan">
+            <input
+              type="radio"
+              v-model="filterState.jenis"
+              value="PEKERJAAN"
+              @change="fetchData"
+            />
+            PEKERJAAN
+          </label>
         </div>
       </div>
 
@@ -514,6 +536,7 @@ const rowPropsFn = (data: any) => {
           v-model="filterState.cabang"
           class="date-inp"
           style="width: 80px"
+          :disabled="filterState.jenis === 'PEKERJAAN'"
           @change="fetchData"
         >
           <option v-for="cab in cabangOptions" :key="cab" :value="cab">

@@ -13,6 +13,7 @@ export interface PermintaanPembelianBahanLoaded {
     Bagian: string;
     Status: string;
     Buffer: string;
+    Divisi: string;
   };
   detail: PermintaanPembelianBahanDetailRow[];
 }
@@ -28,6 +29,7 @@ export interface PermintaanPembelianBahanPayload {
   tanggal: string;
   keterangan: string;
   buffer: boolean;
+  divisi: string;
   items: PermintaanPembelianBahanPayloadItem[];
 }
 

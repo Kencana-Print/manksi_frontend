@@ -19,7 +19,8 @@ const router = useRouter();
 const toast = useToast();
 const isEditMode = computed(() => !!route.params.nomor);
 
-const MAKS_RASIO = 7;
+const RASIO_AWAL = 7;
+const MAKS_RASIO = 20;
 
 // ── Tipe state form ──
 interface RasioForm {
@@ -134,33 +135,39 @@ const todayLocal = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const rasioKosong = (size: SizeSpk[]): RasioForm[] =>
-  Array.from({ length: MAKS_RASIO }, (_, i) => ({
-    rasio: i + 1,
-    spreading: "",
-    pMarkerCm: "",
-    qty: Object.fromEntries(size.map((s) => [s.size, ""])),
-  }));
+const rasioBaris = (no: number, size: SizeSpk[]): RasioForm => ({
+  rasio: no,
+  spreading: "",
+  pMarkerCm: "",
+  qty: Object.fromEntries(size.map((s) => [s.size, ""])),
+});
 
+const rasioKosong = (size: SizeSpk[], jumlah = RASIO_AWAL): RasioForm[] =>
+  Array.from({ length: jumlah }, (_, i) => rasioBaris(i + 1, size));
+
+// Jumlah baris mengikuti rasio tertinggi yang tersimpan (minimal RASIO_AWAL),
+// supaya rasio ke-8 dan seterusnya tidak hilang saat LHK dibuka untuk diubah
 const rasioDariTersimpan = (
   size: SizeSpk[],
   tersimpan: RasioLoaded[],
 ): RasioForm[] =>
-  rasioKosong(size).map((kosong) => {
-    const t = tersimpan.find((x) => x.rasio === kosong.rasio);
-    if (!t) return kosong;
-    return {
-      rasio: kosong.rasio,
-      spreading: String(t.spreading),
-      pMarkerCm: String(t.pMarkerCm),
-      qty: Object.fromEntries(
-        size.map((s) => {
-          const q = t.qty[s.size] ?? 0;
-          return [s.size, q !== 0 ? String(q) : ""];
-        }),
-      ),
-    };
-  });
+  rasioKosong(size, Math.max(RASIO_AWAL, ...tersimpan.map((x) => x.rasio))).map(
+    (kosong) => {
+      const t = tersimpan.find((x) => x.rasio === kosong.rasio);
+      if (!t) return kosong;
+      return {
+        rasio: kosong.rasio,
+        spreading: String(t.spreading),
+        pMarkerCm: String(t.pMarkerCm),
+        qty: Object.fromEntries(
+          size.map((s) => {
+            const q = t.qty[s.size] ?? 0;
+            return [s.size, q !== 0 ? String(q) : ""];
+          }),
+        ),
+      };
+    },
+  );
 
 const muatSize = async (spkNomor: string): Promise<SizeSpk[]> => {
   const res = await lhkMarkerFormService.getSpkByNomor(spkNomor);
@@ -275,6 +282,14 @@ const adaFormatLama = computed(() =>
   formData.value.marker.some((b) => b.formatLama),
 );
 const bacaSaja = computed(() => terkunci.value || adaFormatLama.value);
+
+const tambahRasio = (b: BlokForm) => {
+  if (b.rasio.length >= MAKS_RASIO) {
+    toast.warning(`Rasio maksimal ${MAKS_RASIO} per blok.`);
+    return;
+  }
+  b.rasio.push(rasioBaris(b.rasio.length + 1, b.size));
+};
 const totalSemua = computed(() =>
   hitung.value.reduce((a, h) => bulat5(a + h.totalM), 0),
 );
@@ -664,6 +679,16 @@ const validateSave = () => {
               </tr>
             </tfoot>
           </table>
+          <div v-if="!bacaSaja" class="rt-aksi">
+            <button
+              type="button"
+              class="btn-add"
+              :disabled="b.rasio.length >= MAKS_RASIO"
+              @click="tambahRasio(b)"
+            >
+              + Tambah rasio
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -936,5 +961,26 @@ const validateSave = () => {
 }
 .btn-del:hover {
   background: #ffcdd2;
+}
+.rt-aksi {
+  padding-top: 6px;
+}
+.btn-add {
+  font-size: 12px;
+  color: #1565c0;
+  background: #e3f2fd;
+  border: 1px solid #90caf9;
+  border-radius: 3px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.btn-add:hover:not(:disabled) {
+  background: #bbdefb;
+}
+.btn-add:disabled {
+  color: #9e9e9e;
+  background: #f5f5f5;
+  border-color: #e0e0e0;
+  cursor: not-allowed;
 }
 </style>

@@ -11,6 +11,7 @@ import { IconPackage, IconSearch, IconPrinter } from "@tabler/icons-vue";
 
 // Lookups
 import PermintaanBeliSearchModal from "@/components/lookups/PermintaanBeliSearchModal.vue";
+import PermintaanBarangSearchModal from "@/components/lookups/PermintaanBarangSearchModal.vue";
 import SupplierSearchModal from "@/components/lookups/SupplierSearchModal.vue";
 import PoNonBahanSearchModal from "@/components/lookups/PoNonBahanSearchModal.vue";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
@@ -47,6 +48,8 @@ const formatDateLocal = (value?: string | Date) => {
 
 // --- STATE MODAL & FLAGS ---
 const showMintaModal = ref(false);
+const showMintaBarangModal = ref(false);
+const minDipilih = ref(false);
 const showPoModal = ref(false);
 const showSupModal = ref(false);
 const activeSpkIndex = ref(-1);
@@ -59,6 +62,8 @@ const defaultData = {
     bpb_jenis: formJenis.value,
     bpb_tanggal: todayLocal,
     bpb_mb_nomor: "",
+    bpb_min_nomor: "",
+    mb_daftar: "",
     bpb_po_nomor: "",
     bpb_sup_kode: "",
     sup_nama: "",
@@ -99,8 +104,17 @@ const tujuanTurunLabel = computed(() => {
 const isSupLocked = computed(
   () =>
     !!formData.value.header.bpb_po_nomor ||
-    !!formData.value.header.bpb_mb_nomor || // ← lock juga saat permintaan diisi
+    !!formData.value.header.bpb_mb_nomor ||
+    !!formData.value.header.bpb_min_nomor ||
     formData.value.header.hasVoucher,
+);
+// Sumber BPB: salah satu dari No. Minta Beli / No. Minta Barang / No. PO.
+// Begitu salah satu terisi, dua lainnya terkunci.
+const isSumberLocked = computed(
+  () =>
+    isEditMode.value ||
+    minDipilih.value ||
+    formData.value.header.bpb_mb_nomor !== "",
 );
 
 const {
@@ -126,6 +140,8 @@ const {
       bpb_jenis: formJenis.value,
       bpb_tanggal: todayLocal,
       bpb_mb_nomor: "",
+      bpb_min_nomor: "",
+      mb_daftar: "",
       bpb_po_nomor: "",
       bpb_sup_kode: "",
       sup_nama: "",
@@ -142,6 +158,8 @@ const {
       pin_status: "",
     };
     formData.value.detail = [];
+    minDipilih.value = false;
+    showMintaBarangModal.value = false;
     showMintaModal.value = false;
     showPoModal.value = false;
     showSupModal.value = false;
@@ -157,6 +175,7 @@ const {
     return {
       header: {
         ...d.header,
+        mb_daftar: d.header.bpb_min_nomor ? d.header.bpb_mb_nomor : "",
         bpb_tanggal: d.header.bpb_tanggal_fmt || todayLocal,
       },
       detail: d.detail || [],
@@ -169,6 +188,7 @@ const {
       bpb_jenis: formJenis.value,
       bpb_tanggal: data.header.bpb_tanggal,
       bpb_mb_nomor: data.header.bpb_mb_nomor,
+      bpb_min_nomor: data.header.bpb_min_nomor,
       bpb_po_nomor: data.header.bpb_po_nomor,
       bpb_sup_kode: data.header.bpb_sup_kode,
       bpb_ket: data.header.bpb_ket,
@@ -176,7 +196,10 @@ const {
     });
   },
   onSuccess: (res: any) => {
-    toast.success("BPB Berhasil disimpan!");
+    const nomor = res?.data?.data?.bpb_nomor;
+    toast.success(
+      nomor ? `BPB ${nomor} berhasil disimpan!` : "BPB Berhasil disimpan!",
+    );
     const currentPath = route.path; // snapshot SEBELUM push
     router
       .push({ name: "BpbNonBahanGarmenBrowse" })
@@ -213,6 +236,43 @@ const setPermintaan = async (v: any) => {
     toast.error(
       e.response?.data?.message || "Gagal memuat rincian permintaan.",
     );
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const setPermintaanBarang = async (v: { Nomor: string }) => {
+  const h = formData.value.header;
+  // Pilih Minta Barang: kosongkan PO + Supplier (terkunci)
+  h.bpb_po_nomor = "";
+  h.tglpo = "";
+  h.ketpo = "";
+  h.po_mb_daftar = "";
+  h.bpb_sup_kode = "";
+  h.sup_nama = "";
+  h.sup_alamat = "";
+  h.sup_kota = "";
+
+  try {
+    isLoading.value = true;
+    const res = await bpbNonBahanFormService.getPermintaanBarangDetail(
+      v.Nomor,
+      formJenis.value,
+    );
+    const d = res.data.data;
+    h.bpb_min_nomor = d.header.min_nomor;
+    h.bpb_mb_nomor = ""; // diisi backend per baris (MB)
+    h.mb_daftar = d.header.mb_daftar || "";
+    h.tglminta = d.header.tglminta;
+    h.tujuanTurun = d.header.tujuanTurun || "";
+    formData.value.detail = d.detail;
+    minDipilih.value = true;
+  } catch (e: any) {
+    toast.error(
+      e.response?.data?.message || "Gagal memuat rincian Permintaan Barang.",
+    );
+    h.bpb_min_nomor = "";
+    minDipilih.value = false;
   } finally {
     isLoading.value = false;
   }
@@ -275,9 +335,23 @@ const setSpk = (v: any) => {
 const onMintaKeydown = (e: KeyboardEvent) => {
   if (e.key === "F1") {
     e.preventDefault();
-    if (!isEditMode.value && formData.value.header.bpb_mb_nomor === "")
-      showMintaModal.value = true;
+    if (!isSumberLocked.value) showMintaModal.value = true;
   }
+};
+
+const onMintaBarangKeydown = (e: KeyboardEvent) => {
+  if (e.key === "F1") {
+    e.preventDefault();
+    if (!isSumberLocked.value) showMintaBarangModal.value = true;
+  }
+};
+
+const onMintaBarangEnter = async () => {
+  const nomor = (formData.value.header.bpb_min_nomor || "")
+    .trim()
+    .toUpperCase();
+  if (!nomor || isSumberLocked.value) return;
+  await setPermintaanBarang({ Nomor: nomor });
 };
 
 const onMintaEnter = async () => {
@@ -302,8 +376,7 @@ const onMintaEnter = async () => {
 const onPoKeydown = (e: KeyboardEvent) => {
   if (e.key === "F1") {
     e.preventDefault();
-    if (!isEditMode.value && formData.value.header.bpb_mb_nomor === "")
-      showPoModal.value = true;
+    if (!isSumberLocked.value) showPoModal.value = true;
   }
 };
 
@@ -390,6 +463,17 @@ const onSpkEnter = async (idx: number) => {
 
 // --- VALIDATION BEFORE SAVE ---
 const validateSave = () => {
+  // 0. Tanpa PO, wajib salah satu: No. Minta Beli atau No. Minta Barang
+  if (
+    !isEditMode.value &&
+    !formData.value.header.bpb_po_nomor &&
+    !formData.value.header.bpb_mb_nomor &&
+    !minDipilih.value
+  )
+    return toast.warning(
+      "Isi No. Minta Beli atau No. Minta Barang (atau pilih No. PO).",
+    );
+
   // 1. PIN status
   const pin = formData.value.header.pin_status;
   if (["MINTA", "WAIT", "TOLAK"].includes(pin))
@@ -530,13 +614,13 @@ watch(
         <div class="sep mt-2 mb-2" />
 
         <div class="fr">
-          <label class="lbl">No. Permintaan</label>
+          <label class="lbl">No. Minta Beli</label>
           <div class="lkp-grp">
             <input
               v-model="formData.header.bpb_mb_nomor"
               class="inp"
-              :class="{ ro: isEditMode || formData.header.bpb_mb_nomor !== '' }"
-              :readonly="isEditMode || formData.header.bpb_mb_nomor !== ''"
+              :class="{ ro: isSumberLocked }"
+              :readonly="isSumberLocked"
               placeholder="F1 / nomor + Enter"
               style="text-transform: uppercase"
               @keydown="onMintaKeydown"
@@ -545,13 +629,46 @@ watch(
             <button
               type="button"
               class="lkp-btn"
-              :disabled="isEditMode || formData.header.bpb_mb_nomor !== ''"
-              title="Cari Permintaan (F1)"
+              :disabled="isSumberLocked"
+              title="Cari Minta Beli (F1)"
               @click="showMintaModal = true"
             >
               <IconSearch :size="12" color="#1565c0" />
             </button>
           </div>
+        </div>
+        <div class="fr mt-1">
+          <label class="lbl">No. Minta Barang</label>
+          <div class="lkp-grp">
+            <input
+              v-model="formData.header.bpb_min_nomor"
+              class="inp"
+              :class="{ ro: isSumberLocked }"
+              :readonly="isSumberLocked"
+              placeholder="F1 / nomor + Enter"
+              style="text-transform: uppercase"
+              @keydown="onMintaBarangKeydown"
+              @keydown.enter.prevent="onMintaBarangEnter"
+            />
+            <button
+              type="button"
+              class="lkp-btn"
+              :disabled="isSumberLocked"
+              title="Cari Minta Barang (F1)"
+              @click="showMintaBarangModal = true"
+            >
+              <IconSearch :size="12" color="#1565c0" />
+            </button>
+          </div>
+        </div>
+        <div v-if="formData.header.mb_daftar" class="fr mt-1">
+          <label class="lbl">Permintaan Pembelian</label>
+          <input
+            :value="formData.header.mb_daftar"
+            class="inp ro"
+            :title="formData.header.mb_daftar"
+            readonly
+          />
         </div>
         <div class="fr mt-1">
           <label class="lbl">Tgl Permintaan</label>
@@ -568,8 +685,8 @@ watch(
             <input
               v-model="formData.header.bpb_po_nomor"
               class="inp"
-              :class="{ ro: isEditMode || formData.header.bpb_mb_nomor !== '' }"
-              :readonly="isEditMode || formData.header.bpb_mb_nomor !== ''"
+              :class="{ ro: isSumberLocked }"
+              :readonly="isSumberLocked"
               placeholder="F1 / nomor + Enter"
               style="text-transform: uppercase"
               @keydown="onPoKeydown"
@@ -578,7 +695,7 @@ watch(
             <button
               type="button"
               class="lkp-btn"
-              :disabled="isEditMode || formData.header.bpb_mb_nomor !== ''"
+              :disabled="isSumberLocked"
               title="Cari PO (F1)"
               @click="showPoModal = true"
             >
@@ -688,6 +805,9 @@ watch(
                 <th style="width: 40px" class="text-center">No</th>
                 <th style="width: 100px">Kode</th>
                 <th style="min-width: 200px">Nama Bahan</th>
+                <th v-if="formData.header.bpb_min_nomor" class="th-mb">
+                  Perm. Pembelian
+                </th>
                 <th style="width: 60px" class="text-center">Satuan</th>
                 <th style="width: 80px" class="text-right">Minta/PO</th>
                 <th style="width: 80px" class="text-right">Sudah</th>
@@ -718,6 +838,12 @@ watch(
                 </td>
                 <td class="px-2 font-weight-bold truncate" :title="item.Nama">
                   {{ item.Nama }}
+                </td>
+                <td
+                  v-if="formData.header.bpb_min_nomor"
+                  class="px-2 fw-mono ro"
+                >
+                  {{ item.mb || formData.header.bpb_mb_nomor }}
                 </td>
                 <td class="text-center text-grey-darken-1">
                   {{ item.Satuan }}
@@ -804,7 +930,8 @@ watch(
                   "
                   class="text-center text-grey font-italic py-4 ro"
                 >
-                  Pilih No. Permintaan atau No. PO untuk menampilkan barang.
+                  Pilih No. Minta Beli, No. Minta Barang, atau No. PO untuk
+                  menampilkan barang.
                 </td>
               </tr>
             </tbody>
@@ -828,6 +955,12 @@ watch(
     :jenis="formJenis"
     @selected="setPermintaan"
   />
+  <PermintaanBarangSearchModal
+    v-model="showMintaBarangModal"
+    :jenis="formJenis"
+    untuk-bpb
+    @selected="setPermintaanBarang"
+  />
   <PoNonBahanSearchModal
     v-model="showPoModal"
     :jenis="formJenis"
@@ -849,6 +982,9 @@ watch(
   background: white;
   border-radius: 6px;
   border: 1px solid #e0e0e0;
+}
+.th-mb {
+  width: 130px;
 }
 .header-section :deep(.fr) {
   margin-bottom: 6px;
