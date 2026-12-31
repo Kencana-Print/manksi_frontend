@@ -97,8 +97,7 @@ const getRowProps = (data: any) => {
 // --- NAVIGATION ACTIONS ---
 const goAdd = () => router.push("/penjualan/mppb/create");
 const goEdit = (item: any) => {
-  if (item.Approve === "Y")
-    return toast.warning("Nomor tsb sudah di Approve.\nTidak bisa diubah.");
+  // Yang sudah approve tetap bisa dibuka (form-nya hanya untuk dilihat)
   router.push(`/penjualan/mppb/edit/${encodeURIComponent(item.Nomor)}`);
 };
 

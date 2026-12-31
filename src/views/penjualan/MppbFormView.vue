@@ -144,6 +144,7 @@ const {
       imgDokumenLokal: "",
       penNomor: h.mpb_pen_nomor || "",
       penId: h.mpb_pen_id || "",
+      approve: h.mpb_approve || "N",
     };
   },
   submitApi: async (payload) => {
@@ -151,9 +152,6 @@ const {
   },
   onSuccess: async (res: any) => {
     const nomorTersimpan = res.data?.data?.nomor || formData.value.nomor;
-
-    let uploadDesainPromise = Promise.resolve();
-    let uploadDocPromise = Promise.resolve();
 
     const uploads: Promise<any>[] = [];
 
@@ -177,10 +175,15 @@ const {
       );
     }
 
-    try {
-      await Promise.all([uploadDesainPromise, uploadDocPromise]);
-    } catch {
-      toast.error("Data tersimpan, tapi GAGAL mengupload sebagian gambar.");
+    // Tunggu semua upload selesai supaya kegagalannya terlihat
+    const gagal = (await Promise.allSettled(uploads)).find(
+      (r): r is PromiseRejectedResult => r.status === "rejected",
+    );
+    if (gagal) {
+      const pesan = gagal.reason?.response?.data?.message;
+      toast.error(
+        `Data tersimpan, tapi GAGAL mengupload gambar.${pesan ? ` ${pesan}` : ""}`,
+      );
     }
 
     savedNomor.value = nomorTersimpan;
@@ -189,6 +192,8 @@ const {
 });
 
 const isTutupBuku = computed(() => !!formData.value.isTutupBuku);
+// Sudah di-approve: form hanya untuk melihat detail
+const isApproved = computed(() => formData.value.approve === "Y");
 
 // ── FUNGSI GAMBAR ──
 const desainError = ref(false);
@@ -330,6 +335,9 @@ const clearPenawaran = () => {
 
 // ── VALIDASI SIMPAN ──
 const validateSave = () => {
+  if (isApproved.value) {
+    return toast.warning("MPPB sudah di-approve, hanya bisa dilihat.");
+  }
   if (!canSave.value) return toast.error("Hak akses simpan ditolak.");
   if (!formData.value.penNomor || !formData.value.penId) {
     return toast.warning("No. Penawaran wajib dipilih.");
@@ -368,7 +376,11 @@ const formatWaktu = (dt: string) => {
 
 <template>
   <BaseForm
-    :title="(isEdit ? 'Ubah' : 'Baru') + ' Memo Permintaan Pembelian Bahan'"
+    :title="
+      (isApproved ? 'Detail' : isEdit ? 'Ubah' : 'Baru') +
+      ' Memo Permintaan Pembelian Bahan'
+    "
+    :disabled-save="isApproved"
     menuId="150"
     :icon="IconFileDescription"
     :is-loading="isLoading"
@@ -383,9 +395,14 @@ const formatWaktu = (dt: string) => {
   >
     <div
       class="tp-layout"
+      :class="{ 'tp-lihat': isApproved }"
       :style="isTutupBuku ? 'pointer-events:none; opacity:0.8' : ''"
     >
       <div class="tp-left">
+        <div v-if="isApproved" class="tp-alert warning mb-2" role="status">
+          <IconLock :size="14" class="mr-1" />
+          Sudah di-approve. Hanya untuk melihat detail.
+        </div>
         <div class="tp-alert warning mb-2" v-if="isTutupBuku">
           <IconLock :size="14" class="mr-1" />
           Transaksi sudah diclose. Menunggu ACC PIN untuk membuka.
@@ -572,7 +589,7 @@ const formatWaktu = (dt: string) => {
             </div>
           </div>
 
-          <div class="tp-upload-row">
+          <div v-if="!isApproved" class="tp-upload-row">
             <input
               ref="fileRef"
               type="file"
@@ -621,7 +638,7 @@ const formatWaktu = (dt: string) => {
             </div>
           </div>
 
-          <div class="tp-upload-row">
+          <div v-if="!isApproved" class="tp-upload-row">
             <input
               ref="fileDocRef"
               type="file"
@@ -740,6 +757,14 @@ const formatWaktu = (dt: string) => {
 </template>
 
 <style scoped>
+/* Mode lihat: isian tidak bisa diklik, gambar tetap bisa diperbesar */
+.tp-lihat :deep(input),
+.tp-lihat :deep(textarea),
+.tp-lihat :deep(select),
+.tp-lihat :deep(.v-field),
+.tp-lihat :deep(button) {
+  pointer-events: none;
+}
 .tp-layout {
   display: flex;
   flex-direction: row;

@@ -374,6 +374,19 @@ const resolveDesignImage = async () => {
         }
 
         const base = getBaseUrl();
+
+        // Referensi MPPB: gambarnya tersimpan bersama dokumen MPPB
+        if (spkNomor.startsWith("MPB.")) {
+            const mppb = `${base}/images/mppb/${encodeURIComponent(spkNomor)}`;
+            for (const url of [`${mppb}.jpg`, `${mppb}-doc.jpg`]) {
+                if (await imageExists(url)) {
+                    resolvedImageUrl.value = url;
+                    break;
+                }
+            }
+            return;
+        }
+
         const nomor = spkNomor || poNomor;
         const soRef = String(
             poData.value.spk_so_ref ||
@@ -759,16 +772,16 @@ onMounted(fetchPrintData);
     width: 4%;
 }
 .items-table .col-pesanan {
-    width: 21%;
+    width: 17%;
 }
 .items-table .col-bahan {
-    width: 9%;
+    width: 18%;
 }
 .items-table .col-ukuran {
     width: 8%;
 }
 .items-table .col-finishing {
-    width: 11%;
+    width: 9%;
 }
 .items-table .col-jumlah {
     width: 10%;
@@ -777,10 +790,10 @@ onMounted(fetchPrintData);
     width: 10%;
 }
 .items-table .col-harga {
-    width: 12%;
+    width: 11%;
 }
 .items-table .col-subtotal {
-    width: 15%;
+    width: 13%;
 }
 
 .item-name {
