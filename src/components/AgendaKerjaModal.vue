@@ -138,6 +138,14 @@ const itemsByDate = computed(() => {
   return map;
 });
 
+const liburByDate = computed(() => {
+  const map: Record<string, boolean> = {};
+  for (const it of items.value) {
+    if (it.Sumber === "LIBUR") map[String(it.Tanggal).substring(0, 10)] = true;
+  }
+  return map;
+});
+
 const selectedDayItems = computed(
   () => itemsByDate.value[selectedDay.value] || [],
 );
@@ -367,6 +375,7 @@ watch(
             <span class="agk-dot dot-open"></span> OPEN
             <span class="agk-dot dot-selesai"></span> SELESAI
             <span class="agk-dot dot-batal"></span> BATAL
+            <span class="agk-dot dot-libur"></span> LIBUR
           </div>
 
           <template v-if="viewMode === 'month'">
@@ -380,6 +389,7 @@ watch(
                 class="agk-cell"
                 :class="{
                   'out-month': !day.inMonth,
+                  libur: !!liburByDate[toDateStr(day.date)],
                   today: toDateStr(day.date) === todayStr,
                   selected: toDateStr(day.date) === selectedDay,
                 }"
@@ -683,6 +693,9 @@ watch(
 .dot-batal {
   background: #9e9e9e;
 }
+.dot-libur {
+  background: #ffb300;
+}
 
 .agk-grid-head {
   display: grid;
@@ -746,6 +759,15 @@ watch(
   background: #f5f5f5;
   color: #9e9e9e;
   text-decoration: line-through;
+}
+.agk-cell-item.st-libur {
+  background: #fff3c4;
+  color: #8a5a00;
+  font-weight: 600;
+}
+.agk-cell.libur .agk-cell-num {
+  color: #d32f2f;
+  font-weight: 700;
 }
 .agk-cell-more {
   font-size: 9px;
@@ -836,6 +858,10 @@ watch(
 }
 .agk-item.st-batal {
   opacity: 0.6;
+}
+.agk-item.st-libur {
+  border-color: #ffe082;
+  background: #fffbe6;
 }
 .agk-item-top {
   display: flex;
@@ -1056,6 +1082,11 @@ watch(
   background: #f5f5f5;
   color: #9e9e9e;
   text-decoration: line-through;
+}
+.agk-week-chip.st-libur {
+  background: #fff3c4;
+  color: #8a5a00;
+  font-weight: 600;
 }
 .agk-week-empty {
   font-size: 11px;
