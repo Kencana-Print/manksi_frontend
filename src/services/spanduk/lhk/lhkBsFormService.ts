@@ -22,6 +22,10 @@ export interface LhkBsDetail {
   BS_Bahan: number | null;
   BS_Jahit: number | null;
   BS_Lipat: number | null;
+  Kode_Kain: string | null;
+  Nama_Kain: string | null;
+  Lebar_Kain: number | null;
+  Harga: number | null;
 }
 
 export interface LhkBsForm {
@@ -42,6 +46,7 @@ export interface LhkBsPayload {
     BS_Bahan: number;
     BS_Jahit: number;
     BS_Lipat: number;
+    Kode_Kain: string;
   }[];
 }
 

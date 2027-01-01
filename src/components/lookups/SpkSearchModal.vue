@@ -43,6 +43,11 @@ const MODE_DENGAN_JENIS = [
 const tampilJenis = computed(() =>
   MODE_DENGAN_JENIS.includes(props.filterMode ?? ""),
 );
+// Mode yang boleh memanggil nomor lebih dari sekali: tampilkan jumlah LHK-nya
+const MODE_DENGAN_LHK = ["lhk-afdruk", "lhk-hapus-plankan"];
+const tampilLhk = computed(() =>
+  MODE_DENGAN_LHK.includes(props.filterMode ?? ""),
+);
 
 // Pagination
 const currentPage = ref(1);
@@ -201,6 +206,7 @@ const selectItem = (item: any) => {
                 TIPE
               </th>
               <th v-if="tampilJenis" style="width: 60px">JENIS</th>
+              <th v-if="tampilLhk" class="th-lhk">LHK</th>
             </tr>
           </thead>
           <tbody>
@@ -234,6 +240,12 @@ const selectItem = (item: any) => {
                 </span>
               </td>
               <td v-if="tampilJenis">{{ item.Jenis }}</td>
+              <td v-if="tampilLhk" class="td-lhk">
+                <span v-if="Number(item.Jml_Lhk) > 0" class="badge-lhk">
+                  Sudah {{ item.Jml_Lhk }}
+                </span>
+                <span v-else class="lhk-belum">-</span>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -449,6 +461,27 @@ const selectItem = (item: any) => {
   background: #e0f2f1;
   color: #00695c;
   border: 1px solid #80cbc4;
+}
+.th-lhk {
+  width: 76px;
+  text-align: center;
+}
+.td-lhk {
+  text-align: center;
+}
+.badge-lhk {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  display: inline-block;
+  white-space: nowrap;
+  background: #fff8e1;
+  color: #e65100;
+  border: 1px solid #ffe082;
+}
+.lhk-belum {
+  color: #bdbdbd;
 }
 
 /* Pagination footer */

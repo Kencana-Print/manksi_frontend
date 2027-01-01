@@ -4,10 +4,13 @@ import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
 import SpkSearchModal from "@/components/lookups/SpkSearchModal.vue";
+import MasterBsSearchModal from "@/components/lookups/MasterBsSearchModal.vue";
 import { useForm } from "@/composables/useForm";
 import { useAuthStore } from "@/stores/authStore";
 import { IconAlertTriangle, IconSearch } from "@tabler/icons-vue";
 import * as lhkForm from "@/services/spanduk/lhk/lhkBsFormService";
+import { getBrowse as getMasterBs } from "@/services/master/masterBsService";
+import type { MasterBsRow } from "@/services/master/masterBsService";
 import type {
   LhkBsPayload,
   PabrikOption,
@@ -36,6 +39,9 @@ interface FormRow {
   jumlahOrder: number;
   panjang: number;
   lebar: number;
+  kodeKain: string;
+  namaKain: string;
+  harga: number | null;
   quiring: number;
   cetak: number;
   bahan: number;
@@ -63,12 +69,23 @@ const KOLOM_BS = [
 
 const num = (v: unknown) => Number(v) || 0;
 
+const tampilHarga = (v: number | null): string =>
+  v === null
+    ? ""
+    : v.toLocaleString("id-ID", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
 const barisKosong = (): FormRow => ({
   spk: "",
   nama: "",
   jumlahOrder: 0,
   panjang: 0,
   lebar: 0,
+  kodeKain: "",
+  namaKain: "",
+  harga: null,
   quiring: 0,
   cetak: 0,
   bahan: 0,
@@ -88,6 +105,8 @@ const defaultData = (): FormState => ({
 
 // ── State UI ──
 const showSpkModal = ref(false);
+const showKainModal = ref(false);
+const masterBs = ref<MasterBsRow[]>([]);
 const activeIdx = ref(-1);
 const showSelesai = ref(false);
 const nomorTerakhir = ref("");
@@ -101,6 +120,7 @@ const bangunPayload = (data: FormState): LhkBsPayload => ({
     .filter((r) => r.spk.trim() !== "")
     .map((r) => ({
       Nomor_SPK: r.spk.trim(),
+      Kode_Kain: r.kodeKain.trim(),
       BS_Quiring: num(r.quiring),
       BS_Cetak: num(r.cetak),
       BS_Bahan: num(r.bahan),
@@ -131,6 +151,9 @@ const {
       jumlahOrder: num(r.Jumlah_Order),
       panjang: num(r.Panjang),
       lebar: num(r.Lebar),
+      kodeKain: r.Kode_Kain ?? "",
+      namaKain: r.Nama_Kain ?? "",
+      harga: r.Harga ?? null,
       quiring: num(r.BS_Quiring),
       cetak: num(r.BS_Cetak),
       bahan: num(r.BS_Bahan),
@@ -206,6 +229,11 @@ onMounted(async () => {
   } catch (e) {
     toast.error(lhkForm.pesanError(e, "Gagal memuat daftar lokasi."));
   }
+  try {
+    masterBs.value = await getMasterBs();
+  } catch (e) {
+    toast.error(lhkForm.pesanError(e, "Gagal memuat Master BS."));
+  }
 });
 
 // ── Grid ──
@@ -262,16 +290,17 @@ const isiBarisDariSpk = async (
 // Enter → kolom berikutnya, akhir baris → baris berikutnya
 const KOLOM_EDIT = ["quiring", "cetak", "bahan", "jahit", "lipat"] as const;
 type KolomEdit = (typeof KOLOM_EDIT)[number];
+type KolomFokus = KolomEdit | "kain";
 
 const fieldRefs = ref<Record<string, HTMLInputElement>>({});
 
-const setFieldRef = (el: unknown, idx: number, col: KolomEdit) => {
+const setFieldRef = (el: unknown, idx: number, col: KolomFokus) => {
   if (el instanceof HTMLInputElement) {
     fieldRefs.value[`${idx}_${col}`] = el;
   }
 };
 
-const fokusKolom = async (idx: number, col: KolomEdit) => {
+const fokusKolom = async (idx: number, col: KolomFokus) => {
   await nextTick();
   const el = fieldRefs.value[`${idx}_${col}`];
   if (el) {
@@ -293,7 +322,7 @@ const onEnter = async (idx: number, col: KolomEdit) => {
 const onSpkSelected = async (v: { Nomor?: string }) => {
   const idx = activeIdx.value;
   if (await isiBarisDariSpk(idx, String(v?.Nomor ?? ""))) {
-    await fokusKolom(idx, "quiring");
+    await fokusKolom(idx, "kain");
   }
 };
 
@@ -304,7 +333,7 @@ const onEnterSpk = async (e: KeyboardEvent, idx: number) => {
     return;
   }
   if (await isiBarisDariSpk(idx, el.value)) {
-    await fokusKolom(idx, "quiring");
+    await fokusKolom(idx, "kain");
   } else {
     el.value = formData.value.items[idx].spk; // balikkan ke nilai terakhir yang valid
     el.select();
@@ -314,6 +343,65 @@ const onEnterSpk = async (e: KeyboardEvent, idx: number) => {
 // Keluar dari field tanpa Enter: buang ketikan yang belum divalidasi
 const onBlurSpk = (e: FocusEvent, idx: number) => {
   (e.target as HTMLInputElement).value = formData.value.items[idx].spk;
+};
+
+// ── Kode kain (Master BS) ──
+const openLookupKain = (idx: number) => {
+  activeIdx.value = idx;
+  showKainModal.value = true;
+};
+
+// Harga di layar hanya pratinjau. Server yang menentukan harga saat simpan:
+// kode kain yang tidak berubah mempertahankan harga tersimpan, yang baru atau
+// diganti memakai harga Master BS saat itu.
+const terapkanKain = (idx: number, m: MasterBsRow | null) => {
+  const row = formData.value.items[idx];
+  if (!m) {
+    row.kodeKain = "";
+    row.namaKain = "";
+    row.harga = null;
+    return;
+  }
+  const berubah = row.kodeKain.toUpperCase() !== m.Kode.toUpperCase();
+  row.kodeKain = m.Kode;
+  row.namaKain = m.Nama;
+  if (berubah || row.harga === null) {
+    row.harga = num(m.Harga);
+  }
+};
+
+const onKainSelected = async (m: MasterBsRow) => {
+  const idx = activeIdx.value;
+  if (idx < 0) {
+    return;
+  }
+  terapkanKain(idx, m);
+  await fokusKolom(idx, "quiring");
+};
+
+// Ketik kode lalu Enter; kosong + Enter = kosongkan kain
+const onEnterKain = async (e: KeyboardEvent, idx: number) => {
+  const el = e.target as HTMLInputElement;
+  const kode = el.value.trim().toUpperCase();
+  if (!kode) {
+    terapkanKain(idx, null);
+  } else {
+    const m = masterBs.value.find((x) => x.Kode.toUpperCase() === kode);
+    if (!m) {
+      toast.warning(`Kode kain ${kode} tidak ada di Master BS.`);
+      el.value = formData.value.items[idx].kodeKain;
+      el.select();
+      return;
+    }
+    terapkanKain(idx, m);
+  }
+  el.value = formData.value.items[idx].kodeKain;
+  await fokusKolom(idx, "quiring");
+};
+
+// Keluar dari field tanpa Enter: buang ketikan yang belum divalidasi
+const onBlurKain = (e: FocusEvent, idx: number) => {
+  (e.target as HTMLInputElement).value = formData.value.items[idx].kodeKain;
 };
 
 // ── Validasi sebelum konfirmasi simpan (sama dengan validasi server) ──
@@ -357,6 +445,12 @@ const validateSave = () => {
     }
     if (angkaInput.every((v) => num(v) === 0)) {
       toast.warning(`Baris ${no}: minimal satu kolom BS harus lebih dari 0.`);
+      return;
+    }
+    if (num(r.cetak) > 0 && !r.kodeKain.trim()) {
+      toast.warning(
+        `Baris ${no}: kode kain wajib diisi bila BS Cetak lebih dari 0.`,
+      );
       return;
     }
   }
@@ -458,7 +552,7 @@ const tutupSetelahSimpan = () => {
             </button>
           </div>
           <div class="tbl-wrap" style="flex: 1; min-height: 240px">
-            <table class="gt" style="min-width: 1270px">
+            <table class="gt gt-lebar">
               <thead>
                 <tr>
                   <th style="width: 32px" class="tc">No</th>
@@ -467,6 +561,8 @@ const tutupSetelahSimpan = () => {
                   <th style="width: 90px" class="tr">Jml Order</th>
                   <th style="width: 80px" class="tr">Panjang</th>
                   <th style="width: 80px" class="tr">Lebar</th>
+                  <th class="w-kain">Kode Kain</th>
+                  <th class="w-harga tr">Harga/M</th>
                   <th
                     v-for="k in KOLOM_BS"
                     :key="k.key"
@@ -519,6 +615,36 @@ const tutupSetelahSimpan = () => {
                   <td class="p0">
                     <input :value="row.lebar" class="ci tr ro" readonly />
                   </td>
+                  <td class="p0">
+                    <div class="cell-grp">
+                      <input
+                        :value="row.kodeKain"
+                        class="ci"
+                        :title="row.namaKain"
+                        placeholder="Kode + Enter / F1"
+                        autocomplete="off"
+                        :ref="(el) => setFieldRef(el, idx, 'kain')"
+                        @keydown.enter.prevent="onEnterKain($event, idx)"
+                        @keydown.f1.prevent="openLookupKain(idx)"
+                        @blur="onBlurKain($event, idx)"
+                      />
+                      <button
+                        type="button"
+                        class="ci-btn"
+                        title="Cari kain (Master BS)"
+                        @click="openLookupKain(idx)"
+                      >
+                        <IconSearch :size="11" />
+                      </button>
+                    </div>
+                  </td>
+                  <td class="p0">
+                    <input
+                      :value="tampilHarga(row.harga)"
+                      class="ci tr ro"
+                      readonly
+                    />
+                  </td>
                   <td v-for="k in KOLOM_BS" :key="k.key" class="p0">
                     <input
                       v-model.number="row[k.key]"
@@ -555,6 +681,8 @@ const tutupSetelahSimpan = () => {
     :divisi="1"
     @selected="onSpkSelected"
   />
+
+  <MasterBsSearchModal v-model="showKainModal" @selected="onKainSelected" />
 
   <!-- Setelah simpan: pengganti Save & New / Save & Close -->
   <v-dialog v-model="showSelesai" max-width="400" persistent>
@@ -827,5 +955,14 @@ const tutupSetelahSimpan = () => {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+.gt-lebar {
+  min-width: 1490px;
+}
+.gt thead th.w-kain {
+  width: 130px;
+}
+.gt thead th.w-harga {
+  width: 90px;
 }
 </style>
