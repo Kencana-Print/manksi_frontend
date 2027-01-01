@@ -8,6 +8,7 @@ import {
   IconCopy,
   IconLock,
   IconLockOpen,
+  IconPrinter,
   IconRefresh,
 } from "@tabler/icons-vue";
 import BaseForm from "@/components/BaseForm.vue";
@@ -22,13 +23,13 @@ import {
 } from "@/services/spanduk/upahBoronganFormService";
 import type {
   AksiResult,
-  CabangOption,
   DetailPeriode,
   JenisPotongan,
   PotonganPayload,
 } from "@/services/spanduk/upahBoronganFormService";
 import type { StatusPeriode } from "@/services/spanduk/upahBoronganService";
 import { formatTanggal } from "@/utils/dateFormat";
+import UpahBoronganCetakModal from "@/components/UpahBoronganCetakModal.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -119,20 +120,6 @@ const sedangPratinjau = ref(false);
 const pesanPratinjau = ref("");
 const idBaru = ref(0);
 const nomorBaru = ref("");
-const cabangOptions = ref<CabangOption[]>([]);
-
-const muatCabang = async () => {
-  if (isEditMode.value || !isSuperadmin.value) {
-    return;
-  }
-  try {
-    cabangOptions.value = await formSvc.getCabangOptions();
-  } catch (e) {
-    toast.error(formSvc.pesanError(e, "Gagal memuat daftar cabang."));
-  }
-};
-
-onMounted(muatCabang);
 
 // Bentuk baku isian untuk mendeteksi perubahan yang belum disimpan
 const tersimpanHeader = ref("");
@@ -393,6 +380,7 @@ const jalankanPratinjau = async () => {
       return;
     }
     kosongkanPratinjau();
+    console.error("Pratinjau upah borongan gagal:", e);
     pesanPratinjau.value = formSvc.pesanError(e, "Gagal menghitung pratinjau.");
   } finally {
     if (urutan === urutanPratinjau) {
@@ -618,6 +606,9 @@ const aksiTerkunci = computed(
   () => adaPerubahan.value || sedangAksi.value || isSaving.value,
 );
 
+// ── Cetak (laporan, rekap, slip) ──
+const showCetak = ref(false);
+
 // ── Setelah tambah periode ──
 const bukaPeriode = async () => {
   const pathSekarang = route.path;
@@ -840,6 +831,16 @@ const tutupSetelahTambah = () => {
               <span>Kembalikan ke Draft</span>
             </button>
           </template>
+
+          <button
+            type="button"
+            class="btn-aksi btn-utama"
+            :disabled="aksiTerkunci"
+            @click="showCetak = true"
+          >
+            <IconPrinter :size="12" />
+            <span>Cetak</span>
+          </button>
 
           <button
             v-if="detail.Status === 'FINAL' && isSuperadmin"
@@ -1258,6 +1259,14 @@ const tutupSetelahTambah = () => {
           </v-card-actions>
         </v-card>
       </v-dialog>
+
+      <UpahBoronganCetakModal
+        v-if="detail"
+        v-model="showCetak"
+        :id-periode="idPeriode"
+        :nomor="detail.Nomor"
+        :status="detail.Status"
+      />
     </template>
   </BaseForm>
 </template>

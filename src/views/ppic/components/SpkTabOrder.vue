@@ -64,10 +64,25 @@ const toleransiBahan = computed(
 // Kebutuhan bahan = (Panjang + Toleransi) x Jumlah SO (meter lari, lebar tidak dihitung)
 // Sama dengan METER_PER_YARD di spkFormService.js (pembulatan lapangan)
 const FAKTOR_YARD = 0.9;
+// Lebar 0,55 = dua lajur pada plangkan 1,15; lebar lain selalu 1 lajur
+const bolehDuaLajur = computed(
+  () =>
+    isDivisiSpanduk.value &&
+    Math.abs((Number(props.formData.so_lebar) || 0) - 0.55) < 0.0001,
+);
+const lajur = computed(() =>
+  bolehDuaLajur.value && Number(props.formData.spk_lajur) === 2 ? 2 : 1,
+);
+watch(bolehDuaLajur, (v) => {
+  if (!v) props.formData.spk_lajur = 1;
+});
+
+// Kebutuhan bahan = (Panjang + Toleransi) x Jumlah SO / Lajur
 const kebutuhanMentah = computed(
   () =>
-    ((Number(props.formData.so_panjang) || 0) + toleransiBahan.value) *
-    (Number(props.formData.so_jumlah) || 0),
+    (((Number(props.formData.so_panjang) || 0) + toleransiBahan.value) *
+      (Number(props.formData.so_jumlah) || 0)) /
+    lajur.value,
 );
 const kebutuhanBahan = computed(
   () => Math.round(kebutuhanMentah.value * 1000) / 1000,
@@ -356,6 +371,7 @@ const loadSoDetail = async (nomor: string) => {
     props.formData.so_gramasi = h.spk_gramasi || "";
     props.formData.so_panjang = Number(h.spk_panjang) || 0;
     props.formData.so_lebar = Number(h.spk_lebar) || 0;
+    props.formData.spk_lajur = 1;
     props.formData.so_warna_badan = h.spk_warna_badan || "";
     props.formData.so_warna_lengan = h.spk_warna_lengan || "";
     props.formData.so_warna_lain = h.spk_warna_lain || "";
@@ -436,6 +452,7 @@ const clearSo = () => {
   props.formData.so_bhn_kode = "";
   props.formData.so_bhn_nama = "";
   props.formData.so_bhn_stok = 0;
+  props.formData.spk_lajur = 1;
   props.formData.spk_bhn_status = "";
   props.formData.spk_bhn_qty_ready = 0;
   props.formData.spk_bhn_est_datang = "";
@@ -645,6 +662,17 @@ onMounted(async () => {
               style="flex: 1; max-width: 420px"
               @update:model-value="onBahanChange"
             />
+          </div>
+
+          <div v-if="bolehDuaLajur" class="fr">
+            <label class="lbl">Lajur</label>
+            <select v-model.number="formData.spk_lajur" class="inp inp-lajur">
+              <option :value="1">1 lajur (normal)</option>
+              <option :value="2">2 lajur (plangkan 1,15 dibagi 2)</option>
+            </select>
+            <span class="ml-2 sep-txt"
+              >Meter dan kebutuhan bahan dibagi jumlah lajur</span
+            >
           </div>
 
           <div class="fr">
@@ -1105,6 +1133,9 @@ onMounted(async () => {
 }
 .inp:focus {
   border-color: #1565c0;
+}
+.inp-lajur {
+  width: 230px;
 }
 .ro {
   background: #f0f0f0 !important;

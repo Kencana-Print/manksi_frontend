@@ -17,6 +17,7 @@ export interface LhkCetakDetail {
   Jumlah_Order: number | null;
   Panjang: number | null;
   Lebar: number | null;
+  Lajur: number;
   Qty_Cetak: number;
   Jml_Plangkan: number;
   Plangkan_Otomatis: boolean;
@@ -79,6 +80,7 @@ export interface InfoSpk {
   Jumlah_Order: number | null;
   Panjang: number | null;
   Lebar: number | null;
+  Lajur: number;
   Kode_Bahan: string;
   Is_Spk: boolean;
   Plangkan_Otomatis: boolean;

@@ -3,6 +3,7 @@ import { ref, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseBrowse from "@/components/BaseBrowse.vue";
+import UpahBoronganCetakModal from "@/components/UpahBoronganCetakModal.vue";
 import { useBrowse } from "@/composables/useBrowse";
 import { exportExcelSingle, type ExcelColumn } from "@/utils/excelExport";
 import { IconCash, IconFileExport } from "@tabler/icons-vue";
@@ -328,6 +329,15 @@ const onAdd = () => {
   router.push({ name: "UpahBoronganCreate" });
 };
 
+// --- CETAK (laporan, rekap, slip) ---
+const showCetak = ref(false);
+const periodeCetak = ref<UpahBoronganRow | null>(null);
+
+const onCetak = (item: UpahBoronganRow) => {
+  periodeCetak.value = item;
+  showCetak.value = true;
+};
+
 const onEdit = (item: UpahBoronganRow) => {
   if (!item?.Id) {
     return;
@@ -385,6 +395,8 @@ const angka = (v: number | string | null | undefined, desimal = 0) =>
     @delete="onDelete"
     @refresh="fetchData"
     @export="exportMaster"
+    has-print
+    @print="onCetak"
     show-expand
     v-model:expanded="expandedRows"
   >
@@ -499,6 +511,13 @@ const angka = (v: number | string | null | undefined, desimal = 0) =>
       </v-btn>
     </template>
   </BaseBrowse>
+
+  <UpahBoronganCetakModal
+    v-model="showCetak"
+    :id-periode="periodeCetak?.Id ?? 0"
+    :nomor="periodeCetak?.Nomor ?? ''"
+    :status="periodeCetak?.Status ?? ''"
+  />
 </template>
 
 <style scoped>

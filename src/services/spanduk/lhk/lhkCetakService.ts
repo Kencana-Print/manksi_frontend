@@ -39,6 +39,7 @@ export interface LhkCetakDetailRow {
   Jumlah_Order: number | null;
   Panjang: number | null;
   Lebar: number | null;
+  Lajur: number | null;
   Qty_Cetak: number | null;
   Jml_Plangkan: number | null;
 }

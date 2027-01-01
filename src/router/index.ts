@@ -1922,6 +1922,26 @@ const router = createRouter({
         browseRoute: "UpahBoronganBrowse",
       },
     },
+    {
+      path: "/spanduk/upah-borongan/cetak/:kode/:jenis",
+      name: "UpahBoronganLaporan",
+      component: () => import("@/views/spanduk/UpahBoronganLaporanView.vue"),
+      meta: {
+        title: "Cetak Upah Borongan",
+        layout: "BlankLayout",
+        requiresAuth: true,
+      },
+    },
+    {
+      path: "/spanduk/upah-borongan/slip/:kode",
+      name: "UpahBoronganSlip",
+      component: () => import("@/views/spanduk/UpahBoronganSlipView.vue"),
+      meta: {
+        title: "Slip Gaji Borongan",
+        layout: "BlankLayout",
+        requiresAuth: true,
+      },
+    },
     // {
     //   path: "/spanduk/mutasi-produksi",
     //   name: "SpandukMutasiProduksi",

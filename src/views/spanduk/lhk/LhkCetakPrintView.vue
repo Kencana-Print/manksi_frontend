@@ -50,14 +50,19 @@ const totalPlangkan = computed(() =>
   rows.value.reduce((a, r) => a + (Number(r.Jml_Plangkan) || 0), 0),
 );
 
-// Output Produksi = panjang x J. Cetak (dihitung, tidak disimpan)
+// Output Produksi = panjang x J. Cetak / lajur (dihitung, tidak disimpan)
 const outputProduksi = (
   panjang: number | null | undefined,
   qty: number | null | undefined,
-): number => (Number(panjang) || 0) * (Number(qty) || 0);
+  lajur: number | null | undefined,
+): number =>
+  ((Number(panjang) || 0) * (Number(qty) || 0)) / (Number(lajur) || 1);
 
 const totalOutput = computed(() =>
-  rows.value.reduce((a, r) => a + outputProduksi(r.Panjang, r.Qty_Cetak), 0),
+  rows.value.reduce(
+    (a, r) => a + outputProduksi(r.Panjang, r.Qty_Cetak, r.Lajur),
+    0,
+  ),
 );
 
 const kain = computed(() => data.value?.Kain ?? []);
@@ -141,7 +146,7 @@ const totalKain = computed(() =>
             <td class="tc">{{ r.Nomor_SPK }}</td>
             <td class="tr">{{ fmtInt(r.Qty_Cetak) }}</td>
             <td class="tr">
-              {{ fmt(outputProduksi(r.Panjang, r.Qty_Cetak)) }}
+              {{ fmt(outputProduksi(r.Panjang, r.Qty_Cetak, r.Lajur)) }}
             </td>
             <td class="tr">{{ fmtInt(r.Jml_Plangkan) }}</td>
           </tr>

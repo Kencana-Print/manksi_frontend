@@ -48,6 +48,7 @@ export interface LhkPeriode {
 export interface OrangPeriode {
   Nik: string;
   Nama: string;
+  Rekening: string | null;
   TglMasuk: string | null;
   StatusKaryawan: string;
   FaktorBorong: number;
@@ -228,19 +229,6 @@ export const simpanPotongan = async (
 export const salinPotongan = async (id: number): Promise<SalinResult> => {
   const res = await api.post<ApiResponse<SalinResult>>(
     `${BASE}/${id}/salin-potongan`,
-  );
-  return res.data.data;
-};
-
-export interface CabangOption {
-  Kode: string;
-  Nama: string;
-  Alamat: string | null;
-}
-
-export const getCabangOptions = async (): Promise<CabangOption[]> => {
-  const res = await api.get<ApiResponse<CabangOption[]>>(
-    "/lookups/cabang-pabrik",
   );
   return res.data.data;
 };

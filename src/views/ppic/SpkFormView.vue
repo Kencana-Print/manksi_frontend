@@ -64,6 +64,7 @@ const defaultData = {
   spk_bhn_status: "",
   spk_bhn_qty_ready: 0,
   spk_bhn_est_datang: "",
+  spk_lajur: 1,
 
   spk_cab: "",
   isPremiumFlow: true,
@@ -169,6 +170,7 @@ const {
 
     if (isDivisiSpanduk.value) {
       payload.bahanKode = data.so_bhn_kode || "";
+      payload.lajur = Number(data.spk_lajur) === 2 ? 2 : 1;
       payload.bahanStatus = {
         status: data.spk_bhn_status || "",
         qtyReady: data.spk_bhn_qty_ready,
@@ -197,6 +199,7 @@ function mapHeaderToFormData(h: any) {
     spk_bhn_status: h.spk_bhn_status || "",
     spk_bhn_qty_ready: Number(h.spk_bhn_qty_ready) || 0,
     spk_bhn_est_datang: h.spk_bhn_est_datang || "",
+    spk_lajur: Number(h.spk_lajur) === 2 ? 2 : 1,
 
     so_nomor: h.spk_so_ref || "",
     so_nama: h.spk_nama || "",

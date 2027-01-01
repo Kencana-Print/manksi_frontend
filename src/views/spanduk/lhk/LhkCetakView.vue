@@ -215,12 +215,16 @@ const fmtApvTgl = (v: string | null | undefined): string => {
 const selisihKain = (r: LhkCetakRow): number =>
   (Number(r.Jml_Kain) || 0) - (Number(r.Jml_Meter) || 0);
 
-// Output Produksi = panjang x J. Cetak (dihitung, tidak disimpan)
+// Output Produksi = panjang x J. Cetak / lajur (dihitung, tidak disimpan)
 const outputProduksi = (
   panjang: number | null | undefined,
   qty: number | null | undefined,
+  lajur: number | null | undefined,
 ): number =>
-  Math.round((Number(panjang) || 0) * (Number(qty) || 0) * 100) / 100;
+  Math.round(
+    (((Number(panjang) || 0) * (Number(qty) || 0)) / (Number(lajur) || 1)) *
+      100,
+  ) / 100;
 
 const kolomMaster: ExcelColumn[] = [
   { header: "Nomor", key: "Nomor", width: 20 },
@@ -508,7 +512,7 @@ const exportDetail = async () => {
         Panjang: Number(r.Panjang) || 0,
         Lebar: Number(r.Lebar) || 0,
         Qty_Cetak: Number(r.Qty_Cetak) || 0,
-        Output_Produksi: outputProduksi(r.Panjang, r.Qty_Cetak),
+        Output_Produksi: outputProduksi(r.Panjang, r.Qty_Cetak, r.Lajur),
         Jml_Plangkan: Number(r.Jml_Plangkan) || 0,
       });
     }
@@ -692,7 +696,7 @@ const numFmt = (v: number | string | null) =>
               <td class="tr">{{ numFmt(r.Lebar) }}</td>
               <td class="tr">{{ numFmt(r.Qty_Cetak) }}</td>
               <td class="tr">
-                {{ numFmt(outputProduksi(r.Panjang, r.Qty_Cetak)) }}
+                {{ numFmt(outputProduksi(r.Panjang, r.Qty_Cetak, r.Lajur)) }}
               </td>
               <td class="tr">{{ numFmt(r.Jml_Plangkan) }}</td>
             </tr>

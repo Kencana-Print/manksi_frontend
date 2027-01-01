@@ -47,6 +47,7 @@ interface FormRow {
   jumlahOrder: number;
   panjang: number;
   lebar: number;
+  lajur: number;
   qtyCetak: number;
   jmlPlangkan: number;
   plgOtomatis: boolean; // dari HP: read-only, server yang menghitung
@@ -122,6 +123,7 @@ const barisKosong = (): FormRow => ({
   jumlahOrder: 0,
   panjang: 0,
   lebar: 0,
+  lajur: 1,
   qtyCetak: 0,
   jmlPlangkan: 0,
   plgOtomatis: false,
@@ -233,6 +235,7 @@ const {
       jumlahOrder: num(r.Jumlah_Order),
       panjang: num(r.Panjang),
       lebar: num(r.Lebar),
+      lajur: num(r.Lajur) || 1,
       qtyCetak: num(r.Qty_Cetak),
       jmlPlangkan: num(r.Jml_Plangkan),
       plgOtomatis: r.Plangkan_Otomatis === true,
@@ -490,6 +493,7 @@ const isiBarisDariSpk = async (
     row.jumlahOrder = num(info.Jumlah_Order);
     row.panjang = num(info.Panjang);
     row.lebar = num(info.Lebar);
+    row.lajur = num(info.Lajur) || 1;
     isiKainDariSpk(info.Nomor_SPK, info.Kode_Bahan, info.Is_Spk);
     row.plgOtomatis = info.Plangkan_Otomatis === true;
     row.jmlPlangkan = row.plgOtomatis ? num(info.Plangkan) : 0;
@@ -685,10 +689,10 @@ const totalKain = computed(() =>
   dibulatkan2(formData.value.kain.reduce((a, r) => a + num(r.qtyMeter), 0)),
 );
 
-// Output produksi = panjang SPK/MAP x jumlah cetak (dihitung, tidak disimpan)
+// Output produksi = panjang SPK/MAP x jumlah cetak / lajur (dihitung, tidak disimpan)
 const dibulatkan2 = (n: number) => Math.round(n * 100) / 100;
 const outputProduksi = (r: FormRow) =>
-  dibulatkan2(num(r.panjang) * num(r.qtyCetak));
+  dibulatkan2((num(r.panjang) * num(r.qtyCetak)) / (num(r.lajur) || 1));
 const akumulasiTotal = computed(() =>
   dibulatkan2(formData.value.items.reduce((a, r) => a + outputProduksi(r), 0)),
 );
@@ -698,7 +702,7 @@ const TOLERANSI_KAIN = 0.025;
 const kebutuhanKain = computed(() =>
   dibulatkan2(
     formData.value.items.reduce(
-      (a, r) => a + num(r.panjang) * num(r.qtyCetak),
+      (a, r) => a + (num(r.panjang) * num(r.qtyCetak)) / (num(r.lajur) || 1),
       0,
     ),
   ),
