@@ -44,6 +44,10 @@ const gambarUrlPrimary = computed(() => {
   const rawBase = api.defaults.baseURL || import.meta.env.VITE_API_URL || "";
   const base = rawBase.replace(/\/api\/?$/, "");
   const cab = data.value.SpkCab || "HO-";
+  // Referensi MPPB: gambarnya tersimpan bersama dokumen MPPB
+  if (data.value.NomorSPK.startsWith("MPB.")) {
+    return `${base}/images/mppb/${encodeURIComponent(data.value.NomorSPK)}.jpg`;
+  }
   return `${base}/images/${cab}/${encodeURIComponent(data.value.NomorSPK)}.jpg`;
 });
 
@@ -60,6 +64,11 @@ watch(
 
 const handleImageError = (e: Event) => {
   const img = e.target as HTMLImageElement;
+  if (data.value?.NomorSPK?.startsWith("MPB.")) {
+    if (img.src.endsWith("-doc.jpg")) img.style.display = "none";
+    else img.src = img.src.replace(/\.jpg$/, "-doc.jpg");
+    return;
+  }
   if (imgFallbackStep.value === 0 && data.value?.NomorSPK) {
     // fallback ke legacy /mnt/image via /file-gambar
     imgFallbackStep.value = 1;

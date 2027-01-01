@@ -108,7 +108,7 @@ onMounted(async () => {
               <td class="font-weight-bold">: {{ header.bpe_po || "-" }}</td>
             </tr>
             <tr>
-              <td>Ref SPK / ID</td>
+              <td>Ref. Dokumen</td>
               <td>: {{ header.bpe_spk_nomor || "-" }}</td>
             </tr>
             <tr>

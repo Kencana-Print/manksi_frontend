@@ -135,8 +135,8 @@ const baseHeaders = [
   { title: "Tanggal", key: "Tanggal", width: "100px", align: "center" },
   { title: "Dateline PO", key: "DatelinePO", width: "100px", align: "center" },
   { title: "Cab", key: "Cab", width: "60px", align: "center" },
-  { title: "SPK", key: "SPK", width: "150px" },
-  { title: "Nama SPK", key: "NamaSPK", width: "220px" },
+  { title: "No. Dokumen", key: "SPK", width: "150px" },
+  { title: "Nama Dokumen", key: "NamaSPK", width: "220px" },
   { title: "Kd Sup", key: "KdSup", width: "80px" },
   { title: "Supplier", key: "Supplier", width: "180px" },
 ];

@@ -378,7 +378,7 @@ onMounted(() => {
                     </div>
 
                     <div class="fr">
-                        <label class="lbl">Nomor SPK</label>
+                        <label class="lbl">No. Dokumen</label>
                         <input
                             v-model="formData.nomorSpk"
                             readonly
@@ -387,7 +387,7 @@ onMounted(() => {
                     </div>
 
                     <div class="fr">
-                        <label class="lbl">Nama SPK</label>
+                        <label class="lbl">Nama Dokumen</label>
                         <input
                             v-model="formData.namaSpk"
                             readonly

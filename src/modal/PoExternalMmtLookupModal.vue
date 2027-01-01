@@ -23,7 +23,7 @@
         <!-- Input Pencarian -->
         <v-text-field
           v-model="searchTerm"
-          label="Cari Nomor PO, Supplier..."
+          label="Cari Nomor PO, Dokumen, Supplier..."
           prepend-inner-icon="mdi-magnify"
           variant="outlined"
           density="compact"
@@ -102,6 +102,7 @@ interface PoHeader {
   Tanggal: string; // poe_tanggal
   KodeSup: string; // poe_sup
   Supplier: string; // Sup_nama
+  Spk: string | null; // poe_spk_nomor
   Status: string; // OPEN / PROSES
   TotalQtyPO: number;
   TotalQtyBPB: number;
@@ -135,6 +136,7 @@ const loading = ref(false);
 const headers = [
   { title: "Nomor PO", key: "Nomor", width: "150px" },
   { title: "Tanggal", key: "Tanggal", width: "110px" },
+  { title: "No. Dokumen", key: "Spk", width: "180px" },
   { title: "Supplier", key: "Supplier", width: "250px" },
   { title: "Status", key: "Status", width: "100px", align: "center" as const },
   {
