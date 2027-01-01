@@ -62,6 +62,7 @@ interface FormRow {
   keterangan: string;
   plangkan: PlangkanItem[]; // 15 ukuran dari master, J Plangkan = jumlah qty
   terkunci: boolean; // plangkan terkunci dari LHK Hapus Plankan
+  bahan: QtyBahan; // alat bantu hitung subtotal bahan, tidak disimpan per SPK
 }
 
 type QtyBahan = Record<SlotBahan["key"], number>;
@@ -125,6 +126,7 @@ const barisKosong = (): FormRow => ({
   keterangan: "",
   plangkan: plangkanKosong(),
   terkunci: false,
+  bahan: qtyBahanKosong(),
 });
 
 const defaultData = (): FormState => ({
@@ -180,14 +182,37 @@ const slotTampil = computed<readonly SlotBahan[]>(() =>
   bahanHpLama.value ? SLOT_BAHAN : SLOT_BAHAN_AFDRUK,
 );
 
+// Lima bahan Afdruk diisi per SPK/MAP di grid, tetapi hanya sebagai alat
+// bantu hitung: yang tersimpan tetap subtotal per LHK (tlhk_afdruk_bahan,
+// tanpa kolom SPK). Bahan HP pada LHK lama tetap diisi langsung di header.
+const slotDetail = (s: SlotBahan): boolean =>
+  SLOT_BAHAN_AFDRUK.some((x) => x.key === s.key);
+
+// Hanya baris ber-SPK yang ikut disimpan (lihat bangunPayload), jadi hanya
+// baris itu yang dihitung.
+const bahanDariDetail = (data: FormState, s: SlotBahan): boolean =>
+  slotDetail(s) &&
+  data.items.some((r) => r.spk.trim() !== "" && num(r.bahan[s.key]) > 0);
+
+// Subtotal = jumlah kolom bahan di grid. Bila tidak ada baris yang mengisinya
+// (LHK lama atau dibuka ulang, karena angka per SPK tidak disimpan), dipakai
+// subtotal tersimpan.
+const subtotalBahan = (data: FormState, s: SlotBahan): number =>
+  bahanDariDetail(data, s)
+    ? round2(
+        data.items
+          .filter((r) => r.spk.trim() !== "")
+          .reduce((a, r) => a + num(r.bahan[s.key]), 0),
+      )
+    : num(data.bahan[s.key]);
+
 const bangunPayload = (data: FormState): LhkAfdrukPayload => ({
   Tanggal: data.header.tanggal,
   Kode_Pabrik: data.header.kodePabrik,
-  Bahan: slotTampil.value.flatMap((s) =>
-    s.kode !== null && num(data.bahan[s.key]) > 0
-      ? [{ Kode_Bahan: s.kode, Qty: num(data.bahan[s.key]) }]
-      : [],
-  ),
+  Bahan: slotTampil.value.flatMap((s) => {
+    const qty = subtotalBahan(data, s);
+    return s.kode !== null && qty > 0 ? [{ Kode_Bahan: s.kode, Qty: qty }] : [];
+  }),
   // Delphi: baris tanpa nomor SPK tidak disimpan
   Detail: data.items
     .filter((r) => r.spk.trim() !== "")
@@ -236,6 +261,7 @@ const {
         keterangan: r.Keterangan ?? "",
         plangkan,
         terkunci: false,
+        bahan: qtyBahanKosong(),
       };
     });
     bahanHpLama.value = d.Bahan.some((b) =>
@@ -449,8 +475,8 @@ const isiBarisDariSpk = async (
   }
 };
 
-// Urutan Enter: SPK → Qty ukuran (atas ke bawah) → Keterangan → SPK baris
-// berikutnya (baris baru ditambah bila perlu)
+// Urutan Enter: SPK → Qty ukuran (atas ke bawah) → bahan (kiri ke kanan) →
+// Keterangan → SPK baris berikutnya (baris baru ditambah bila perlu)
 
 const fieldRefs = ref<Record<string, HTMLInputElement>>({});
 
@@ -484,8 +510,14 @@ const onEnterQty = async (i: number, kolom: "q" | "b") => {
   if (i < total - 1) {
     await fokusKunci(row?.terkunci ? `b_${i + 1}` : `q_${i + 1}`);
   } else {
-    await fokusKunci(`${fokusIdx.value}_ket`);
+    await fokusKunci(`${fokusIdx.value}_bhn_0`);
   }
+};
+
+const onEnterBahan = async (idx: number, i: number) => {
+  await fokusKunci(
+    i < SLOT_BAHAN_AFDRUK.length - 1 ? `${idx}_bhn_${i + 1}` : `${idx}_ket`,
+  );
 };
 
 const onEnterKet = async (idx: number) => {
@@ -535,10 +567,23 @@ const validateSave = () => {
     return;
   }
   const salahBahan = slotTampil.value.find(
-    (s) => num(formData.value.bahan[s.key]) < 0,
+    (s) =>
+      num(formData.value.bahan[s.key]) < 0 ||
+      formData.value.items.some((r) => num(r.bahan[s.key]) < 0),
   );
   if (salahBahan) {
     toast.warning(`${salahBahan.label} tidak boleh negatif.`);
+    return;
+  }
+  const barisBahanTanpaSpk = formData.value.items.findIndex(
+    (r) =>
+      r.spk.trim() === "" &&
+      SLOT_BAHAN_AFDRUK.some((s) => num(r.bahan[s.key]) > 0),
+  );
+  if (barisBahanTanpaSpk >= 0) {
+    toast.warning(
+      `Baris ${barisBahanTanpaSpk + 1}: bahan terisi tetapi SPK/MAP kosong.`,
+    );
     return;
   }
 
@@ -661,6 +706,11 @@ const tutupSetelahSimpan = () => {
         <div class="sep" />
 
         <div class="grp-title">Pemakaian Bahan</div>
+        <div class="bhn-catatan">
+          Ulano s.d. Katalis = subtotal dari kolom bahan di tabel SPK/MAP. Yang
+          tersimpan hanya subtotal per LHK; saat dibuka lagi kolom per SPK
+          kosong.
+        </div>
         <div v-if="bahanHpLama" class="bhn-catatan">
           LHK lama: Rinso, Porstek, M-46, Kaporit, Caustik masih ditampilkan
           agar tidak terhapus. LHK baru mencatatnya di Hapus Plankan.
@@ -672,13 +722,36 @@ const tutupSetelahSimpan = () => {
               Stok {{ fmtStok(s) }}
             </small>
           </span>
+          <template v-if="slotDetail(s)">
+            <input
+              :value="subtotalBahan(formData, s)"
+              class="inp tr ro bhn-inp"
+              readonly
+              :title="
+                bahanDariDetail(formData, s)
+                  ? 'Jumlah dari tabel SPK/MAP'
+                  : 'Subtotal tersimpan'
+              "
+            />
+            <button
+              v-if="
+                !bahanDariDetail(formData, s) && num(formData.bahan[s.key]) > 0
+              "
+              type="button"
+              class="bhn-reset"
+              title="Kosongkan subtotal tersimpan"
+              @click="formData.bahan[s.key] = 0"
+            >
+              ✕
+            </button>
+          </template>
           <input
+            v-else
             v-model.number="formData.bahan[s.key]"
             type="number"
             min="0"
             step="0.01"
-            class="inp tr bg-yellow-light"
-            style="width: 84px"
+            class="inp tr bg-yellow-light bhn-inp"
             :disabled="s.kode === null"
             v-select-on-focus
           />
@@ -697,7 +770,7 @@ const tutupSetelahSimpan = () => {
           </button>
         </div>
         <div class="tbl-wrap" style="flex: 1; min-height: 160px">
-          <table class="gt" style="min-width: 1280px">
+          <table class="gt gt-lebar">
             <thead>
               <tr>
                 <th style="width: 32px" class="tc">No</th>
@@ -710,6 +783,14 @@ const tutupSetelahSimpan = () => {
                 <th style="width: 85px" class="tr">J Plangkan BS</th>
                 <th style="width: 90px" class="tr">J Meter</th>
                 <th style="width: 90px" class="tr">J Meter BS</th>
+                <th
+                  v-for="s in SLOT_BAHAN_AFDRUK"
+                  :key="s.key"
+                  class="tr bg-yellow th-bhn"
+                  :title="`${namaSlot(s)} (${satuanSlot(s)})`"
+                >
+                  {{ s.label }}
+                </th>
                 <th style="width: 260px" class="bg-yellow">Keterangan</th>
                 <th style="width: 32px" class="tc"></th>
               </tr>
@@ -791,6 +872,23 @@ const tutupSetelahSimpan = () => {
                     class="ci tr ro"
                     readonly
                     title="Jumlah (ukuran x Qty BS)"
+                  />
+                </td>
+                <td
+                  v-for="(s, bi) in SLOT_BAHAN_AFDRUK"
+                  :key="s.key"
+                  class="p0"
+                >
+                  <input
+                    v-model.number="row.bahan[s.key]"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    class="ci tr bg-yellow-light"
+                    :disabled="s.kode === null"
+                    :ref="(el) => simpanRef(el, `${idx}_bhn_${bi}`)"
+                    @keydown.enter.prevent="onEnterBahan(idx, bi)"
+                    v-select-on-focus
                   />
                 </td>
                 <td class="p0">
@@ -1059,6 +1157,23 @@ const tutupSetelahSimpan = () => {
   font-weight: 400;
   font-size: 9.5px;
   color: #757575;
+}
+.bhn-inp {
+  width: 84px;
+}
+.bhn-reset {
+  border: none;
+  background: transparent;
+  color: #c62828;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 2px;
+}
+.gt-lebar {
+  min-width: 1700px;
+}
+.th-bhn {
+  width: 78px;
 }
 .bhn-catatan {
   font-size: 10px;
