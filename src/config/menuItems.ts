@@ -580,6 +580,12 @@ export const createMenuItems = (): NavItem[] => {
               icon: IconCoin,
               // Tanpa menuId, mengikuti hak akses parent (4)
             },
+            {
+              title: "Tarif Upah Borongan",
+              to: "/daftar/tarif-upah-borongan",
+              icon: IconCash,
+              menuId: 2002,
+            },
           ],
         },
         {
@@ -651,6 +657,12 @@ export const createMenuItems = (): NavItem[] => {
           to: "/spanduk/pemakaian-bahan",
           icon: IconBoxMultiple,
           menuId: 2001,
+        },
+        {
+          title: "Upah Borongan",
+          to: "/spanduk/upah-borongan",
+          icon: IconCash,
+          menuId: 2003,
         },
         {
           title: "Cetak BAST MAP",

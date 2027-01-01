@@ -261,6 +261,39 @@ const router = createRouter({
       },
     },
     {
+      path: "/daftar/tarif-upah-borongan",
+      name: "TarifUpahBoronganBrowse",
+      component: () => import("@/views/daftar/TarifUpahBoronganView.vue"),
+      meta: {
+        title: "Tarif Upah Borongan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2002",
+      },
+    },
+    {
+      path: "/daftar/tarif-upah-borongan/create",
+      name: "TarifUpahBoronganCreate",
+      component: () => import("@/views/daftar/TarifUpahBoronganFormView.vue"),
+      meta: {
+        title: "Tambah Tarif Upah Borongan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2002",
+      },
+    },
+    {
+      path: "/daftar/tarif-upah-borongan/edit/:kode",
+      name: "TarifUpahBoronganEdit",
+      component: () => import("@/views/daftar/TarifUpahBoronganFormView.vue"),
+      meta: {
+        title: "Ubah Tarif Upah Borongan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2002",
+      },
+    },
+    {
       path: "/daftar/kapasitas-mingguan",
       name: "MasterKapasitasMingguan",
       component: () => import("@/views/daftar/KapasitasMingguanView.vue"),
@@ -1852,6 +1885,41 @@ const router = createRouter({
         requiresAuth: true,
         menuId: "2001",
         title: "Ubah Pemakaian Bahan",
+      },
+    },
+    {
+      path: "/spanduk/upah-borongan",
+      name: "UpahBoronganBrowse",
+      component: () => import("@/views/spanduk/UpahBoronganView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2003",
+        title: "Upah Borongan",
+      },
+    },
+    {
+      path: "/spanduk/upah-borongan/create",
+      name: "UpahBoronganCreate",
+      component: () => import("@/views/spanduk/UpahBoronganFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2003",
+        title: "Tambah Upah Borongan",
+        browseRoute: "UpahBoronganBrowse",
+      },
+    },
+    {
+      path: "/spanduk/upah-borongan/edit/:kode",
+      name: "UpahBoronganEdit",
+      component: () => import("@/views/spanduk/UpahBoronganFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2003",
+        title: "Ubah Upah Borongan",
+        browseRoute: "UpahBoronganBrowse",
       },
     },
     // {
