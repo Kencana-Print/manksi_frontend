@@ -38,7 +38,11 @@ const masterHeaders = computed(() => {
     { title: "Ukuran", key: "Ukuran", width: "90px" },
     { title: "Kain", key: "Kain", width: "130px" },
     { title: "Finishing", key: "Finishing", width: "110px" },
+    { title: "Order", key: "JmlOrder", width: "80px", align: "end" },
+    { title: "J Jadi", key: "JmlJadi", width: "80px", align: "end" },
+    { title: "J Kirim", key: "JmlKirim", width: "80px", align: "end" },
     { title: "Stok", key: "Stok", width: "100px", align: "end" },
+    { title: "Last Kirim", key: "LastKirim", width: "100px" },
     { title: "Gudang", key: "Gudang", width: "180px" },
     { title: "Kode Cus", key: "Kodecus", width: "90px" },
   ];
@@ -82,6 +86,7 @@ const onExport = async () => {
     const rows = (res.data.data || []).map((r: Record<string, unknown>) => ({
       ...r,
       Tanggal: formatTanggal(r.Tanggal as string | null),
+      LastKirim: r.LastKirim ? formatTanggal(r.LastKirim as string) : "",
     }));
     if (!rows.length) {
       toast.warning("Tidak ada data untuk diexport.");
@@ -96,12 +101,34 @@ const onExport = async () => {
       { header: "Kain", key: "Kain", width: 18 },
       { header: "Finishing", key: "Finishing", width: 16 },
       {
+        header: "Order",
+        key: "JmlOrder",
+        width: 12,
+        align: "right",
+        numFmt: "#,##0",
+      },
+      {
+        header: "J Jadi",
+        key: "JmlJadi",
+        width: 12,
+        align: "right",
+        numFmt: "#,##0",
+      },
+      {
+        header: "J Kirim",
+        key: "JmlKirim",
+        width: 12,
+        align: "right",
+        numFmt: "#,##0",
+      },
+      {
         header: "Stok",
         key: "Stok",
         width: 14,
         align: "right",
         numFmt: "#,##0",
       },
+      { header: "Last Kirim", key: "LastKirim", width: 12 },
       { header: "Kode Cus", key: "Kodecus", width: 12 },
       ...(canLihatCus.value
         ? [
@@ -203,6 +230,22 @@ onMounted(fetchData);
 
     <template #item.Tanggal="{ item }">
       {{ formatTanggal(item.Tanggal) }}
+    </template>
+
+    <template #item.LastKirim="{ item }">
+      {{ item.LastKirim ? formatTanggal(item.LastKirim) : "-" }}
+    </template>
+
+    <template #item.JmlOrder="{ item }">
+      {{ item.JmlOrder == null ? "-" : fmtNum(item.JmlOrder) }}
+    </template>
+
+    <template #item.JmlJadi="{ item }">
+      {{ item.JmlJadi == null ? "-" : fmtNum(item.JmlJadi) }}
+    </template>
+
+    <template #item.JmlKirim="{ item }">
+      {{ item.JmlKirim == null ? "-" : fmtNum(item.JmlKirim) }}
     </template>
 
     <template #item.Stok="{ item }">

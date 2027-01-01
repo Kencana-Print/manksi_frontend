@@ -22,6 +22,7 @@ export interface LpkBulananRow {
   yardToleransi: number;
   ambil: number;
   sisa: number;
+  ketSisa: string;
   aktual: number;
   yardPakai: number;
   waste: number;

@@ -14,6 +14,7 @@ import type {
   JenisRujukan,
   LhkTintaBahan,
   LhkTintaPayload,
+  LhkTintaRingkasan,
   LhkTintaSpk,
   ProofOption,
   ResepBarisKosong,
@@ -70,6 +71,13 @@ interface ResepState {
   terkunci: boolean;
 }
 
+// Pembuatan dan Sisa per SPK/MAP (satu angka, KG/LTR); teks agar kosong = belum diisi
+interface RingkasanRow {
+  spk: string;
+  pembuatan: string;
+  sisa: string;
+}
+
 interface FormState {
   header: {
     nomor: string;
@@ -82,6 +90,7 @@ interface FormState {
   };
   spk: SpkRow[];
   bahan: BahanRow[];
+  ringkasan: RingkasanRow[];
   resep: ResepState;
 }
 
@@ -105,6 +114,7 @@ const defaultData = (): FormState => ({
   },
   spk: [],
   bahan: [],
+  ringkasan: [],
   resep: resepKosong(),
 });
 
@@ -141,6 +151,23 @@ const resepBaru = (kolom: string[], baris: ResepBarisKosong[]): ResepState => ({
     qty: kolom.map(() => ""),
   })),
 });
+
+// Pembuatan/Sisa per SPK/MAP: form baru kosong, edit dari data tersimpan
+const ringkasanKosong = (daftarSpk: SpkRow[]): RingkasanRow[] =>
+  daftarSpk.map((s) => ({ spk: s.spk, pembuatan: "", sisa: "" }));
+
+const ringkasanDariServer = (
+  daftarSpk: SpkRow[],
+  tersimpan: LhkTintaRingkasan[],
+): RingkasanRow[] =>
+  daftarSpk.map((s) => {
+    const t = tersimpan.find((r) => r.Nomor_SPK === s.spk);
+    return {
+      spk: s.spk,
+      pembuatan: teksGram(t?.Pembuatan ?? 0),
+      sisa: teksGram(t?.Sisa ?? 0),
+    };
+  });
 
 // ── Qty & konversi satuan ──
 // Hanya untuk tampilan. Hasil yang disimpan dihitung server (sumber kebenaran).
@@ -194,6 +221,17 @@ const tampilTotal = (b: BahanRow): string => {
 };
 
 const labelSatuan = (s: string) => (s && s !== "0" ? s : "-");
+
+// Rumus Excel LPO (tampilan; server menghitung ulang saat data dibaca):
+// Persen = jumlah / Pembuatan · Sisa obat = Persen x Sisa SPK/MAP · Aktual = jumlah - Sisa obat
+const hitungObat = (jumlah: number, pembuatan: number, sisa: number) => {
+  const persen = pembuatan > 0 ? jumlah / pembuatan : 0;
+  const sisaObat = persen * sisa;
+  return { persen, sisaObat, aktual: jumlah - sisaObat };
+};
+
+const tampilPersen = (pecahan: number) =>
+  `${(pecahan * 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
 
 // Total tersimpan (satuan master) dipecah ke KG/Ons/Gram untuk ditampilkan.
 // Dihitung dalam satuan 0,0001 supaya total tidak bergeser saat disimpan ulang.
@@ -286,6 +324,14 @@ const bangunPayload = (data: FormState): LhkTintaPayload => {
       Ons: normQty(b.ons),
       Gram: normQty(b.gram),
     })),
+    // Pembuatan dan Sisa per SPK/MAP yang punya obat; AIR dihitung server
+    Ringkasan: data.ringkasan
+      .filter((r) => data.bahan.some((b) => b.spk === r.spk && barisTerisi(b)))
+      .map((r) => ({
+        Nomor_SPK: r.spk,
+        Pembuatan: normQty(r.pembuatan),
+        Sisa: normQty(r.sisa),
+      })),
   };
   if (h.jenis === "PROOF") {
     payload.Nomor_Proof = h.nomorRujukan;
@@ -315,6 +361,7 @@ const isiBahanDefault = async () => {
   const h = formData.value.header;
   masterObat.value = await lhkForm.getLookupBahan(h.kodePabrik, "");
   formData.value.bahan = bangunBahan(masterObat.value, formData.value.spk, []);
+  formData.value.ringkasan = ringkasanKosong(formData.value.spk);
 };
 
 // Dipanggil setelah rujukan/jenis berubah (mode tambah): lokasi dan daftar
@@ -328,6 +375,7 @@ const segarkanStok = async () => {
       formData.value.spk,
       [],
     );
+    formData.value.ringkasan = ringkasanKosong(formData.value.spk);
   } catch (e) {
     toast.error(lhkForm.pesanError(e, "Gagal memuat stok obat."));
   }
@@ -364,6 +412,7 @@ const {
       },
       spk: d.Detail.map(spkDariServer),
       bahan: bangunBahan(master, d.Detail.map(spkDariServer), d.Bahan),
+      ringkasan: ringkasanDariServer(d.Detail.map(spkDariServer), d.Ringkasan),
       resep: d.Resep_Matriks ? resepDariServer(d.Resep_Matriks) : resepKosong(),
     };
   },
@@ -411,6 +460,63 @@ const spkAktif = computed(() =>
 
 const jumlahObatSpk = (spk: string) =>
   formData.value.bahan.filter((b) => b.spk === spk && barisTerisi(b)).length;
+
+// ── Pembuatan / Sisa / AIR ──
+const ringkasanSpk = (spk: string) => {
+  const r = formData.value.ringkasan.find((x) => x.spk === spk);
+  return {
+    pembuatan: parseQty(r?.pembuatan ?? "") ?? 0,
+    sisa: parseQty(r?.sisa ?? "") ?? 0,
+  };
+};
+
+const jumlahObatDiSpk = (spk: string): number =>
+  round4(
+    formData.value.bahan
+      .filter((b) => b.spk === spk && barisTerisi(b))
+      .reduce((a, b) => a + (totalBaris(b) ?? 0), 0),
+  );
+
+const hitungBaris = (b: BahanRow) => {
+  const total = barisTerisi(b) ? totalBaris(b) : null;
+  if (total === null) {
+    return null;
+  }
+  const { pembuatan, sisa } = ringkasanSpk(b.spk);
+  return hitungObat(total, pembuatan, sisa);
+};
+
+const tampilPersenBaris = (b: BahanRow) => {
+  const h = hitungBaris(b);
+  return h ? tampilPersen(h.persen) : "";
+};
+const tampilSisaBaris = (b: BahanRow) => {
+  const h = hitungBaris(b);
+  return h ? tampilAngka(h.sisaObat) : "";
+};
+const tampilAktualBaris = (b: BahanRow) => {
+  const h = hitungBaris(b);
+  return h ? tampilAngka(h.aktual) : "";
+};
+
+const ringkasanAktif = computed(() =>
+  formData.value.ringkasan.find((r) => r.spk === spkAktif.value),
+);
+
+// AIR = Pembuatan - jumlah obat; kosong bila Pembuatan belum diisi
+const airAktif = computed(() => {
+  const { pembuatan, sisa } = ringkasanSpk(spkAktif.value);
+  if (pembuatan <= 0) {
+    return null;
+  }
+  const qty = round4(pembuatan - jumlahObatDiSpk(spkAktif.value));
+  return { qty, ...hitungObat(qty, pembuatan, sisa) };
+});
+
+const aktualAktif = computed(() => {
+  const { pembuatan, sisa } = ringkasanSpk(spkAktif.value);
+  return round4(pembuatan - sisa);
+});
 
 const bahanTampil = computed(() => {
   const kata = cari.value.trim().toUpperCase();
@@ -467,6 +573,8 @@ const onEnterQty = async (kode: string, kolom: KolomQty) => {
   const berikut = daftar[daftar.findIndex((b) => b.kode === kode) + 1];
   if (berikut) {
     await fokusKunci(`kg_${berikut.kode}`);
+  } else {
+    await fokusKunci("pembuatan"); // obat terakhir: lanjut ke footer
   }
 };
 
@@ -616,6 +724,12 @@ const onBlurRujukan = (e: FocusEvent) => {
 };
 
 // ── Validasi sebelum konfirmasi simpan ──
+const tolakRingkasan = (spk: string, pesan: string, kunci: string) => {
+  spkPilih.value = spk;
+  tabAktif.value = "obat";
+  toast.warning(`${spk}: ${pesan}`);
+  fokusKunci(kunci).catch(() => undefined);
+};
 const validateSave = () => {
   const { tanggal, tanggalRujukan, nomorRujukan } = formData.value.header;
   if (!tanggal) {
@@ -662,6 +776,42 @@ const validateSave = () => {
       spkPilih.value = b.spk;
       toast.warning(
         `${b.spk} · ${b.nama}: jumlah harus lebih dari 0, atau kosongkan barisnya.`,
+      );
+      return;
+    }
+  }
+
+  // Pembuatan dan Sisa tiap SPK/MAP (rumus Excel LPO)
+  for (const s of formData.value.spk) {
+    const r = formData.value.ringkasan.find((x) => x.spk === s.spk);
+    const pembuatan = parseQty(r?.pembuatan ?? "");
+    const sisa = parseQty(r?.sisa ?? "");
+    if (pembuatan === null || pembuatan <= 0) {
+      tolakRingkasan(
+        s.spk,
+        "Pembuatan wajib diisi (angka lebih dari 0, maksimal 4 desimal).",
+        "pembuatan",
+      );
+      return;
+    }
+    if (sisa === null) {
+      tolakRingkasan(
+        s.spk,
+        "Sisa harus angka 0 atau lebih (maksimal 4 desimal).",
+        "sisa",
+      );
+      return;
+    }
+    if (sisa > pembuatan) {
+      tolakRingkasan(s.spk, "Sisa tidak boleh melebihi Pembuatan.", "sisa");
+      return;
+    }
+    const jumlah = jumlahObatDiSpk(s.spk);
+    if (jumlah > pembuatan) {
+      tolakRingkasan(
+        s.spk,
+        `jumlah obat (${tampilAngka(jumlah)}) melebihi Pembuatan (${tampilAngka(pembuatan)}), AIR menjadi minus.`,
+        "pembuatan",
       );
       return;
     }
@@ -936,7 +1086,7 @@ const tutupSetelahSimpan = () => {
             <span class="cnt">{{ jumlahTerisi }} terisi</span>
           </div>
           <div class="tbl-wrap plg-wrap">
-            <table class="gt" style="min-width: 720px">
+            <table class="gt tbl-obat">
               <thead>
                 <tr>
                   <th style="width: 70px" class="tc">Kode</th>
@@ -946,7 +1096,10 @@ const tutupSetelahSimpan = () => {
                   <th style="width: 85px" class="tr bg-yellow">KG/LTR</th>
                   <th style="width: 70px" class="tr bg-yellow">Ons</th>
                   <th style="width: 70px" class="tr bg-yellow">Gram</th>
-                  <th style="width: 100px" class="tr">Total</th>
+                  <th class="tr col-jml">Jumlah (KG)</th>
+                  <th class="tr col-pct">%</th>
+                  <th class="tr col-sisa">Sisa Obat</th>
+                  <th class="tr col-akt">Aktual Pakai</th>
                 </tr>
               </thead>
               <tbody>
@@ -975,17 +1128,81 @@ const tutupSetelahSimpan = () => {
                       v-select-on-focus
                     />
                   </td>
-                  <td class="gt-lbl tr">
-                    {{ tampilTotal(b) }}
-                  </td>
+                  <td class="gt-lbl tr">{{ tampilTotal(b) }}</td>
+                  <td class="gt-lbl tr">{{ tampilPersenBaris(b) }}</td>
+                  <td class="gt-lbl tr">{{ tampilSisaBaris(b) }}</td>
+                  <td class="gt-lbl tr">{{ tampilAktualBaris(b) }}</td>
                 </tr>
                 <tr v-if="bahanTampil.length === 0">
-                  <td colspan="8" class="plg-kosong-sel">
+                  <td colspan="11" class="plg-kosong-sel">
                     Tidak ada obat yang cocok.
+                  </td>
+                </tr>
+                <!-- AIR: dihitung sistem = Pembuatan - jumlah obat -->
+                <tr v-if="spkAktif" class="air-row">
+                  <td class="tc gt-lbl">AIR</td>
+                  <td class="gt-ro">AIR (Pembuatan - jumlah obat)</td>
+                  <td class="gt-lbl">-</td>
+                  <td class="gt-lbl tr">-</td>
+                  <td class="gt-lbl tr" colspan="3">dihitung sistem</td>
+                  <td
+                    class="gt-lbl tr"
+                    :class="{ neg: airAktif !== null && airAktif.qty < 0 }"
+                  >
+                    {{ airAktif ? tampilAngka(airAktif.qty) : "" }}
+                  </td>
+                  <td class="gt-lbl tr">
+                    {{ airAktif ? tampilPersen(airAktif.persen) : "" }}
+                  </td>
+                  <td class="gt-lbl tr">
+                    {{ airAktif ? tampilAngka(airAktif.sisaObat) : "" }}
+                  </td>
+                  <td class="gt-lbl tr">
+                    {{ airAktif ? tampilAngka(airAktif.aktual) : "" }}
                   </td>
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          <!-- Footer per SPK/MAP: Pembuatan dan Sisa diinput, Aktual pakai dihitung -->
+          <div v-if="ringkasanAktif" class="ft-bar">
+            <label class="ft-item">
+              <span class="ft-lbl">Pembuatan (KG/LTR)</span>
+              <input
+                v-model="ringkasanAktif.pembuatan"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                class="ci tr bg-yellow-light ft-inp"
+                :class="{
+                  'qty-bad': resepCellInvalid(ringkasanAktif.pembuatan),
+                }"
+                :ref="(el) => simpanRef(el, 'pembuatan')"
+                @keydown.enter.prevent="fokusKunci('sisa')"
+                v-select-on-focus
+              />
+            </label>
+            <label class="ft-item">
+              <span class="ft-lbl">Sisa (KG/LTR)</span>
+              <input
+                v-model="ringkasanAktif.sisa"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                class="ci tr bg-yellow-light ft-inp"
+                :class="{ 'qty-bad': resepCellInvalid(ringkasanAktif.sisa) }"
+                :ref="(el) => simpanRef(el, 'sisa')"
+                @keydown.enter.prevent
+                v-select-on-focus
+              />
+            </label>
+            <div class="ft-item">
+              <span class="ft-lbl">Aktual Pakai</span>
+              <span class="ft-val" :class="{ neg: aktualAktif < 0 }">{{
+                tampilAngka(aktualAktif)
+              }}</span>
+            </div>
           </div>
         </div>
 
@@ -1492,5 +1709,59 @@ const tutupSetelahSimpan = () => {
   border-radius: 0;
   border-top: none;
   flex-shrink: 0;
+}
+.tbl-obat {
+  min-width: 940px;
+}
+.col-jml {
+  width: 90px;
+}
+.col-pct {
+  width: 65px;
+}
+.col-sisa {
+  width: 80px;
+}
+.col-akt {
+  width: 95px;
+}
+.gt tbody tr.air-row td {
+  background: #e3f2fd !important;
+  font-weight: 600;
+}
+.neg {
+  color: #d32f2f;
+  font-weight: 700;
+}
+.ft-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 8px;
+  border: 1px solid #bdbdbd;
+  border-top: none;
+  background: #f0f4f8;
+  flex-shrink: 0;
+}
+.ft-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.ft-lbl {
+  font-weight: 700;
+  color: #37474f;
+  white-space: nowrap;
+}
+.ft-inp {
+  width: 100px;
+  border: 1px solid #bdbdbd;
+}
+.ft-val {
+  min-width: 80px;
+  text-align: right;
+  font-weight: 700;
+  color: #1565c0;
 }
 </style>

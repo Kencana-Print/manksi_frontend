@@ -11,6 +11,9 @@ const props = defineProps<{
     barcode: string;
     jumlah: number;
     satuan?: string;
+    tanggal?: string;
+    po?: string;
+    supplier?: string;
   }[];
   satuan?: string;
   tanggal?: string;
@@ -173,9 +176,13 @@ const printBarcode = () => {
                 <div class="info-qty">
                   {{ formatQty(bc.jumlah) }} {{ bc.satuan || satuan || "" }}
                 </div>
-                <div class="info-date">{{ formatDate(tanggal) }}</div>
-                <div v-if="po" class="info-po">{{ po }}</div>
-                <div v-if="supplier" class="info-sup">{{ supplier }}</div>
+                <div class="info-date">
+                  {{ formatDate(bc.tanggal ?? tanggal) }}
+                </div>
+                <div v-if="bc.po ?? po" class="info-po">{{ bc.po ?? po }}</div>
+                <div v-if="bc.supplier ?? supplier" class="info-sup">
+                  {{ bc.supplier ?? supplier }}
+                </div>
               </div>
             </div>
           </div>

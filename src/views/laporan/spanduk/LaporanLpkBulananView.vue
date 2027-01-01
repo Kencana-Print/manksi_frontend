@@ -216,6 +216,13 @@ const kolomBersama: LaporanKolom[] = [
   angka("yardCetak", "Yard", "Hasil Cetak", { width: 85 }),
   angka("ambil", "Ambil", "Pemakaian Kain", { width: 90 }),
   angka("sisa", "Sisa", "Pemakaian Kain", { width: 85 }),
+  {
+    key: "ketSisa",
+    title: "Ket. Sisa",
+    group: "Pemakaian Kain",
+    width: 280,
+    excelWidth: 45,
+  },
   angka("aktual", "Aktual", "Pemakaian Kain", { width: 100 }),
   angka("waste", "Kain", "Waste", { width: 85 }),
   angka("loss", "Loss", "Waste", { width: 85, negativeRed: true }),

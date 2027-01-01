@@ -574,6 +574,12 @@ export const createMenuItems = (): NavItem[] => {
               icon: IconTag,
               // Tanpa menuId, mengikuti hak akses parent (4)
             },
+            {
+              title: "Harga Obat",
+              to: "/spanduk/daftar/harga-obat",
+              icon: IconCoin,
+              // Tanpa menuId, mengikuti hak akses parent (4)
+            },
           ],
         },
         {
@@ -758,6 +764,12 @@ export const createMenuItems = (): NavItem[] => {
               to: "/garmen/bahan-baku/pembuatan-barcode-bahan",
               icon: IconBarcode,
               menuId: 135,
+            },
+            {
+              title: "Cetak Barcode Bahan",
+              to: "/garmen/bahan-baku/cetak-barcode-bahan",
+              icon: IconPrinter,
+              menuId: 134,
             },
             {
               title: "Cetak Barcode",
@@ -2177,6 +2189,11 @@ export const createMenuItems = (): NavItem[] => {
               title: "Rekap Pemakaian Kain",
               to: "/laporan/produksi-spanduk/pemakaian-bahan",
               icon: IconRuler,
+            },
+            {
+              title: "Stok Barang Jadi",
+              to: "/laporan/produksi-spanduk/stok-barang-jadi",
+              icon: IconBoxSeam,
             },
             {
               title: "Ketercapaian Komitmen Kirim",

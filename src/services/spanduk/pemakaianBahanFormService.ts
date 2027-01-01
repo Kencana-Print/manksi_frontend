@@ -19,7 +19,7 @@ export interface LhkInfo {
   apv_status: string | null;
 }
 
-/** SPK atau MAP di LHK Cetak. rolls = barcode roll dari Realisasi yang dialokasikan ke SPK/MAP ini. */
+/** SPK atau MAP di LHK Cetak. */
 export interface SpkLhk {
   nomor: string;
   nama: string | null;
@@ -29,16 +29,20 @@ export interface SpkLhk {
   bahan_kode: string;
   butuh_yard: number | null;
   qty_cetak: number;
-  rolls: string[];
 }
 
-export interface RollLhk {
-  barcode: string;
+/**
+ * Jatah bahan per SPK/MAP + bahan dari Realisasi aktif (yard).
+ * terpakai_lain_yard = aktual + waste di dokumen Pemakaian lain;
+ * saldo_yard = diterima - terpakai_lain (0 bila sudah ditutup Retur).
+ */
+export interface JatahSpk {
+  spk: string;
   bhn_kode: string;
   nama_bahan: string;
   satuan: string;
-  promin: string;
   diterima_yard: number;
+  terpakai_lain_yard: number;
   saldo_yard: number;
   tertutup_oleh: string | null;
 }
@@ -49,23 +53,11 @@ export interface MintaLhk {
   jumlah: number;
 }
 
-export interface AlokasiSpk {
-  spk: string;
-  jumlah: number;
-  terpakai_lain: number;
-}
-
-export interface RealisasiAlokasi {
-  nomor: string;
-  alokasi: AlokasiSpk[];
-}
-
 export interface FormLhkResponse {
   lhk: LhkInfo;
   spk: SpkLhk[];
-  rolls: RollLhk[];
+  jatah: JatahSpk[];
   minta: MintaLhk[];
-  realisasi: RealisasiAlokasi[];
   nomor_pmb: string | null;
 }
 
@@ -78,8 +70,8 @@ export interface PemakaianHeader {
 
 export interface PemakaianDetailRow {
   spk: string;
-  barcode: string;
   bhn_kode: string;
+  nama_bahan: string | null;
   pakai: number;
   waste: number;
   retur: boolean;
@@ -93,9 +85,16 @@ export interface ReturInfo {
 
 export interface BuatReturResult {
   nomor: string;
+  /** Jumlah SPK/MAP yang diretur (satu SPK = satu barcode baru) */
   jumlah_roll: number;
   jumlah_yard: number;
   roll_tanpa_sisa: string[];
+}
+
+export interface SimpanResult {
+  nomor: string;
+  /** Pakai melebihi jatah: tersimpan, tapi perlu dibaca user */
+  peringatan: string[];
 }
 
 export interface PemakaianDetailResponse extends Omit<
@@ -111,7 +110,7 @@ export interface PemakaianDetailResponse extends Omit<
 
 export interface PemakaianBaris {
   spk: string;
-  barcode: string;
+  bhn_kode: string;
   pakai: number;
   waste: number;
   retur: boolean;
@@ -157,16 +156,16 @@ export const getById = async (
 
 export const create = async (
   payload: PemakaianPayload,
-): Promise<{ nomor: string }> => {
-  const res = await api.post<ApiResponse<{ nomor: string }>>(BASE, payload);
+): Promise<SimpanResult> => {
+  const res = await api.post<ApiResponse<SimpanResult>>(BASE, payload);
   return res.data.data;
 };
 
 export const update = async (
   nomor: string,
   payload: PemakaianPayload,
-): Promise<{ nomor: string }> => {
-  const res = await api.put<ApiResponse<{ nomor: string }>>(
+): Promise<SimpanResult> => {
+  const res = await api.put<ApiResponse<SimpanResult>>(
     `${BASE}/${encodeURIComponent(nomor)}`,
     payload,
   );
@@ -177,7 +176,7 @@ export const remove = async (nomor: string): Promise<void> => {
   await api.delete(`${BASE}/${encodeURIComponent(nomor)}`);
 };
 
-/** Buat RETL dari roll bertanda Retur di dokumen yang sudah tersimpan. */
+/** Buat RETL dari SPK/MAP bertanda Retur di dokumen yang sudah tersimpan. */
 export const buatRetur = async (nomor: string): Promise<BuatReturResult> => {
   const res = await api.post<ApiResponse<BuatReturResult>>(
     `${BASE}/${encodeURIComponent(nomor)}/retur`,

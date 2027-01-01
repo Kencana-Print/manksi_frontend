@@ -17,7 +17,10 @@ interface KoliLabel {
   stbj: string;
   tgl: string;
   urut: number;
-  cab: string;
+  total: number;
+  kode: string;
+  pcsText: string;
+  sizeText: string;
   qrSvg: string;
 }
 
@@ -58,12 +61,17 @@ const LABEL_CSS = `
 .kli-sheet .kli-qr svg { display:block; width:100%; height:100%; }
 .kli-sheet .kli-right { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; }
 .kli-sheet .kli-cap { font:bold 7pt/3mm Arial,Helvetica,sans-serif; letter-spacing:0.3mm; }
-.kli-sheet .kli-urut { font:bold 30pt/12mm Arial,Helvetica,sans-serif; white-space:nowrap; }
+.kli-sheet .kli-urut { font:bold 26pt/10mm Arial,Helvetica,sans-serif; white-space:nowrap; }
+.kli-sheet .kli-pcs { font:bold 8pt/3.6mm Arial,Helvetica,sans-serif; white-space:nowrap; }
 .kli-sheet .kli-meta { font:7pt/3mm Arial,Helvetica,sans-serif; white-space:nowrap; }
 .kli-sheet .kli-nama { margin-top:1mm; height:7.4mm; overflow:hidden; font:bold 8pt/3.7mm Arial,Helvetica,sans-serif; display:-webkit-box; -webkit-line-clamp:2; line-clamp:2; -webkit-box-orient:vertical; word-break:break-word; }
+.kli-sheet .kli-bottom { display:flex; gap:2mm; flex:1; min-height:0; }
+.kli-sheet .kli-bl { flex:none; min-width:0; }
+.kli-sheet .kli-br { flex:1; min-width:0; text-align:right; }
 .kli-sheet .kli-line { font:7.5pt/3.4mm Arial,Helvetica,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .kli-sheet .kli-bold { font-weight:bold; }
-.kli-sheet .kli-id { font:bold 8pt/4mm 'Courier New',monospace; letter-spacing:0.2mm; }
+.kli-sheet .kli-size { font:7.5pt/3.4mm Arial,Helvetica,sans-serif; max-height:10.2mm; overflow:hidden; word-break:break-word; }
+.kli-sheet .kli-id { font:bold 8pt/4mm 'Courier New',monospace; letter-spacing:0.2mm; white-space:nowrap; }
 `;
 
 const PAGE_CSS = `
@@ -88,6 +96,13 @@ const fmtTgl = (iso: string) => {
   return y && m && d ? `${d}/${m}/${y.slice(2)}` : "";
 };
 
+const fmtPcs = (n: number | null) =>
+  n === null
+    ? ""
+    : Number.isInteger(n)
+      ? n.toLocaleString("id-ID")
+      : n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+
 // QR vektor, margin 2 modul (quiet zone), EC M. Isi QR = ID koli saja.
 const buatQrSvg = (isi: string) =>
   QRCode.toString(isi, { type: "svg", margin: 2, errorCorrectionLevel: "M" });
@@ -103,7 +118,11 @@ const buildLabels = (units: PrintUnit[]): Promise<KoliLabel[]> =>
         stbj: u.stbj,
         tgl: fmtTgl(u.tanggal),
         urut: u.urut,
-        cab: u.cab,
+        total: Math.max(u.total, u.urut),
+        // Hanya tampilan: isi QR tetap ID koli (KLxxxxxxxx), tanpa prefix cabang
+        kode: `${u.cab}-${u.koliId}`,
+        pcsText: fmtPcs(u.pcs),
+        sizeText: u.size.join(" "),
         qrSvg: await buatQrSvg(u.koliId),
       }),
     ),
@@ -195,14 +214,26 @@ const cetak = () => {
               <div class="kli-qr" v-html="item.qrSvg"></div>
               <div class="kli-right">
                 <div class="kli-cap">KOLI</div>
-                <div class="kli-urut">{{ item.urut }}</div>
-                <div class="kli-meta">{{ item.tgl }} · {{ item.cab }}</div>
+                <div class="kli-urut">{{ item.urut }}/{{ item.total }}</div>
+                <div v-if="item.pcsText" class="kli-pcs">
+                  Total {{ item.pcsText }} pcs
+                </div>
+                <div class="kli-meta">{{ item.tgl }}</div>
               </div>
             </div>
             <div class="kli-nama">{{ item.namaSpk }}</div>
-            <div class="kli-line kli-bold">{{ item.spk }}</div>
-            <div class="kli-line">{{ item.stbj }}</div>
-            <div class="kli-id">{{ item.koliId }}</div>
+            <div class="kli-bottom">
+              <div class="kli-bl">
+                <div class="kli-line kli-bold">{{ item.spk }}</div>
+                <div class="kli-line">{{ item.stbj }}</div>
+                <div class="kli-id">{{ item.kode }}</div>
+              </div>
+              <div class="kli-br">
+                <div v-if="item.sizeText" class="kli-size">
+                  Size {{ item.sizeText }}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </v-card-text>

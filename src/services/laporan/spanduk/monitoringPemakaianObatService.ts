@@ -20,6 +20,10 @@ interface MonitoringPemakaianObatBase {
   Panjang: number | null;
   Lebar: number | null;
   Lainnya: string; // obat di luar daftar tetap, teks "KODE: jumlah"
+  Pembuatan: number; // kg/ltr, diinput di form
+  Air: number; // Pembuatan - jumlah obat (dihitung)
+  Sisa: number; // kg/ltr, diinput di form
+  Aktual: number; // Pembuatan - Sisa
 }
 
 // Nilai per obat ada di kunci dinamis KolomObat.alias (angka)

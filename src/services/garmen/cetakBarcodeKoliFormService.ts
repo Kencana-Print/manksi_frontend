@@ -46,7 +46,10 @@ export interface PrintUnit {
   stbj: string;
   tanggal: string;
   urut: number;
+  total: number;
   cab: string;
+  pcs: number | null;
+  size: string[];
 }
 
 export interface SaveResult {

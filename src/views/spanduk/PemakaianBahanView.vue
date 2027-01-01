@@ -93,8 +93,8 @@ const headers = [
   { title: "LHK Cetak", key: "Nomor_LHK", width: "140px" },
   { title: "SPK / MAP", key: "Daftar_SPK", minWidth: "260px" },
   { title: "Jml SPK", key: "Jumlah_SPK", width: "80px", align: "end" },
-  { title: "Jml Roll", key: "Jumlah_Roll", width: "80px", align: "end" },
-  { title: "Roll Retur", key: "Jumlah_Retur", width: "90px", align: "end" },
+  { title: "Jml Bahan", key: "Jumlah_Roll", width: "80px", align: "end" },
+  { title: "SPK Retur", key: "Jumlah_Retur", width: "90px", align: "end" },
   { title: "Yard Retur", key: "Yard_Retur", width: "100px", align: "end" },
   { title: "No. Retur", key: "No_Retur", width: "130px" },
   { title: "No. Approve", key: "No_Approve", width: "130px" },
@@ -119,14 +119,14 @@ const kolomExportMaster: ExcelColumn[] = [
     numFmt: "#,##0",
   },
   {
-    header: "Jml Roll",
+    header: "Jml Bahan",
     key: "Jumlah_Roll",
     width: 10,
     align: "right",
     numFmt: "#,##0",
   },
   {
-    header: "Roll Retur",
+    header: "SPK Retur",
     key: "Jumlah_Retur",
     width: 12,
     align: "right",
@@ -219,20 +219,20 @@ const kolomExportDetail: ExcelColumn[] = [
   { header: "Waste", key: "Waste", width: 14, align: "right", numFmt: NUM },
   { header: "Sisa", key: "Sisa", width: 14, align: "right", numFmt: NUM },
   {
-    header: "Jml Roll",
+    header: "Jml Bahan",
     key: "Jumlah_Roll",
     width: 10,
     align: "right",
     numFmt: "#,##0",
   },
   {
-    header: "Roll Retur",
+    header: "SPK Retur",
     key: "Jumlah_Retur",
     width: 12,
     align: "right",
     numFmt: "#,##0",
   },
-  { header: "Roll yang diretur", key: "Info_Retur", width: 40 },
+  { header: "SPK yang diretur", key: "Info_Retur", width: 40 },
   { header: "Keterangan", key: "Keterangan", width: 30 },
 ];
 
@@ -395,9 +395,9 @@ const numFmt = (v: number | string | null | undefined) =>
               <th width="90" class="tr">Aktual</th>
               <th width="90" class="tr">Waste</th>
               <th width="90" class="tr">Sisa</th>
-              <th width="60" class="tr">Roll</th>
-              <th width="70" class="tr">Roll Retur</th>
-              <th width="240">Roll yang diretur</th>
+              <th width="60" class="tr">Jml</th>
+              <th width="70" class="tr">SPK Retur</th>
+              <th width="240">SPK yang diretur</th>
               <th>Keterangan</th>
             </tr>
           </thead>

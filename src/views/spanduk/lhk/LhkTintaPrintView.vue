@@ -3,7 +3,11 @@ import { ref, onMounted, computed } from "vue";
 import { useRoute } from "vue-router";
 import { useToast } from "vue-toastification";
 import * as lhkForm from "@/services/spanduk/lhk/lhkTintaFormService";
-import type { LhkTintaForm } from "@/services/spanduk/lhk/lhkTintaFormService";
+import type {
+  LhkTintaBahan,
+  LhkTintaForm,
+  LhkTintaRingkasan,
+} from "@/services/spanduk/lhk/lhkTintaFormService";
 
 const route = useRoute();
 const toast = useToast();
@@ -41,6 +45,31 @@ const fmtInt = (v: number | null | undefined): string =>
 const rows = computed(() => data.value?.Detail ?? []);
 const bahan = computed(() => data.value?.Bahan ?? []);
 const resep = computed(() => data.value?.Resep_Matriks ?? null);
+
+const fmtPersen = (pecahan: number | null | undefined): string =>
+  `${(Number(pecahan ?? 0) * 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
+
+// Obat dikelompokkan per SPK/MAP; ringkasan = Pembuatan, AIR, Sisa, Aktual pakai
+interface KelompokObat {
+  spk: string;
+  nama: string;
+  baris: LhkTintaBahan[];
+  ringkasan: LhkTintaRingkasan | null;
+}
+
+const kelompokObat = computed<KelompokObat[]>(() => {
+  const peta = new Map<string, LhkTintaBahan[]>();
+  for (const b of bahan.value) {
+    peta.set(b.Nomor_SPK, [...(peta.get(b.Nomor_SPK) ?? []), b]);
+  }
+  return [...peta].map(([spk, baris]) => ({
+    spk,
+    nama: rows.value.find((d) => d.Nomor_SPK === spk)?.Nama_SPK ?? "",
+    baris,
+    ringkasan:
+      (data.value?.Ringkasan ?? []).find((x) => x.Nomor_SPK === spk) ?? null,
+  }));
+});
 
 // Hanya obat yang punya isi di salah satu warna
 const resepBaris = computed(() =>
@@ -121,24 +150,53 @@ const satuanTampil = (s: string | null | undefined): string =>
       </table>
 
       <div class="sub-title">Pemakaian Obat</div>
+      <!-- Satu tbody per SPK/MAP; footer = Pembuatan, Sisa, Aktual pakai (AIR dihitung sistem) -->
       <table class="detail-table pemakaian">
         <thead>
           <tr>
             <th width="28">No</th>
-            <th width="120">SPK/MAP</th>
             <th>Obat</th>
-            <th width="80">Jumlah</th>
             <th width="50">Satuan</th>
+            <th width="70">Jumlah</th>
+            <th width="50">%</th>
+            <th width="70">Sisa Obat</th>
+            <th width="75">Aktual Pakai</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-for="(b, i) in bahan" :key="`${b.Nomor_SPK}|${b.Kode_Bahan}`">
-            <td class="tc">{{ i + 1 }}</td>
-            <td>{{ b.Nomor_SPK }}</td>
-            <td>{{ b.Nama_Bahan }}</td>
-            <td class="tr">{{ fmtQty(b.Qty) }}</td>
-            <td>{{ satuanTampil(b.Satuan) }}</td>
+        <tbody v-for="g in kelompokObat" :key="g.spk">
+          <tr class="spk-row">
+            <td colspan="7">
+              SPK/MAP: {{ g.spk
+              }}<template v-if="g.nama"> - {{ g.nama }}</template>
+            </td>
           </tr>
+          <tr v-for="(b, i) in g.baris" :key="b.Kode_Bahan">
+            <td class="tc">{{ i + 1 }}</td>
+            <td>{{ b.Nama_Bahan }}</td>
+            <td>{{ satuanTampil(b.Satuan) }}</td>
+            <td class="tr">{{ fmtQty(b.Qty) }}</td>
+            <td class="tr">{{ fmtPersen(b.Persen) }}</td>
+            <td class="tr">{{ fmtQty(b.Sisa_Obat) }}</td>
+            <td class="tr">{{ fmtQty(b.Aktual) }}</td>
+          </tr>
+          <template v-if="g.ringkasan && g.ringkasan.Pembuatan > 0">
+            <tr>
+              <td class="tc">{{ g.baris.length + 1 }}</td>
+              <td>AIR</td>
+              <td></td>
+              <td class="tr">{{ fmtQty(g.ringkasan.Air.Qty) }}</td>
+              <td class="tr">{{ fmtPersen(g.ringkasan.Air.Persen) }}</td>
+              <td class="tr">{{ fmtQty(g.ringkasan.Air.Sisa_Obat) }}</td>
+              <td class="tr">{{ fmtQty(g.ringkasan.Air.Aktual) }}</td>
+            </tr>
+            <tr class="total-row">
+              <td colspan="3">Pembuatan / Sisa / Aktual Pakai</td>
+              <td class="tr">{{ fmtQty(g.ringkasan.Pembuatan) }}</td>
+              <td class="tr">{{ fmtPersen(1) }}</td>
+              <td class="tr">{{ fmtQty(g.ringkasan.Sisa) }}</td>
+              <td class="tr">{{ fmtQty(g.ringkasan.Aktual) }}</td>
+            </tr>
+          </template>
         </tbody>
       </table>
 
@@ -250,6 +308,17 @@ const satuanTampil = (s: string | null | undefined): string =>
   word-break: break-word;
 }
 
+.pemakaian tbody {
+  page-break-inside: avoid;
+}
+.spk-row td {
+  font-weight: bold;
+  background: #eeeeee;
+}
+.total-row td {
+  font-weight: bold;
+  border-top: 2px solid black;
+}
 .tc {
   text-align: center;
 }

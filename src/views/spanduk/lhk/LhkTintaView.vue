@@ -26,6 +26,9 @@ interface ExportDetailRow {
   Kode_Bahan: string;
   Nama_Bahan: string;
   Qty: number;
+  Persen: number;
+  Sisa_Obat: number;
+  Aktual: number;
   Satuan: string;
 }
 
@@ -177,6 +180,21 @@ const kolomDetail: ExcelColumn[] = [
     align: "right",
     numFmt: "#,##0.0000",
   },
+  { header: "%", key: "Persen", width: 10, align: "right", numFmt: "0.00%" },
+  {
+    header: "Sisa Obat",
+    key: "Sisa_Obat",
+    width: 12,
+    align: "right",
+    numFmt: "#,##0.0000",
+  },
+  {
+    header: "Aktual Pakai",
+    key: "Aktual",
+    width: 13,
+    align: "right",
+    numFmt: "#,##0.0000",
+  },
   { header: "Satuan", key: "Satuan", width: 10 },
 ];
 
@@ -306,6 +324,9 @@ const exportDetail = async () => {
         Kode_Bahan: r.Kode_Bahan,
         Nama_Bahan: r.Nama_Bahan ?? "",
         Qty: Number(r.Qty) || 0,
+        Persen: Number(r.Persen) || 0,
+        Sisa_Obat: Number(r.Sisa_Obat) || 0,
+        Aktual: Number(r.Aktual) || 0,
         Satuan: r.Satuan ?? "",
       });
     });
@@ -406,6 +427,9 @@ const numFmt = (v: number | null) =>
                 <th width="80">Kode</th>
                 <th>Obat</th>
                 <th width="110" class="tr">Qty</th>
+                <th width="70" class="tr">%</th>
+                <th width="100" class="tr">Sisa Obat</th>
+                <th width="100" class="tr">Aktual Pakai</th>
                 <th width="80">Satuan</th>
               </tr>
             </thead>
@@ -418,10 +442,19 @@ const numFmt = (v: number | null) =>
                 <td>{{ r.Kode_Bahan }}</td>
                 <td class="font-weight-bold">{{ r.Nama_Bahan }}</td>
                 <td class="tr">{{ numFmt(r.Qty) }}</td>
+                <td class="tr">
+                  {{
+                    (Number(r.Persen) * 100).toLocaleString("id-ID", {
+                      maximumFractionDigits: 2,
+                    })
+                  }}%
+                </td>
+                <td class="tr">{{ numFmt(r.Sisa_Obat) }}</td>
+                <td class="tr">{{ numFmt(r.Aktual) }}</td>
                 <td>{{ r.Satuan ?? "" }}</td>
               </tr>
               <tr v-if="detailDari(item).length === 0">
-                <td colspan="5" class="text-center text-grey py-3 font-italic">
+                <td colspan="8" class="text-center text-grey py-3 font-italic">
                   Detail LHK Tinta tidak ditemukan.
                 </td>
               </tr>

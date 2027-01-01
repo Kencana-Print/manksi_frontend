@@ -157,8 +157,11 @@ const testPrinter = () => {
       namaSpk: "CONTOH LABEL TES PRINTER KOLI",
       stbj: "STBJ/00000/0000",
       tanggal: todayLocal(),
-      urut: 1,
+      urut: 21,
+      total: 25,
       cab: "P04",
+      pcs: 500,
+      size: ["S", "M", "L", "XL"],
     },
   ];
   showCetak.value = true;

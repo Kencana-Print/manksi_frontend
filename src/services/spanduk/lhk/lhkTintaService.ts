@@ -37,6 +37,9 @@ export interface LhkTintaDetailRow {
   Kode_Bahan: string;
   Nama_Bahan: string | null;
   Qty: number; // total dalam satuan master
+  Persen: number; // pecahan 0..1 dari Pembuatan SPK/MAP
+  Sisa_Obat: number;
+  Aktual: number;
   Satuan: string | null;
 }
 

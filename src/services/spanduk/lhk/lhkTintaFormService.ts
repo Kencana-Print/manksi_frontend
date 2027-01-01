@@ -29,6 +29,27 @@ export interface LhkTintaBahan {
   Nama_Bahan: string | null;
   Satuan: string | null;
   Qty: number; // total dalam satuan master
+  Persen: number; // pecahan 0..1 dari Pembuatan SPK/MAP (hasil server)
+  Sisa_Obat: number;
+  Aktual: number;
+}
+
+// Baris AIR = Pembuatan - jumlah obat; dihitung server, tidak disimpan
+export interface LhkTintaAir {
+  Qty: number;
+  Persen: number;
+  Sisa_Obat: number;
+  Aktual: number;
+}
+
+// Pembuatan dan Sisa per SPK/MAP (kg/ltr) + total footer
+export interface LhkTintaRingkasan {
+  Nomor_SPK: string;
+  Pembuatan: number;
+  Sisa: number;
+  Aktual: number;
+  Jumlah_Obat: number;
+  Air: LhkTintaAir;
 }
 
 // Baris resep tanpa isi (form baru)
@@ -60,6 +81,7 @@ export interface LhkTintaForm {
   Tanggal_Proof: string | null;
   Detail: LhkTintaSpk[];
   Bahan: LhkTintaBahan[];
+  Ringkasan: LhkTintaRingkasan[];
   Resep_Matriks: ResepMatriks | null; // hanya mode PROOF
 }
 
@@ -69,6 +91,12 @@ export interface LhkTintaPayloadBahan {
   Kg: string;
   Ons: string;
   Gram: string;
+}
+
+export interface LhkTintaPayloadRingkasan {
+  Nomor_SPK: string;
+  Pembuatan: string;
+  Sisa: string;
 }
 
 export interface LhkTintaPayloadResepBaris {
@@ -83,6 +111,7 @@ export interface LhkTintaPayload {
   Nomor_Proof?: string;
   Nomor_Cetak?: string;
   Bahan: LhkTintaPayloadBahan[];
+  Ringkasan: LhkTintaPayloadRingkasan[];
   Resep_Matriks?: { Baris: LhkTintaPayloadResepBaris[] };
 }
 

@@ -5457,6 +5457,7 @@ interface PpicOutstandingRow {
   lhkSewing: number;
   outstanding: number;
   smvJam: number | null;
+  smvSumber: "PLAN" | "PROOF" | "MASTER" | null;
   waktuDibutuhkan: number;
 }
 interface PpicOutstandingData {
@@ -5471,6 +5472,8 @@ interface PpicOutstandingData {
     outstandingHari: number;
     jumlahSpk: number;
     spkTanpaSmv: number;
+    spkSmvProof: number;
+    spkSmvMaster: number;
   };
   konstanta: {
     line: number;
@@ -5479,6 +5482,12 @@ interface PpicOutstandingData {
     mpPerLine: number;
   };
 }
+const smvSumberLabel = (s: PpicOutstandingRow["smvSumber"]): string => {
+  if (s === "PLAN") return "SMV dari plan PPIC sewing";
+  if (s === "PROOF") return "SMV dari proof garmen (lini jahit)";
+  if (s === "MASTER") return "SMV rata-rata dari Master SMV jenis order";
+  return "";
+};
 const PPIC_TABS: { value: "CORPORATE" | "KAOSAN"; label: string }[] = [
   { value: "CORPORATE", label: "Corporate" },
   { value: "KAOSAN", label: "Kaosan" },
@@ -13626,13 +13635,15 @@ const sisaClass = (item: any) => {
                   </div>
                 </div>
               </div>
-              <div
-                v-if="ppicData.total.spkTanpaSmv"
-                style="padding: 0 4px 8px; color: var(--dsh-warn)"
-              >
+              <div v-if="ppicData.total.spkSmvMaster" class="ppic-smv-info">
+                {{ ppicData.total.spkSmvMaster }} SPK memakai SMV rata-rata
+                dari Master SMV jenis order (plan PPIC dan proof garmen
+                kosong), bukan SMV SPK itu sendiri.
+              </div>
+              <div v-if="ppicData.total.spkTanpaSmv" class="ppic-smv-warn">
                 {{ ppicData.total.spkTanpaSmv }} SPK belum punya SMV di plan
-                PPIC sewing, waktunya dihitung 0 sehingga outstanding hari
-                terlalu kecil.
+                PPIC, proof garmen, maupun Master SMV jenis order, waktunya
+                dihitung 0 sehingga outstanding hari terlalu kecil.
               </div>
               <div style="overflow: auto; max-height: 560px">
                 <table class="gb-tbl gb-tbl--sticky" style="min-width: 960px">
@@ -13672,9 +13683,12 @@ const sisaClass = (item: any) => {
                         {{ fmtDec(r.outstanding, 0) }}
                       </td>
                       <td class="tr">
-                        <span v-if="r.smvJam != null">{{
-                          fmtDec(r.smvJam, 4)
-                        }}</span>
+                        <span
+                          v-if="r.smvJam != null"
+                          :class="{ 'ppic-smv-master': r.smvSumber === 'MASTER' }"
+                          :title="smvSumberLabel(r.smvSumber)"
+                          >{{ fmtDec(r.smvJam, 4) }}</span
+                        >
                         <span v-else style="color: var(--dsh-warn)"
                           >belum ada</span
                         >
@@ -17618,6 +17632,21 @@ const sisaClass = (item: any) => {
   background: #e8edf3;
   font-weight: 700;
   border-top: 1px solid var(--dsh-line);
+}
+.ppic-smv-info {
+  padding: 0 4px 8px;
+  color: var(--dsh-ink-2);
+}
+.ppic-smv-warn {
+  padding: 0 4px 8px;
+  color: var(--dsh-warn);
+}
+.ppic-smv-master {
+  color: var(--dsh-warn);
+  font-style: italic;
+}
+.ppic-smv-master::after {
+  content: " *";
 }
 .ulini-cards {
   display: grid;

@@ -1225,6 +1225,17 @@ const router = createRouter({
         title: "Master BS",
       },
     },
+    {
+      path: "/spanduk/daftar/harga-obat",
+      name: "SpandukHargaObat",
+      component: () => import("@/views/spanduk/daftar/HargaObatView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "4",
+        title: "Harga Obat Spanduk",
+      },
+    },
 
     {
       path: "/spanduk/lhk/lhk-design",
@@ -2596,6 +2607,41 @@ const router = createRouter({
         requiresAuth: true,
         menuId: "135",
         browseRoute: "PembuatanBarcodeBahanBrowse",
+      },
+    },
+    {
+      path: "/garmen/bahan-baku/cetak-barcode-bahan",
+      name: "CetakBarcodeBahanBrowse",
+      component: () => import("@/views/garmen/CetakBarcodeBahanView.vue"),
+      meta: {
+        title: "Cetak Barcode Bahan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "134",
+      },
+    },
+    {
+      path: "/garmen/bahan-baku/cetak-barcode-bahan/form",
+      name: "CetakBarcodeBahanCreate",
+      component: () => import("@/views/garmen/CetakBarcodeBahanFormView.vue"),
+      meta: {
+        title: "Tambah Cetak Barcode Bahan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "134",
+        browseRoute: "CetakBarcodeBahanBrowse",
+      },
+    },
+    {
+      path: "/garmen/bahan-baku/cetak-barcode-bahan/form/:nomor",
+      name: "CetakBarcodeBahanEdit",
+      component: () => import("@/views/garmen/CetakBarcodeBahanFormView.vue"),
+      meta: {
+        title: "Ubah Cetak Barcode Bahan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "134",
+        browseRoute: "CetakBarcodeBahanBrowse",
       },
     },
 
@@ -8336,6 +8382,18 @@ const router = createRouter({
       component: () => import("@/views/laporan/spanduk/PemakaianBahanView.vue"),
       meta: {
         title: "Rekap Pemakaian Kain",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "963",
+      },
+    },
+    {
+      path: "/laporan/produksi-spanduk/stok-barang-jadi",
+      name: "LaporanSpandukStokBarangJadi",
+      component: () =>
+        import("@/views/laporan/spanduk/StokBarangJadiSpandukView.vue"),
+      meta: {
+        title: "Stok Barang Jadi",
         layout: "DefaultLayout",
         requiresAuth: true,
         menuId: "963",
