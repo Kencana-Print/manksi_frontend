@@ -29,6 +29,8 @@ interface ExportDetailRow {
   Persen: number;
   Sisa_Obat: number;
   Aktual: number;
+  Harga: number | null;
+  Biaya: number | null;
   Satuan: string;
 }
 
@@ -196,6 +198,20 @@ const kolomDetail: ExcelColumn[] = [
     numFmt: "#,##0.0000",
   },
   { header: "Satuan", key: "Satuan", width: 10 },
+  {
+    header: "Harga (Rp)",
+    key: "Harga",
+    width: 14,
+    align: "right",
+    numFmt: NUM,
+  },
+  {
+    header: "Biaya (Rp)",
+    key: "Biaya",
+    width: 14,
+    align: "right",
+    numFmt: NUM,
+  },
 ];
 
 // Data master yang sedang tampil (ikut search + filter kolom BaseBrowse)
@@ -328,6 +344,8 @@ const exportDetail = async () => {
         Sisa_Obat: Number(r.Sisa_Obat) || 0,
         Aktual: Number(r.Aktual) || 0,
         Satuan: r.Satuan ?? "",
+        Harga: r.Harga === null ? null : Number(r.Harga),
+        Biaya: r.Biaya === null ? null : Number(r.Biaya),
       });
     });
   }
@@ -352,6 +370,12 @@ const exportDetail = async () => {
 
 const numFmt = (v: number | null) =>
   v ? Number(v).toLocaleString("id-ID", { maximumFractionDigits: 4 }) : "0";
+
+// Harga/biaya: "-" bila obat belum berharga (beda dengan biaya Rp 0)
+const rupiah = (v: number | null): string =>
+  v === null
+    ? "-"
+    : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
 </script>
 
 <template>
@@ -431,6 +455,8 @@ const numFmt = (v: number | null) =>
                 <th width="100" class="tr">Sisa Obat</th>
                 <th width="100" class="tr">Aktual Pakai</th>
                 <th width="80">Satuan</th>
+                <th width="110" class="tr">Harga (Rp)</th>
+                <th width="110" class="tr">Biaya (Rp)</th>
               </tr>
             </thead>
             <tbody>
@@ -452,9 +478,11 @@ const numFmt = (v: number | null) =>
                 <td class="tr">{{ numFmt(r.Sisa_Obat) }}</td>
                 <td class="tr">{{ numFmt(r.Aktual) }}</td>
                 <td>{{ r.Satuan ?? "" }}</td>
+                <td class="tr">{{ rupiah(r.Harga) }}</td>
+                <td class="tr">{{ rupiah(r.Biaya) }}</td>
               </tr>
               <tr v-if="detailDari(item).length === 0">
-                <td colspan="8" class="text-center text-grey py-3 font-italic">
+                <td colspan="10" class="text-center text-grey py-3 font-italic">
                   Detail LHK Tinta tidak ditemukan.
                 </td>
               </tr>

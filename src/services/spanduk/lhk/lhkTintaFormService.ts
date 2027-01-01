@@ -173,6 +173,23 @@ export interface BahanOption {
 
 export type SaveResponse = AxiosResponse<ApiResponse<{ Nomor: string }>>;
 
+// Harga obat yang berlaku untuk satu bulan LHK (obat tanpa harga tidak ada)
+export interface HargaObatBulan {
+  Kode: string;
+  Harga: number; // rupiah per satuan master (KG/LITER)
+  Periode: string; // periode harga yang dipakai (bisa lebih lama dari bulan LHK)
+}
+
+export interface HargaBulan {
+  Bulan: string;
+  Harga: HargaObatBulan[];
+}
+
+export const getHargaBulan = async (bulan: string): Promise<HargaBulan> => {
+  const res = await api.get<ApiResponse<HargaBulan>>(`${BASE}/harga/${bulan}`);
+  return res.data.data;
+};
+
 export const getById = async (nomor: string): Promise<LhkTintaForm> => {
   const res = await api.get<ApiResponse<LhkTintaForm>>(
     `${BASE}/${encodeURIComponent(nomor)}`,

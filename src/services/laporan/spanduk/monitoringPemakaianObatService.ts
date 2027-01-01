@@ -19,11 +19,15 @@ interface MonitoringPemakaianObatBase {
   Nama: string | null;
   Panjang: number | null;
   Lebar: number | null;
+  Jumlah: number | null; // jumlah SPK atau jumlah sampel MAP
   Lainnya: string; // obat di luar daftar tetap, teks "KODE: jumlah"
   Pembuatan: number; // kg/ltr, diinput di form
   Air: number; // Pembuatan - jumlah obat (dihitung)
   Sisa: number; // kg/ltr, diinput di form
   Aktual: number; // Pembuatan - Sisa
+  Biaya_Total: number; // rupiah: jumlah (harga x aktual pakai) semua obat + AIR
+  Biaya_Per_M: number | null; // Biaya_Total / (Jumlah x Panjang), null bila meter 0
+  Ket_Harga: string; // "" | Harga belum lengkap | Pakai harga bulan lalu
 }
 
 // Nilai per obat ada di kunci dinamis KolomObat.alias (angka)

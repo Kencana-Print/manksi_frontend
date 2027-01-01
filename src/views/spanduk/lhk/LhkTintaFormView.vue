@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, onMounted, nextTick, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import BaseForm from "@/components/BaseForm.vue";
@@ -11,6 +11,7 @@ import * as lhkForm from "@/services/spanduk/lhk/lhkTintaFormService";
 import type {
   BahanOption,
   CetakOption,
+  HargaObatBulan,
   JenisRujukan,
   LhkTintaBahan,
   LhkTintaPayload,
@@ -516,6 +517,104 @@ const airAktif = computed(() => {
 const aktualAktif = computed(() => {
   const { pembuatan, sisa } = ringkasanSpk(spkAktif.value);
   return round4(pembuatan - sisa);
+});
+
+// ── Harga dan biaya pemakaian (rumus Excel LPO: Biaya = Harga x Aktual pakai) ──
+// Harga = harga terakhir dari periode <= bulan tanggal LHK (master Harga Obat).
+// Hanya tampilan; angka yang sama dihitung ulang server di laporan.
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const hargaPeta = ref<Map<string, HargaObatBulan>>(new Map());
+let tokenHarga = 0;
+
+const muatHarga = async (bulan: string) => {
+  const token = ++tokenHarga;
+  if (!/^\d{4}-\d{2}$/.test(bulan)) {
+    hargaPeta.value = new Map();
+    return;
+  }
+  try {
+    const d = await lhkForm.getHargaBulan(bulan);
+    if (token !== tokenHarga) {
+      return;
+    }
+    hargaPeta.value = new Map(d.Harga.map((h) => [h.Kode, h]));
+  } catch (e) {
+    if (token !== tokenHarga) {
+      return;
+    }
+    hargaPeta.value = new Map();
+    toast.error(lhkForm.pesanError(e, "Gagal memuat harga obat."));
+  }
+};
+
+// Tanggal diubah ke bulan lain: harga berlaku ikut berganti
+watch(() => formData.value.header.tanggal.slice(0, 7), muatHarga, {
+  immediate: true,
+});
+
+const hargaObat = (kode: string): number | null =>
+  hargaPeta.value.get(kode)?.Harga ?? null;
+
+const biayaObat = (kode: string, aktual: number): number | null => {
+  const h = hargaObat(kode);
+  return h === null ? null : round2(h * aktual);
+};
+
+const tampilRupiah = (n: number | null) =>
+  n === null ? "-" : n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+
+const tampilHargaBaris = (b: BahanRow) => tampilRupiah(hargaObat(b.kode));
+const tampilBiayaBaris = (b: BahanRow) => {
+  const h = hitungBaris(b);
+  return h ? tampilRupiah(biayaObat(b.kode, h.aktual)) : "";
+};
+
+// Jumlah Biaya = jumlah biaya semua obat terisi + AIR; Biaya/M = Jumlah Biaya /
+// (jumlah order x panjang). kurang = obat terpakai yang belum punya harga (total
+// belum lengkap); lama = ada harga dari periode sebelum bulan LHK.
+const biayaAktif = computed(() => {
+  const spk = spkAktif.value;
+  if (!spk) {
+    return null;
+  }
+  const bulan = formData.value.header.tanggal.slice(0, 7);
+  let total = 0;
+  let kurang = 0;
+  let lama = false;
+  const tambah = (kode: string, aktual: number) => {
+    const biaya = biayaObat(kode, aktual);
+    if (biaya === null) {
+      if (aktual > 0) {
+        kurang += 1;
+      }
+      return;
+    }
+    total += biaya;
+    if (hargaPeta.value.get(kode)?.Periode !== bulan) {
+      lama = true;
+    }
+  };
+  for (const b of formData.value.bahan) {
+    if (b.spk !== spk || !barisTerisi(b)) {
+      continue;
+    }
+    const h = hitungBaris(b);
+    if (h) {
+      tambah(b.kode, h.aktual);
+    }
+  }
+  if (airAktif.value) {
+    tambah("AIR", airAktif.value.aktual);
+  }
+  const info = formData.value.spk.find((s) => s.spk === spk);
+  const meter = num(info?.jumlahOrder) * num(info?.panjang);
+  return {
+    total: round2(total),
+    perMeter: meter > 0 ? round2(total / meter) : null,
+    kurang,
+    lama,
+  };
 });
 
 const bahanTampil = computed(() => {
@@ -1100,6 +1199,8 @@ const tutupSetelahSimpan = () => {
                   <th class="tr col-pct">%</th>
                   <th class="tr col-sisa">Sisa Obat</th>
                   <th class="tr col-akt">Aktual Pakai</th>
+                  <th class="tr col-rp">Harga (Rp)</th>
+                  <th class="tr col-rp">Biaya (Rp)</th>
                 </tr>
               </thead>
               <tbody>
@@ -1132,9 +1233,11 @@ const tutupSetelahSimpan = () => {
                   <td class="gt-lbl tr">{{ tampilPersenBaris(b) }}</td>
                   <td class="gt-lbl tr">{{ tampilSisaBaris(b) }}</td>
                   <td class="gt-lbl tr">{{ tampilAktualBaris(b) }}</td>
+                  <td class="gt-lbl tr">{{ tampilHargaBaris(b) }}</td>
+                  <td class="gt-lbl tr">{{ tampilBiayaBaris(b) }}</td>
                 </tr>
                 <tr v-if="bahanTampil.length === 0">
-                  <td colspan="11" class="plg-kosong-sel">
+                  <td colspan="13" class="plg-kosong-sel">
                     Tidak ada obat yang cocok.
                   </td>
                 </tr>
@@ -1159,6 +1262,16 @@ const tutupSetelahSimpan = () => {
                   </td>
                   <td class="gt-lbl tr">
                     {{ airAktif ? tampilAngka(airAktif.aktual) : "" }}
+                  </td>
+                  <td class="gt-lbl tr">
+                    {{ tampilRupiah(hargaObat("AIR")) }}
+                  </td>
+                  <td class="gt-lbl tr">
+                    {{
+                      airAktif
+                        ? tampilRupiah(biayaObat("AIR", airAktif.aktual))
+                        : ""
+                    }}
                   </td>
                 </tr>
               </tbody>
@@ -1203,6 +1316,23 @@ const tutupSetelahSimpan = () => {
                 tampilAngka(aktualAktif)
               }}</span>
             </div>
+            <div v-if="biayaAktif" class="ft-item">
+              <span class="ft-lbl">Jumlah Biaya (Rp)</span>
+              <span class="ft-val">{{ tampilRupiah(biayaAktif.total) }}</span>
+            </div>
+            <div v-if="biayaAktif" class="ft-item">
+              <span class="ft-lbl">Biaya/M (Rp)</span>
+              <span class="ft-val">{{
+                tampilRupiah(biayaAktif.perMeter)
+              }}</span>
+            </div>
+            <span v-if="biayaAktif && biayaAktif.kurang > 0" class="neg"
+              >Harga belum lengkap ({{ biayaAktif.kurang }} obat tanpa
+              harga)</span
+            >
+            <span v-else-if="biayaAktif && biayaAktif.lama" class="hint"
+              >Memakai harga bulan sebelumnya</span
+            >
           </div>
         </div>
 
@@ -1711,7 +1841,7 @@ const tutupSetelahSimpan = () => {
   flex-shrink: 0;
 }
 .tbl-obat {
-  min-width: 940px;
+  min-width: 1140px;
 }
 .col-jml {
   width: 90px;
@@ -1724,6 +1854,9 @@ const tutupSetelahSimpan = () => {
 }
 .col-akt {
   width: 95px;
+}
+.col-rp {
+  width: 100px;
 }
 .gt tbody tr.air-row td {
   background: #e3f2fd !important;

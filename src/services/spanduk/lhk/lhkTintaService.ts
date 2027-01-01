@@ -40,6 +40,8 @@ export interface LhkTintaDetailRow {
   Persen: number; // pecahan 0..1 dari Pembuatan SPK/MAP
   Sisa_Obat: number;
   Aktual: number;
+  Harga: number | null; // rupiah per satuan master; null = obat belum berharga
+  Biaya: number | null; // Harga x Aktual; null = belum berharga
   Satuan: string | null;
 }
 
