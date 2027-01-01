@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import {
@@ -93,7 +93,7 @@ const kosongJenis = (): IsianJenis => ({
 const defaultData = (): FormState => ({
   header: {
     nomor: "",
-    cabang: authStore.user?.cabang ?? "",
+    cabang: "",
     tglAwal: "",
     tglAkhir: "",
     keterangan: "",
@@ -115,6 +115,8 @@ const tabAktif = ref<TabAktif>("gaji");
 const sedangAksi = ref(false);
 const konfirmasi = ref<Konfirmasi | null>(null);
 const showSelesai = ref(false);
+const sedangPratinjau = ref(false);
+const pesanPratinjau = ref("");
 const idBaru = ref(0);
 const nomorBaru = ref("");
 const cabangOptions = ref<CabangOption[]>([]);
@@ -235,9 +237,6 @@ const {
     if (!isEditMode.value) {
       return formSvc.create({
         divisi: "CETAK",
-        cabang: isSuperadmin.value
-          ? data.header.cabang.trim().toUpperCase()
-          : undefined,
         ...bangunHeader(data.header),
       });
     }
@@ -296,6 +295,8 @@ const disabledSave = computed(
   () =>
     !canSave.value ||
     sedangAksi.value ||
+    sedangPratinjau.value ||
+    (!isEditMode.value && !detail.value) ||
     status.value === "FINAL" ||
     (isEditMode.value && !adaPerubahan.value),
 );
@@ -358,6 +359,90 @@ const adaPeringatanCatatan = computed(
   () => (detail.value?.Orang ?? []).filter((o) => o.Catatan).length,
 );
 
+// ── Pratinjau (mode tambah): LHK ditarik dan dihitung otomatis ──
+let tundaPratinjau: ReturnType<typeof setTimeout> | null = null;
+let urutanPratinjau = 0;
+
+const kosongkanPratinjau = () => {
+  detail.value = null;
+  peringatan.value = [];
+  formData.value.potongan = [];
+};
+
+const jalankanPratinjau = async () => {
+  const urutan = ++urutanPratinjau;
+  const h = formData.value.header;
+  try {
+    const res = await formSvc.pratinjau({
+      divisi: "CETAK",
+      tglAwal: h.tglAwal,
+      tglAkhir: h.tglAkhir,
+    });
+    if (urutan !== urutanPratinjau) {
+      return;
+    }
+    pesanPratinjau.value = res.Pesan ?? "";
+    peringatan.value = res.Peringatan;
+    detail.value = res.Detail;
+    formData.value.potongan = res.Detail ? susunPotongan(res.Detail) : [];
+    if (res.Detail) {
+      formData.value.header.cabang = res.Detail.Cabang;
+    }
+  } catch (e) {
+    if (urutan !== urutanPratinjau) {
+      return;
+    }
+    kosongkanPratinjau();
+    pesanPratinjau.value = formSvc.pesanError(e, "Gagal menghitung pratinjau.");
+  } finally {
+    if (urutan === urutanPratinjau) {
+      sedangPratinjau.value = false;
+    }
+  }
+};
+
+watch(
+  () => [formData.value.header.tglAwal, formData.value.header.tglAkhir],
+  () => {
+    if (isEditMode.value) {
+      return;
+    }
+    if (tundaPratinjau) {
+      clearTimeout(tundaPratinjau);
+      tundaPratinjau = null;
+    }
+    urutanPratinjau++;
+    kosongkanPratinjau();
+    pesanPratinjau.value = "";
+    sedangPratinjau.value = false;
+
+    const { tglAwal, tglAkhir } = formData.value.header;
+    if (!tglAwal || !tglAkhir) {
+      return;
+    }
+    if (tglAwal > tglAkhir) {
+      pesanPratinjau.value =
+        "Tanggal awal tidak boleh lebih besar dari tanggal akhir.";
+      return;
+    }
+    if (jumlahHari(tglAwal, tglAkhir) > MAKS_HARI_PERIODE) {
+      pesanPratinjau.value = `Periode maksimal ${MAKS_HARI_PERIODE} hari.`;
+      return;
+    }
+    sedangPratinjau.value = true;
+    tundaPratinjau = setTimeout(() => {
+      void jalankanPratinjau();
+    }, 400);
+  },
+);
+
+onBeforeUnmount(() => {
+  if (tundaPratinjau) {
+    clearTimeout(tundaPratinjau);
+  }
+  urutanPratinjau++;
+});
+
 // ── Input tanggal (mode tambah) ──
 const onTglAwal = () => {
   const h = formData.value.header;
@@ -401,8 +486,10 @@ const validateSave = () => {
       return;
     }
   }
-  if (!isEditMode.value && isSuperadmin.value && !h.cabang.trim()) {
-    toast.warning("Cabang wajib diisi.");
+  if (!isEditMode.value && !detail.value) {
+    toast.warning(
+      pesanPratinjau.value || "Belum ada hasil hitung untuk disimpan.",
+    );
     return;
   }
   if (isEditMode.value && !adaPerubahan.value) {
@@ -599,21 +686,11 @@ const tutupSetelahTambah = () => {
 
         <div class="fr">
           <label class="lbl">Cabang</label>
-          <select
-            v-if="!isEditMode && isSuperadmin"
-            v-model="formData.header.cabang"
-            class="inp grow bg-yellow-light"
-          >
-            <option value="" disabled>Pilih cabang</option>
-            <option v-for="c in cabangOptions" :key="c.Kode" :value="c.Kode">
-              {{ c.Kode }} - {{ c.Nama }}
-            </option>
-          </select>
           <input
-            v-else
             :value="formData.header.cabang"
             readonly
             class="inp ro grow"
+            placeholder="Otomatis"
           />
         </div>
 
@@ -654,14 +731,14 @@ const tutupSetelahTambah = () => {
         </div>
 
         <div v-if="!isEditMode" class="info">
-          Setelah disimpan, sistem menarik LHK Cetak yang sudah disetujui pada
-          rentang tanggal ini dan langsung menghitung upah. Tarif yang dipakai
-          adalah tarif berlaku pada tanggal awal.
+          Setelah tanggal awal dan akhir terisi, LHK Cetak yang sudah disetujui
+          ditarik dan upah dihitung otomatis dengan tarif berlaku pada tanggal
+          awal. Hasilnya adalah pratinjau; periode baru dibuat setelah Simpan.
         </div>
 
-        <template v-if="isEditMode && detail">
+        <template v-if="detail">
           <div class="sep" />
-          <div class="fr">
+          <div v-if="isEditMode" class="fr">
             <label class="lbl">Status</label>
             <span class="badge" :class="`st-${detail.Status.toLowerCase()}`">
               {{ detail.Status }}
@@ -701,7 +778,9 @@ const tutupSetelahTambah = () => {
               <span>Total netto</span><b>{{ fmtRp(detail.TotalNetto) }}</b>
             </div>
           </div>
+        </template>
 
+        <template v-if="isEditMode && detail">
           <div class="sep" />
           <div class="grp-title">Aksi periode</div>
 
@@ -795,7 +874,9 @@ const tutupSetelahTambah = () => {
               Final: {{ detail.FinalUser }} {{ fmtWaktu(detail.FinalDate) }}
             </div>
           </div>
+        </template>
 
+        <template v-if="detail">
           <template v-if="peringatan.length > 0">
             <div class="sep" />
             <div class="grp-title">
@@ -807,7 +888,7 @@ const tutupSetelahTambah = () => {
               </div>
             </div>
           </template>
-          <div v-else-if="adaPeringatanCatatan > 0" class="info">
+          <div v-else-if="isEditMode && adaPeringatanCatatan > 0" class="info">
             {{ adaPeringatanCatatan }} orang punya catatan (lihat kolom
             Catatan). Peringatan lengkap muncul setiap kali periode dihitung
             ulang.
@@ -819,9 +900,12 @@ const tutupSetelahTambah = () => {
     <!-- ══ KOLOM KANAN ══ -->
     <template #right-column>
       <div class="ub-right">
-        <div v-if="!isEditMode || !detail" class="kosong-besar">
-          Isi tanggal periode lalu simpan. Rincian upah per orang, potongan,
-          hitungan harian dan rincian LHK muncul di sini.
+        <v-skeleton-loader v-if="sedangPratinjau" type="table" />
+        <div v-else-if="!detail" class="kosong-besar">
+          {{
+            pesanPratinjau ||
+            "Isi tanggal awal dan akhir periode. LHK Cetak ditarik dan upah dihitung otomatis di sini sebelum disimpan."
+          }}
         </div>
 
         <template v-else>

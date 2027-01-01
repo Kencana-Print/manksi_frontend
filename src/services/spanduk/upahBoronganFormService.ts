@@ -140,10 +140,21 @@ export interface DetailPeriode {
 
 export interface PeriodePayload {
   divisi: DivisiUpah;
-  cabang?: string;
   tglAwal: string;
   tglAkhir: string;
   keterangan: string;
+}
+
+export interface PratinjauPayload {
+  divisi: DivisiUpah;
+  tglAwal: string;
+  tglAkhir: string;
+}
+
+export interface PratinjauResult {
+  Pesan: string | null;
+  Peringatan: string[];
+  Detail: DetailPeriode | null;
 }
 
 export interface PotonganPayload {
@@ -169,6 +180,16 @@ export interface SalinResult {
 
 export const getById = async (id: number): Promise<DetailPeriode> => {
   const res = await api.get<ApiResponse<DetailPeriode>>(`${BASE}/${id}`);
+  return res.data.data;
+};
+
+export const pratinjau = async (
+  body: PratinjauPayload,
+): Promise<PratinjauResult> => {
+  const res = await api.post<ApiResponse<PratinjauResult>>(
+    `${BASE}/pratinjau`,
+    body,
+  );
   return res.data.data;
 };
 
