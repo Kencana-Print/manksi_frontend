@@ -26,6 +26,27 @@ const BULAN = [
   "Des",
 ];
 
+const BULAN_PANJANG = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
+// dd Bulan yyyy, mis. 01 Januari 2027
+const tglPanjang = (tgl: string): string => {
+  const [y, m, d] = tgl.split("-").map(Number);
+  return `${String(d).padStart(2, "0")} ${BULAN_PANJANG[m - 1]} ${y}`;
+};
+
 // dd-Mmm-yy, sama dengan format Excel
 const tglPendek = (tgl: string): string => {
   const [y, m, d] = tgl.split("-").map(Number);
@@ -137,9 +158,7 @@ const cetak = () => window.print();
           Keterangan : {{ detail.Keterangan }}
         </div>
 
-        <div class="lap-tempat">
-          Boyolali, {{ formatTanggal(detail.Tanggal) }}
-        </div>
+        <div class="lap-tempat">Boyolali, {{ tglPanjang(detail.Tanggal) }}</div>
 
         <div class="lap-ttd">
           <div class="ttd-kotak">
