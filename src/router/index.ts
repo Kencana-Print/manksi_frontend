@@ -1259,6 +1259,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/spanduk/daftar/nilai-qc",
+      name: "NilaiQcBrowse",
+      component: () => import("@/views/spanduk/daftar/NilaiQcView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2007",
+        title: "Master Nilai QC",
+      },
+    },
+    {
       path: "/spanduk/daftar/harga-obat",
       name: "SpandukHargaObat",
       component: () => import("@/views/spanduk/daftar/HargaObatView.vue"),
@@ -1863,6 +1874,41 @@ const router = createRouter({
         requiresAuth: true,
         menuId: "2001",
         title: "Pemakaian Bahan",
+      },
+    },
+    {
+      path: "/spanduk/input-qc",
+      name: "SpandukInputQc",
+      component: () => import("@/views/spanduk/InputQcView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2008",
+        title: "Input QC",
+      },
+    },
+    {
+      path: "/spanduk/input-qc/create",
+      name: "SpandukInputQcCreate",
+      component: () => import("@/views/spanduk/InputQcFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2008",
+        title: "Tambah Input QC",
+        browseRoute: "SpandukInputQc",
+      },
+    },
+    {
+      path: "/spanduk/input-qc/edit/:nomor",
+      name: "SpandukInputQcEdit",
+      component: () => import("@/views/spanduk/InputQcFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2008",
+        title: "Ubah Input QC",
+        browseRoute: "SpandukInputQc",
       },
     },
     {

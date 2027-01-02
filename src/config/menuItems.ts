@@ -571,6 +571,12 @@ export const createMenuItems = (): NavItem[] => {
               // Tanpa menuId, mengikuti hak akses parent (4)
             },
             {
+              title: "Master Nilai QC",
+              to: "/spanduk/daftar/nilai-qc",
+              icon: IconChecklist,
+              menuId: 2007,
+            },
+            {
               title: "Master BS",
               to: "/spanduk/daftar/master-bs",
               icon: IconTag,
@@ -659,6 +665,12 @@ export const createMenuItems = (): NavItem[] => {
           to: "/spanduk/pemakaian-bahan",
           icon: IconBoxMultiple,
           menuId: 2001,
+        },
+        {
+          title: "Input QC",
+          to: "/spanduk/input-qc",
+          icon: IconClipboardCheck,
+          menuId: 2008,
         },
         {
           title: "Upah Borongan",
