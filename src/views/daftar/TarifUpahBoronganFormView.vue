@@ -15,8 +15,7 @@ import type {
 
 const toast = useToast();
 
-// Struktur tarif Lipat belum ada
-const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING", "JAHIT"];
+const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING", "JAHIT", "LIPAT"];
 
 // Quiring: tarif per hasil kerja (urutan sama dengan baris tabel)
 const JENIS_HASIL: { jenis: JenisHasil; label: string; satuan: string }[] = [
@@ -45,8 +44,25 @@ const JENIS_HASIL_JAHIT: {
   },
 ];
 
+// Lipat: hanya upah harian karyawan baru (parameter disimpan, belum dipakai)
+const JENIS_HASIL_LIPAT: {
+  jenis: JenisHasil;
+  label: string;
+  satuan: string;
+}[] = [
+  {
+    jenis: "HARIAN_BARU",
+    label: "Upah harian karyawan baru",
+    satuan: "Rp/hari",
+  },
+];
+
 const daftarHasil = (divisi: DivisiUpah) =>
-  divisi === "JAHIT" ? JENIS_HASIL_JAHIT : JENIS_HASIL;
+  divisi === "JAHIT"
+    ? JENIS_HASIL_JAHIT
+    : divisi === "LIPAT"
+      ? JENIS_HASIL_LIPAT
+      : JENIS_HASIL;
 
 // ── Model ──
 // Semua isian berupa teks supaya koma desimal dan titik ribuan bisa diketik
@@ -337,7 +353,7 @@ const dariServer = (d: TarifUpahDetail): FormState => ({
 // Bagian yang tidak dipakai divisi dikirim kosong; server juga mengabaikannya
 const bangunPayload = (f: FormState): TarifUpahPayload => {
   const cetak = f.divisi === "CETAK";
-  const jahit = f.divisi === "JAHIT";
+  const adaTabel = f.divisi === "JAHIT" || f.divisi === "LIPAT";
   return {
     divisi: f.divisi,
     berlakuMulai: f.berlakuMulai,
@@ -382,13 +398,13 @@ const bangunPayload = (f: FormState): TarifUpahPayload => {
           jenis: r.jenis,
           tarif: bacaAngka(r.tarif, { ribuan: true }),
         })),
-    pokok: jahit
+    pokok: adaTabel
       ? f.pokok.map((r) => ({
           dari: bacaAngka(r.dari),
           tarif: bacaAngka(r.tarif, { bulat: true }),
         }))
       : [],
-    tambahan: jahit
+    tambahan: adaTabel
       ? f.tambahan.map((r) => ({
           dari: bacaAngka(r.dari),
           tarif: bacaAngka(r.tarif, { bulat: true }),
@@ -437,6 +453,15 @@ const {
 // diubah hanya angka yang memang berubah. Divisi tanpa versi mulai dari kosong.
 const cetak = computed(() => formData.value.divisi === "CETAK");
 const jahit = computed(() => formData.value.divisi === "JAHIT");
+const lipat = computed(() => formData.value.divisi === "LIPAT");
+// Jahit dan Lipat memakai tabel yang sama (tab Pokok dan Tambahan)
+const bertabel = computed(() => jahit.value || lipat.value);
+const labelPokok = computed(() =>
+  lipat.value ? "Tarif lipat" : "Tarif pokok",
+);
+const labelTambahan = computed(() =>
+  lipat.value ? "Tarif plong" : "Tarif jahit tambahan",
+);
 const defHasil = computed(() => daftarHasil(formData.value.divisi));
 
 const kelompokAktif = computed(() =>
@@ -453,7 +478,11 @@ watch(
   () => formData.value.divisi,
   (d) => {
     tabAktif.value =
-      d === "CETAK" ? "plangkan" : d === "JAHIT" ? "pokok" : "hasil";
+      d === "CETAK"
+        ? "plangkan"
+        : d === "JAHIT" || d === "LIPAT"
+          ? "pokok"
+          : "hasil";
   },
   { immediate: true },
 );
@@ -558,10 +587,10 @@ const cariMasalah = (): string | null => {
     if (h >= 0) {
       return `Tarif ${defHasil.value[h]?.label ?? "hasil kerja"} belum valid.`;
     }
-    if (f.divisi === "JAHIT") {
+    if (bertabel.value) {
       const tabel: [string, BarisJahit[]][] = [
-        ["Tarif pokok", f.pokok],
-        ["Tarif jahit tambahan", f.tambahan],
+        [labelPokok.value, f.pokok],
+        [labelTambahan.value, f.tambahan],
       ];
       for (const [nama, baris] of tabel) {
         if (baris.length === 0) return `${nama} belum diisi.`;
@@ -712,8 +741,8 @@ const judul = computed(() =>
               >{{ formData.baru.length }}</v-chip
             >
           </v-tab>
-          <v-tab v-if="jahit" value="pokok" class="tab-item">
-            Pokok
+          <v-tab v-if="bertabel" value="pokok" class="tab-item">
+            {{ lipat ? "Lipat" : "Pokok" }}
             <v-chip
               size="x-small"
               color="blue-grey"
@@ -722,8 +751,8 @@ const judul = computed(() =>
               >{{ formData.pokok.length }}</v-chip
             >
           </v-tab>
-          <v-tab v-if="jahit" value="tambahan" class="tab-item">
-            Tambahan
+          <v-tab v-if="bertabel" value="tambahan" class="tab-item">
+            {{ lipat ? "Plong" : "Tambahan" }}
             <v-chip
               size="x-small"
               color="blue-grey"
@@ -733,7 +762,7 @@ const judul = computed(() =>
             >
           </v-tab>
           <v-tab v-if="!cetak" value="hasil" class="tab-item">
-            {{ jahit ? "Tali dan Lainnya" : "Hasil Kerja" }}
+            {{ jahit ? "Tali dan Lainnya" : lipat ? "Lainnya" : "Hasil Kerja" }}
           </v-tab>
           <v-tab value="premi" class="tab-item">
             Premi
@@ -975,9 +1004,13 @@ const judul = computed(() =>
           </v-tabs-window-item>
 
           <!-- ── Tarif pokok Jahit ── -->
-          <v-tabs-window-item v-if="jahit" value="pokok" class="tab-pane">
+          <v-tabs-window-item v-if="bertabel" value="pokok" class="tab-pane">
             <div class="tbl-hdr">
-              <span>Tarif pokok per pcs menurut panjang SPK</span>
+              <span>{{
+                lipat
+                  ? "Tarif lipat per pcs menurut panjang produk"
+                  : "Tarif pokok per pcs menurut panjang SPK"
+              }}</span>
               <button
                 type="button"
                 class="btn-add"
@@ -986,7 +1019,12 @@ const judul = computed(() =>
                 <IconPlus :size="12" /> Tambah Baris
               </button>
             </div>
-            <div class="tab-info">
+            <div v-if="lipat" class="tab-info">
+              Panjang SPK/MAP harus sama persis dengan salah satu baris di sini;
+              panjang yang tidak ada di tabel tidak dibayar dan muncul sebagai
+              peringatan. Tarif bilangan bulat rupiah.
+            </div>
+            <div v-else class="tab-info">
               Panjang SPK 1 m ke atas harus sama persis dengan salah satu baris
               di sini; panjang yang tidak ada di tabel tidak dibayar dan muncul
               sebagai peringatan. Panjang di bawah 1 m memakai tarif di tab Tali
@@ -1035,7 +1073,13 @@ const judul = computed(() =>
                     </td>
                   </tr>
                   <tr v-if="formData.pokok.length === 0">
-                    <td colspan="4" class="kosong">Belum ada tarif pokok.</td>
+                    <td colspan="4" class="kosong">
+                      {{
+                        lipat
+                          ? "Belum ada tarif lipat."
+                          : "Belum ada tarif pokok."
+                      }}
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -1043,9 +1087,13 @@ const judul = computed(() =>
           </v-tabs-window-item>
 
           <!-- ── Tarif jahit tambahan ── -->
-          <v-tabs-window-item v-if="jahit" value="tambahan" class="tab-pane">
+          <v-tabs-window-item v-if="bertabel" value="tambahan" class="tab-pane">
             <div class="tbl-hdr">
-              <span>Tarif jahit tambahan per pcs menurut meter</span>
+              <span>{{
+                lipat
+                  ? "Tarif plong per pcs menurut jumlah mata ayam"
+                  : "Tarif jahit tambahan per pcs menurut meter"
+              }}</span>
               <button
                 type="button"
                 class="btn-add"
@@ -1054,7 +1102,12 @@ const judul = computed(() =>
                 <IconPlus :size="12" /> Tambah Baris
               </button>
             </div>
-            <div class="tab-info">
+            <div v-if="lipat" class="tab-info">
+              Jumlah mata ayam di LHK Lipat harus sama persis dengan salah satu
+              baris (1 sampai 14). Mata ayam 0 = tanpa plong. Tarif bilangan
+              bulat rupiah.
+            </div>
+            <div v-else class="tab-info">
               Dipakai baris terbesar yang tidak melebihi meter tambahan di LHK
               (tambahan 4,2 m memakai baris 4). Meter tambahan 0 = tanpa tarif
               tambahan. Tarif bilangan bulat rupiah.
@@ -1064,7 +1117,9 @@ const judul = computed(() =>
                 <thead>
                   <tr>
                     <th class="w-40">#</th>
-                    <th class="w-140">Mulai dari (m)</th>
+                    <th class="w-140">
+                      {{ lipat ? "Jumlah mata ayam" : "Mulai dari (m)" }}
+                    </th>
                     <th class="w-140">Tarif (Rp/pcs)</th>
                     <th class="w-40" />
                   </tr>
@@ -1103,7 +1158,11 @@ const judul = computed(() =>
                   </tr>
                   <tr v-if="formData.tambahan.length === 0">
                     <td colspan="4" class="kosong">
-                      Belum ada tarif jahit tambahan.
+                      {{
+                        lipat
+                          ? "Belum ada tarif plong."
+                          : "Belum ada tarif jahit tambahan."
+                      }}
                     </td>
                   </tr>
                 </tbody>
@@ -1117,7 +1176,9 @@ const judul = computed(() =>
               <span>{{
                 jahit
                   ? "Tarif tali dan parameter Jahit"
-                  : "Tarif per hasil kerja Quiring"
+                  : lipat
+                    ? "Parameter Lipat"
+                    : "Tarif per hasil kerja Quiring"
               }}</span>
             </div>
             <div v-if="jahit" class="tab-info">
@@ -1125,6 +1186,12 @@ const judul = computed(() =>
               tali. Upah tiap orang = pcs yang dia kerjakan x tarif per pcs,
               tanpa pool. Upah harian karyawan baru baru disimpan sebagai
               parameter; hitungannya belum dipakai.
+            </div>
+            <div v-else-if="lipat" class="tab-info">
+              Tarif per pcs = tarif lipat (menurut panjang) + tarif plong
+              (menurut mata ayam). Upah tiap orang = pcs yang dia kerjakan x
+              tarif per pcs, tanpa pool. Upah harian karyawan baru baru disimpan
+              sebagai parameter; hitungannya belum dipakai.
             </div>
             <div v-else class="tab-info">
               Nilai tiap baris LHK = oven x tarif oven + meter jemuran x tarif

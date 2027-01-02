@@ -150,6 +150,25 @@ export interface BarisJahit {
   Catatan: string | null;
 }
 
+/** Satu baris per tanggal, SPK, dan orang (upah lipat + plong per pcs) */
+export interface BarisLipat {
+  Tanggal: string;
+  Lhk: string;
+  Spk: string;
+  Nik: string;
+  Nama: string;
+  Qty: number;
+  Panjang: number;
+  Lebar: number;
+  MataAyam: number;
+  TarifLipat: number;
+  TarifPlong: number;
+  Faktor: number;
+  Tarif: number;
+  Nilai: number;
+  Catatan: string | null;
+}
+
 export interface DetailPeriode {
   Id: number;
   Nomor: string;
@@ -183,6 +202,8 @@ export interface DetailPeriode {
   BarisQuiring: BarisQuiring[];
   /** Diisi untuk divisi Jahit */
   BarisJahit: BarisJahit[];
+  /** Diisi untuk divisi Lipat */
+  BarisLipat: BarisLipat[];
 }
 
 export interface PeriodePayload {

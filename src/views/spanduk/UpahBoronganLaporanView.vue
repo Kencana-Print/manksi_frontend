@@ -7,7 +7,6 @@ import {
   adalahJenisPotongan,
 } from "@/services/spanduk/upahBoronganFormService";
 import type {
-  BarisJahit,
   BarisPeriode,
   BarisQuiring,
   DetailPeriode,
@@ -60,8 +59,37 @@ interface BlokHariJahit {
   qty: number;
 }
 
+interface BarisLipatGabung {
+  spk: string;
+  panjang: number;
+  lebar: number;
+  mataAyam: number;
+  tarifLipat: number;
+  tarifPlong: number;
+  tarif: number;
+  qty: number;
+}
+
+interface BlokHariLipat {
+  hari: HariPeriode;
+  baris: BarisLipatGabung[];
+  qty: number;
+}
+
 interface BarisTambahan {
   label: string;
+  nilai: number;
+}
+
+// Baris rincian per orang (Jahit dan Lipat); a dan b = dua kolom khas divisi
+interface BarisRincian {
+  tanggal: string;
+  spk: string;
+  panjang: number;
+  qty: number;
+  a: number;
+  b: number;
+  tarif: number;
   nilai: number;
 }
 
@@ -69,7 +97,7 @@ interface RincianOrang {
   nik: string;
   nama: string;
   rekening: string;
-  baris: BarisJahit[];
+  baris: BarisRincian[];
   pcs: number;
   upahJahit: number;
   tambahan: BarisTambahan[];
@@ -244,7 +272,57 @@ const totalPoolJahit = computed(() =>
   jumlah(blokHariJahit.value.map((b) => Number(b.hari.Pool))),
 );
 
-// ── Rincian per orang (Jahit) ──
+// ── Laporan harian Lipat (sheet FORM GAJI): satu baris per tanggal dan SPK ──
+
+const lipat = computed(() => detail.value?.Divisi === "LIPAT");
+
+const blokHariLipat = computed<BlokHariLipat[]>(() => {
+  const d = detail.value;
+  if (!d) {
+    return [];
+  }
+  return d.Hari.map((hari) => {
+    const peta = new Map<string, BarisLipatGabung>();
+    for (const b of d.BarisLipat) {
+      if (b.Tanggal !== hari.Tanggal) {
+        continue;
+      }
+      const kunci = `${b.Spk}|${b.MataAyam}`;
+      const ada = peta.get(kunci);
+      if (ada) {
+        ada.qty += Number(b.Qty);
+      } else {
+        peta.set(kunci, {
+          spk: b.Spk,
+          panjang: Number(b.Panjang),
+          lebar: Number(b.Lebar),
+          mataAyam: Number(b.MataAyam),
+          tarifLipat: Number(b.TarifLipat),
+          tarifPlong: Number(b.TarifPlong),
+          tarif: Number(b.Tarif),
+          qty: Number(b.Qty),
+        });
+      }
+    }
+    const baris = [...peta.values()];
+    return { hari, baris, qty: jumlah(baris.map((b) => b.qty)) };
+  }).filter((b) => b.baris.length > 0);
+});
+
+const totalQtyLipat = computed(() =>
+  jumlah(blokHariLipat.value.map((b) => b.qty)),
+);
+const totalPoolLipat = computed(() =>
+  jumlah(blokHariLipat.value.map((b) => Number(b.hari.Pool))),
+);
+
+// ── Rincian per orang (Jahit dan Lipat) ──
+
+const kolomRincian = computed(() =>
+  lipat.value
+    ? { a: "Mata ayam", b: "Tarif plong", upah: "Jumlah upah lipat" }
+    : { a: "Tambah (m)", b: "Tali", upah: "Jumlah upah jahit" },
+);
 
 const rincianOrang = computed<RincianOrang[]>(() => {
   const d = detail.value;
@@ -252,7 +330,28 @@ const rincianOrang = computed<RincianOrang[]>(() => {
     return [];
   }
   return d.Orang.map((o) => {
-    const baris = d.BarisJahit.filter((b) => b.Nik === o.Nik);
+    const baris: BarisRincian[] =
+      d.Divisi === "LIPAT"
+        ? d.BarisLipat.filter((b) => b.Nik === o.Nik).map((b) => ({
+            tanggal: b.Tanggal,
+            spk: b.Spk,
+            panjang: Number(b.Panjang),
+            qty: Number(b.Qty),
+            a: Number(b.MataAyam),
+            b: Number(b.TarifPlong),
+            tarif: Number(b.Tarif),
+            nilai: Number(b.Nilai),
+          }))
+        : d.BarisJahit.filter((b) => b.Nik === o.Nik).map((b) => ({
+            tanggal: b.Tanggal,
+            spk: b.Spk,
+            panjang: Number(b.Panjang),
+            qty: Number(b.Qty),
+            a: Number(b.TambahM),
+            b: Number(b.TambahTali),
+            tarif: Number(b.Tarif),
+            nilai: Number(b.Nilai),
+          }));
     const jamLembur = Number(o.LemburJamBiasa) + Number(o.LemburJamLibur);
     const tambahan: BarisTambahan[] = [
       {
@@ -276,7 +375,7 @@ const rincianOrang = computed<RincianOrang[]>(() => {
       nama: o.Nama,
       rekening: (o.Rekening ?? "").trim(),
       baris,
-      pcs: jumlah(baris.map((b) => Number(b.Qty))),
+      pcs: jumlah(baris.map((b) => b.qty)),
       upahJahit: Number(o.UpahBorong) + Number(o.UpahSisa),
       tambahan,
       bruto: Number(o.TotalBruto),
@@ -381,7 +480,8 @@ const muat = async () => {
       d.Orang.length === 0 &&
       d.Baris.length === 0 &&
       d.BarisQuiring.length === 0 &&
-      d.BarisJahit.length === 0
+      d.BarisJahit.length === 0 &&
+      d.BarisLipat.length === 0
     ) {
       pesan.value = `Periode ${d.Nomor} belum dihitung, belum ada yang bisa dicetak.`;
       return;
@@ -580,6 +680,59 @@ const cetak = () => window.print();
             </tfoot>
           </table>
 
+          <table v-else-if="lipat" class="lap-tabel">
+            <thead>
+              <tr>
+                <th rowspan="2">Hari</th>
+                <th rowspan="2">Tanggal</th>
+                <th rowspan="2">SPK / MAP</th>
+                <th rowspan="2">Ukuran (P x L)</th>
+                <th rowspan="2">Mata ayam</th>
+                <th colspan="3">Tarif per pcs (Rp)</th>
+                <th rowspan="2">Jumlah (pcs)</th>
+                <th rowspan="2">Upah</th>
+              </tr>
+              <tr>
+                <th>Lipat</th>
+                <th>Plong</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody v-for="b in blokHariLipat" :key="b.hari.Tanggal">
+              <tr v-for="(r, i) in b.baris" :key="r.spk + r.mataAyam">
+                <td>{{ i === 0 ? namaHari(b.hari.Tanggal) : "" }}</td>
+                <td>{{ i === 0 ? formatTanggal(b.hari.Tanggal) : "" }}</td>
+                <td>{{ r.spk }}</td>
+                <td class="tc">
+                  {{ angka(r.panjang, 2) }} x {{ angka(r.lebar, 2) }}
+                </td>
+                <td class="tr">{{ angkaNol(r.mataAyam) }}</td>
+                <td class="tr">{{ angka(r.tarifLipat) }}</td>
+                <td class="tr">{{ angkaNol(r.tarifPlong) }}</td>
+                <td class="tr">{{ angka(r.tarif, 2) }}</td>
+                <td class="tr">{{ angka(r.qty) }}</td>
+                <td class="tr">{{ angka(r.qty * r.tarif) }}</td>
+              </tr>
+              <tr class="lap-sub">
+                <td colspan="8">
+                  Jumlah {{ namaHari(b.hari.Tanggal) }}
+                  {{ formatTanggal(b.hari.Tanggal) }} | Faktor tarif
+                  {{ angka(b.hari.Pengali, 2) }} | Hadir
+                  {{ angka(b.hari.JmlHadir) }}
+                </td>
+                <td class="tr">{{ angka(b.qty) }}</td>
+                <td class="tr">{{ angka(b.hari.Pool) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="lap-total">
+                <td colspan="8">JUMLAH TOTAL</td>
+                <td class="tr">{{ angka(totalQtyLipat) }}</td>
+                <td class="tr">{{ angka(totalPoolLipat) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+
           <table v-else class="lap-tabel">
             <thead>
               <tr>
@@ -728,25 +881,25 @@ const cetak = () => window.print();
                     <th>SPK</th>
                     <th>P (m)</th>
                     <th>Pcs</th>
-                    <th>Tambah (m)</th>
-                    <th>Tali</th>
+                    <th>{{ kolomRincian.a }}</th>
+                    <th>{{ kolomRincian.b }}</th>
                     <th>Tarif</th>
                     <th>Upah</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(r, i) in o.baris" :key="r.Tanggal + r.Spk + i">
-                    <td>{{ formatTanggal(r.Tanggal) }}</td>
-                    <td>{{ r.Spk }}</td>
-                    <td class="tr">{{ angka(r.Panjang, 2) }}</td>
-                    <td class="tr">{{ angka(r.Qty) }}</td>
-                    <td class="tr">{{ angkaNol(r.TambahM) }}</td>
-                    <td class="tr">{{ angkaNol(r.TambahTali) }}</td>
-                    <td class="tr">{{ angka(r.Tarif, 2) }}</td>
-                    <td class="tr">{{ angka(r.Nilai) }}</td>
+                  <tr v-for="(r, i) in o.baris" :key="r.tanggal + r.spk + i">
+                    <td>{{ formatTanggal(r.tanggal) }}</td>
+                    <td>{{ r.spk }}</td>
+                    <td class="tr">{{ angka(r.panjang, 2) }}</td>
+                    <td class="tr">{{ angka(r.qty) }}</td>
+                    <td class="tr">{{ angkaNol(r.a) }}</td>
+                    <td class="tr">{{ angkaNol(r.b) }}</td>
+                    <td class="tr">{{ angka(r.tarif, 2) }}</td>
+                    <td class="tr">{{ angka(r.nilai) }}</td>
                   </tr>
                   <tr class="lap-sub">
-                    <td colspan="3">Jumlah upah jahit</td>
+                    <td colspan="3">{{ kolomRincian.upah }}</td>
                     <td class="tr">{{ angka(o.pcs) }}</td>
                     <td colspan="3"></td>
                     <td class="tr">{{ angka(o.upahJahit) }}</td>

@@ -81,7 +81,10 @@ const cetak = () => {
               </div>
             </template>
           </v-radio>
-          <v-radio v-if="divisi === 'JAHIT'" value="rincian">
+          <v-radio
+            v-if="divisi === 'JAHIT' || divisi === 'LIPAT'"
+            value="rincian"
+          >
             <template #label>
               <div>
                 <b>Rincian per Orang</b>

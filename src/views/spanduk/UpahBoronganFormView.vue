@@ -118,15 +118,18 @@ const round0 = (n: number) => Math.round(n);
 const detail = ref<DetailPeriode | null>(null);
 // Divisi periode baru (mode tambah); mode ubah memakai divisi periodenya
 const divisiBaru = ref<DivisiUpah>("CETAK");
-const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING", "JAHIT"];
+const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING", "JAHIT", "LIPAT"];
 // Tampilan mengikuti data yang ditampilkan, bukan pilihan, supaya tidak
 // tercampur saat pratinjau divisi lain masih dimuat
 const quiring = computed(() => detail.value?.Divisi === "QUIRING");
 const jahit = computed(() => detail.value?.Divisi === "JAHIT");
+const lipat = computed(() => detail.value?.Divisi === "LIPAT");
+// Jahit dan Lipat: upah per orang per pcs, tanpa pool
+const perPcs = computed(() => jahit.value || lipat.value);
 const labelTotal = computed(() =>
   quiring.value
     ? "Total meter jemur"
-    : jahit.value
+    : perPcs.value
       ? "Total pcs"
       : "Total meter",
 );
@@ -135,6 +138,7 @@ const jumlahBarisLhk = computed(() => {
   if (!d) return 0;
   if (d.Divisi === "QUIRING") return d.BarisQuiring.length;
   if (d.Divisi === "JAHIT") return d.BarisJahit.length;
+  if (d.Divisi === "LIPAT") return d.BarisLipat.length;
   return d.Baris.length;
 });
 // Sumber LHK menurut divisi: pilihan saat tambah, divisi periode saat ubah.
@@ -398,6 +402,9 @@ const totalQuiring = (k: KolomQuiring): number =>
 
 const totalJahit = (k: "Qty" | "Nilai"): number =>
   detail.value?.BarisJahit.reduce((a, b) => a + b[k], 0) ?? 0;
+
+const totalLipat = (k: "Qty" | "Nilai"): number =>
+  detail.value?.BarisLipat.reduce((a, b) => a + b[k], 0) ?? 0;
 
 const rincianNilai = (b: BarisQuiring): string =>
   `Oven ${fmtRp(b.NilaiOven)} + jemuran ${fmtRp(b.NilaiJemuran)} + potong ` +
@@ -831,7 +838,7 @@ const tutupSetelahTambah = () => {
               <span>{{ labelTotal }}</span
               ><b>{{ fmtDes(detail.TotalMeter) }}</b>
             </div>
-            <div v-if="!quiring && !jahit" class="rg">
+            <div v-if="!quiring && !perPcs" class="rg">
               <span>Pool bonus</span><b>{{ fmtRp(detail.BonusPool) }}</b>
             </div>
             <div class="rg">
@@ -1192,10 +1199,10 @@ const tutupSetelahTambah = () => {
                   <th class="c-sm">Tanggal</th>
                   <th class="c-sm">Libur</th>
                   <th class="c-num">
-                    {{ quiring ? "Meter jemur" : jahit ? "Pcs" : "Meter" }}
+                    {{ quiring ? "Meter jemur" : perPcs ? "Pcs" : "Meter" }}
                   </th>
                   <th class="c-sm">Pengali</th>
-                  <th class="c-num">{{ jahit ? "Total upah" : "Pool" }}</th>
+                  <th class="c-num">{{ perPcs ? "Total upah" : "Pool" }}</th>
                   <th class="c-sm">Hadir</th>
                   <th class="c-num">Per orang</th>
                 </tr>
@@ -1224,7 +1231,7 @@ const tutupSetelahTambah = () => {
 
           <!-- Rincian LHK -->
           <div
-            v-if="!quiring && !jahit"
+            v-if="!quiring && !perPcs"
             v-show="tabAktif === 'lhk'"
             class="tbl-wrap"
           >
@@ -1343,7 +1350,7 @@ const tutupSetelahTambah = () => {
           </div>
 
           <!-- Rincian LHK Jahit -->
-          <div v-else v-show="tabAktif === 'lhk'" class="tbl-wrap">
+          <div v-else-if="jahit" v-show="tabAktif === 'lhk'" class="tbl-wrap">
             <table class="gt gt-lhk">
               <thead>
                 <tr>
@@ -1396,6 +1403,62 @@ const tutupSetelahTambah = () => {
                   <td class="tr fw">{{ fmtDes(totalJahit("Qty")) }}</td>
                   <td colspan="8"></td>
                   <td class="tr fw">{{ fmtRp(totalJahit("Nilai")) }}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- Rincian LHK Lipat -->
+          <div v-else v-show="tabAktif === 'lhk'" class="tbl-wrap">
+            <table class="gt gt-lhk">
+              <thead>
+                <tr>
+                  <th class="c-sm">Tanggal</th>
+                  <th class="c-nama">Nama</th>
+                  <th class="c-lhk">SPK / MAP</th>
+                  <th class="c-num">Pcs</th>
+                  <th class="c-num">Panjang (m)</th>
+                  <th class="c-num">Mata ayam</th>
+                  <th class="c-num">Tarif lipat</th>
+                  <th class="c-num">Tarif plong</th>
+                  <th class="c-sm">Faktor</th>
+                  <th class="c-num">Tarif/pcs</th>
+                  <th class="c-num">Nilai</th>
+                  <th class="c-cat">Catatan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="detail.BarisLipat.length === 0">
+                  <td colspan="12" class="kosong">Belum ada rincian LHK.</td>
+                </tr>
+                <tr
+                  v-for="(b, i) in detail.BarisLipat"
+                  :key="`${b.Tanggal}|${b.Spk}|${b.Nik}|${i}`"
+                  :class="{ 'baris-masalah': b.Catatan }"
+                >
+                  <td class="tc">{{ formatTanggal(b.Tanggal) }}</td>
+                  <td>{{ b.Nama }}</td>
+                  <td>{{ b.Spk }}</td>
+                  <td class="tr">{{ fmtDes(b.Qty) }}</td>
+                  <td class="tr">{{ fmtDes(b.Panjang) }}</td>
+                  <td class="tr">{{ fmtDes(b.MataAyam) }}</td>
+                  <td class="tr">{{ fmtDes(b.TarifLipat) }}</td>
+                  <td class="tr">{{ fmtDes(b.TarifPlong) }}</td>
+                  <td class="tc">{{ b.Faktor }}</td>
+                  <td class="tr">{{ fmtDes(b.Tarif) }}</td>
+                  <td class="tr">{{ fmtRp(b.Nilai) }}</td>
+                  <td class="c-cat" :title="b.Catatan ?? ''">
+                    {{ b.Catatan }}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot v-if="detail.BarisLipat.length > 0">
+                <tr>
+                  <td colspan="3" class="fw">Total</td>
+                  <td class="tr fw">{{ fmtDes(totalLipat("Qty")) }}</td>
+                  <td colspan="6"></td>
+                  <td class="tr fw">{{ fmtRp(totalLipat("Nilai")) }}</td>
                   <td></td>
                 </tr>
               </tfoot>
