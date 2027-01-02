@@ -8593,6 +8593,18 @@ const router = createRouter({
       },
     },
     {
+      path: "/laporan/produksi-spanduk/monitoring-penggajian-mingguan",
+      name: "LaporanSpandukMonitoringPenggajian",
+      component: () =>
+        import("@/views/laporan/spanduk/MonitoringPenggajianView.vue"),
+      meta: {
+        title: "Monitoring Penggajian Mingguan",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2006",
+      },
+    },
+    {
       path: "/laporan/produksi-spanduk/laporan-persediaan",
       name: "LaporanSpandukLaporanPersediaan",
       component: () =>

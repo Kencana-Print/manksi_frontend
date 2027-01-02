@@ -2226,6 +2226,12 @@ export const createMenuItems = (): NavItem[] => {
               to: "/laporan/produksi-spanduk/ketercapaian-komitmen-kirim",
               icon: IconTruckDelivery,
             },
+            {
+              title: "Monitoring Penggajian Mingguan",
+              to: "/laporan/produksi-spanduk/monitoring-penggajian-mingguan",
+              icon: IconCalendarStats,
+              menuId: 2006,
+            },
           ],
         },
         {
