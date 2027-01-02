@@ -2,13 +2,15 @@
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
-type JenisCetakUpah = "harian" | "rekap" | "slip";
+type JenisCetakUpah = "harian" | "rekap" | "rincian" | "slip";
 
 const props = defineProps<{
   modelValue: boolean;
   idPeriode: number;
   nomor: string;
   status: string;
+  /** Opsi Rincian per Orang hanya untuk Jahit */
+  divisi?: string;
 }>();
 
 const emit = defineEmits<{
@@ -75,6 +77,17 @@ const cetak = () => {
                 <div class="cetak-ket">
                   Upah, premi, lembur, potongan, dan terima uang tiap orang (A4
                   landscape).
+                </div>
+              </div>
+            </template>
+          </v-radio>
+          <v-radio v-if="divisi === 'JAHIT'" value="rincian">
+            <template #label>
+              <div>
+                <b>Rincian per Orang</b>
+                <div class="cetak-ket">
+                  Satu blok per orang: pcs per SPK per hari, lembur, premi,
+                  potongan, dan terima gaji (A4 landscape).
                 </div>
               </div>
             </template>

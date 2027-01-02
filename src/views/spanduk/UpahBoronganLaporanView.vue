@@ -2,7 +2,12 @@
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import * as formSvc from "@/services/spanduk/upahBoronganFormService";
+import {
+  LABEL_JENIS,
+  adalahJenisPotongan,
+} from "@/services/spanduk/upahBoronganFormService";
 import type {
+  BarisJahit,
   BarisPeriode,
   BarisQuiring,
   DetailPeriode,
@@ -12,7 +17,7 @@ import type {
 } from "@/services/spanduk/upahBoronganFormService";
 import { formatTanggal } from "@/utils/dateFormat";
 
-type JenisLaporan = "harian" | "rekap";
+type JenisLaporan = "harian" | "rekap" | "rincian";
 
 interface BlokHari {
   hari: HariPeriode;
@@ -35,6 +40,43 @@ type KolomQuiring =
   | "NilaiColly"
   | "NilaiPotong"
   | "Nilai";
+
+interface BarisJahitGabung {
+  spk: string;
+  panjang: number;
+  lebar: number;
+  tambahM: number;
+  tambahTali: number;
+  tarifPokok: number;
+  tarifTambah: number;
+  tarifTali: number;
+  tarif: number;
+  qty: number;
+}
+
+interface BlokHariJahit {
+  hari: HariPeriode;
+  baris: BarisJahitGabung[];
+  qty: number;
+}
+
+interface BarisTambahan {
+  label: string;
+  nilai: number;
+}
+
+interface RincianOrang {
+  nik: string;
+  nama: string;
+  rekening: string;
+  baris: BarisJahit[];
+  pcs: number;
+  upahJahit: number;
+  tambahan: BarisTambahan[];
+  bruto: number;
+  potongan: BarisTambahan[];
+  netto: number;
+}
 
 interface BarisRekap {
   nik: string;
@@ -87,12 +129,15 @@ const detail = ref<DetailPeriode | null>(null);
 
 const jenis = computed<JenisLaporan | null>(() => {
   const j = String(route.params.jenis);
-  return j === "harian" || j === "rekap" ? j : null;
+  return j === "harian" || j === "rekap" || j === "rincian" ? j : null;
 });
 
-const judul = computed(() =>
-  jenis.value === "rekap" ? "REKAP UPAH BORONGAN" : "LAPORAN UPAH BORONGAN",
-);
+const JUDUL: Record<JenisLaporan, string> = {
+  harian: "LAPORAN UPAH BORONGAN",
+  rekap: "REKAP UPAH BORONGAN",
+  rincian: "RINCIAN UPAH BORONGAN PER ORANG",
+};
+const judul = computed(() => JUDUL[jenis.value ?? "harian"]);
 
 const angka = (v: number | string | null | undefined, desimal = 0): string =>
   v === null || v === undefined || v === ""
@@ -154,6 +199,93 @@ const totalPoolQuiring = computed(() =>
   jumlah(blokHariQuiring.value.map((b) => Number(b.hari.Pool))),
 );
 
+// ── Laporan harian Jahit (sheet FORM GAJI): satu baris per tanggal dan SPK ──
+
+const jahit = computed(() => detail.value?.Divisi === "JAHIT");
+
+const blokHariJahit = computed<BlokHariJahit[]>(() => {
+  const d = detail.value;
+  if (!d) {
+    return [];
+  }
+  return d.Hari.map((hari) => {
+    const peta = new Map<string, BarisJahitGabung>();
+    for (const b of d.BarisJahit) {
+      if (b.Tanggal !== hari.Tanggal) {
+        continue;
+      }
+      const ada = peta.get(b.Spk);
+      if (ada) {
+        ada.qty += Number(b.Qty);
+      } else {
+        peta.set(b.Spk, {
+          spk: b.Spk,
+          panjang: Number(b.Panjang),
+          lebar: Number(b.Lebar),
+          tambahM: Number(b.TambahM),
+          tambahTali: Number(b.TambahTali),
+          tarifPokok: Number(b.TarifPokok),
+          tarifTambah: Number(b.TarifTambah),
+          tarifTali: Number(b.TarifTali),
+          tarif: Number(b.Tarif),
+          qty: Number(b.Qty),
+        });
+      }
+    }
+    const baris = [...peta.values()];
+    return { hari, baris, qty: jumlah(baris.map((b) => b.qty)) };
+  }).filter((b) => b.baris.length > 0);
+});
+
+const totalQtyJahit = computed(() =>
+  jumlah(blokHariJahit.value.map((b) => b.qty)),
+);
+const totalPoolJahit = computed(() =>
+  jumlah(blokHariJahit.value.map((b) => Number(b.hari.Pool))),
+);
+
+// ── Rincian per orang (Jahit) ──
+
+const rincianOrang = computed<RincianOrang[]>(() => {
+  const d = detail.value;
+  if (!d) {
+    return [];
+  }
+  return d.Orang.map((o) => {
+    const baris = d.BarisJahit.filter((b) => b.Nik === o.Nik);
+    const jamLembur = Number(o.LemburJamBiasa) + Number(o.LemburJamLibur);
+    const tambahan: BarisTambahan[] = [
+      {
+        label: `Lembur ${angka(jamLembur, 1)} jam`,
+        nilai: Number(o.UpahLembur),
+      },
+      {
+        label: `Uang makan ${angka(o.HariUangMakan)} hari`,
+        nilai: Number(o.UangMakan),
+      },
+      { label: "Premi hadir", nilai: Number(o.Premi) },
+    ].filter((l) => Math.round(l.nilai) !== 0);
+    const potongan: BarisTambahan[] = d.Potongan.filter(
+      (p) => p.Nik === o.Nik && Number(p.Nominal) > 0,
+    ).map((p) => ({
+      label: `Potongan ${adalahJenisPotongan(p.Jenis) ? LABEL_JENIS[p.Jenis] : p.Jenis}`,
+      nilai: Number(p.Nominal),
+    }));
+    return {
+      nik: o.Nik,
+      nama: o.Nama,
+      rekening: (o.Rekening ?? "").trim(),
+      baris,
+      pcs: jumlah(baris.map((b) => Number(b.Qty))),
+      upahJahit: Number(o.UpahBorong) + Number(o.UpahSisa),
+      tambahan,
+      bruto: Number(o.TotalBruto),
+      potongan,
+      netto: Number(o.Netto),
+    };
+  });
+});
+
 const ringkasan = computed(() => {
   const d = detail.value;
   if (!d) {
@@ -165,14 +297,14 @@ const ringkasan = computed(() => {
       label: "Upah borong (termasuk sisa)",
       nilai: jumlah(o.map((x) => Number(x.UpahBorong) + Number(x.UpahSisa))),
     },
-    ...(d.Divisi === "QUIRING"
-      ? []
-      : [
+    ...(d.Divisi === "CETAK"
+      ? [
           {
             label: "Bonus target",
             nilai: jumlah(o.map((x) => Number(x.Bonus))),
           },
-        ]),
+        ]
+      : []),
     { label: "Upah lembur", nilai: jumlah(o.map((x) => Number(x.UpahLembur))) },
     { label: "Uang makan", nilai: jumlah(o.map((x) => Number(x.UangMakan))) },
     { label: "Premi hadir", nilai: jumlah(o.map((x) => Number(x.Premi))) },
@@ -248,7 +380,8 @@ const muat = async () => {
     if (
       d.Orang.length === 0 &&
       d.Baris.length === 0 &&
-      d.BarisQuiring.length === 0
+      d.BarisQuiring.length === 0 &&
+      d.BarisJahit.length === 0
     ) {
       pesan.value = `Periode ${d.Nomor} belum dihitung, belum ada yang bisa dicetak.`;
       return;
@@ -388,6 +521,65 @@ const cetak = () => window.print();
             </tfoot>
           </table>
 
+          <table v-else-if="jahit" class="lap-tabel">
+            <thead>
+              <tr>
+                <th rowspan="2">Hari</th>
+                <th rowspan="2">Tanggal</th>
+                <th rowspan="2">SPK</th>
+                <th rowspan="2">Ukuran (P x L)</th>
+                <th rowspan="2">Tambah (m)</th>
+                <th rowspan="2">Tali</th>
+                <th colspan="3">Tarif per pcs (Rp)</th>
+                <th rowspan="2">Jumlah (pcs)</th>
+                <th rowspan="2">Tarif total</th>
+                <th rowspan="2">Upah</th>
+              </tr>
+              <tr>
+                <th>Pokok</th>
+                <th>Tambahan</th>
+                <th>Tali</th>
+              </tr>
+            </thead>
+            <tbody v-for="b in blokHariJahit" :key="b.hari.Tanggal">
+              <tr v-for="(r, i) in b.baris" :key="r.spk">
+                <td>{{ i === 0 ? namaHari(b.hari.Tanggal) : "" }}</td>
+                <td>{{ i === 0 ? formatTanggal(b.hari.Tanggal) : "" }}</td>
+                <td>{{ r.spk }}</td>
+                <td class="tc">
+                  {{ angka(r.panjang, 2) }} x {{ angka(r.lebar, 2) }}
+                </td>
+                <td class="tr">{{ angkaNol(r.tambahM) }}</td>
+                <td class="tr">{{ angkaNol(r.tambahTali) }}</td>
+                <td class="tr">{{ angka(r.tarifPokok) }}</td>
+                <td class="tr">{{ angkaNol(r.tarifTambah) }}</td>
+                <td class="tr">{{ angkaNol(r.tarifTali) }}</td>
+                <td class="tr">{{ angka(r.qty) }}</td>
+                <td class="tr">{{ angka(r.tarif, 2) }}</td>
+                <td class="tr">{{ angka(r.qty * r.tarif) }}</td>
+              </tr>
+              <tr class="lap-sub">
+                <td colspan="9">
+                  Jumlah {{ namaHari(b.hari.Tanggal) }}
+                  {{ formatTanggal(b.hari.Tanggal) }} | Faktor tarif
+                  {{ angka(b.hari.Pengali, 2) }} | Hadir
+                  {{ angka(b.hari.JmlHadir) }}
+                </td>
+                <td class="tr">{{ angka(b.qty) }}</td>
+                <td></td>
+                <td class="tr">{{ angka(b.hari.Pool) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="lap-total">
+                <td colspan="9">JUMLAH TOTAL</td>
+                <td class="tr">{{ angka(totalQtyJahit) }}</td>
+                <td></td>
+                <td class="tr">{{ angka(totalPoolJahit) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+
           <table v-else class="lap-tabel">
             <thead>
               <tr>
@@ -456,7 +648,7 @@ const cetak = () => window.print();
         </template>
 
         <!-- REKAP PER ORANG -->
-        <template v-else>
+        <template v-else-if="jenis === 'rekap'">
           <table class="lap-tabel lap-rekap">
             <thead>
               <tr>
@@ -517,6 +709,68 @@ const cetak = () => window.print();
               </tr>
             </tfoot>
           </table>
+        </template>
+
+        <!-- RINCIAN PER ORANG (Jahit) -->
+        <template v-else>
+          <div class="lap-rincian">
+            <div v-for="o in rincianOrang" :key="o.nik" class="lap-orang">
+              <div class="lap-orang-kepala">
+                <b>{{ o.nama }}</b>
+                <span
+                  >{{ o.nik }}{{ o.rekening ? ` | ${o.rekening}` : "" }}</span
+                >
+              </div>
+              <table class="lap-tabel">
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>SPK</th>
+                    <th>P (m)</th>
+                    <th>Pcs</th>
+                    <th>Tambah (m)</th>
+                    <th>Tali</th>
+                    <th>Tarif</th>
+                    <th>Upah</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(r, i) in o.baris" :key="r.Tanggal + r.Spk + i">
+                    <td>{{ formatTanggal(r.Tanggal) }}</td>
+                    <td>{{ r.Spk }}</td>
+                    <td class="tr">{{ angka(r.Panjang, 2) }}</td>
+                    <td class="tr">{{ angka(r.Qty) }}</td>
+                    <td class="tr">{{ angkaNol(r.TambahM) }}</td>
+                    <td class="tr">{{ angkaNol(r.TambahTali) }}</td>
+                    <td class="tr">{{ angka(r.Tarif, 2) }}</td>
+                    <td class="tr">{{ angka(r.Nilai) }}</td>
+                  </tr>
+                  <tr class="lap-sub">
+                    <td colspan="3">Jumlah upah jahit</td>
+                    <td class="tr">{{ angka(o.pcs) }}</td>
+                    <td colspan="3"></td>
+                    <td class="tr">{{ angka(o.upahJahit) }}</td>
+                  </tr>
+                  <tr v-for="l in o.tambahan" :key="l.label">
+                    <td colspan="7">{{ l.label }}</td>
+                    <td class="tr">{{ angka(l.nilai) }}</td>
+                  </tr>
+                  <tr class="lap-sub">
+                    <td colspan="7">Jumlah gaji</td>
+                    <td class="tr">{{ angka(o.bruto) }}</td>
+                  </tr>
+                  <tr v-for="p in o.potongan" :key="p.label">
+                    <td colspan="7">{{ p.label }}</td>
+                    <td class="tr">{{ angka(p.nilai) }}</td>
+                  </tr>
+                  <tr class="lap-total">
+                    <td colspan="7">Terima gaji</td>
+                    <td class="tr">{{ angka(o.netto) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </template>
       </div>
     </template>
@@ -638,6 +892,20 @@ const cetak = () => window.print();
 .lap-ringkas td {
   border: 1px solid #555;
   padding: 1px 6px;
+}
+.lap-rincian {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4mm;
+}
+.lap-orang {
+  break-inside: avoid;
+}
+.lap-orang-kepala {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 1mm;
+  font-size: 10px;
 }
 .tr {
   text-align: right;

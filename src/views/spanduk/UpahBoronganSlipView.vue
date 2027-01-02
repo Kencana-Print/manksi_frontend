@@ -45,7 +45,7 @@ const jumlahJenis = (
 
 // Susunan baris mengikuti sheet SLIP Excel:
 //  - Gaji = total bruto (untuk karyawan baru dikurangi subsidi, subsidi jadi baris sendiri)
-//  - Potongan Kantor = Salah Transfer + Cash + Kas + Lainnya
+//  - Potongan Kantor = Salah Transfer + Cash + Kas + Kas BS + Lainnya
 const susunSlip = (o: OrangPeriode, potongan: PotonganPeriode[]): Slip => {
   const baru = o.StatusKaryawan !== "LAMA";
   const bpjs = jumlahJenis(potongan, o.Nik, ["BPJS"]);
@@ -55,6 +55,7 @@ const susunSlip = (o: OrangPeriode, potongan: PotonganPeriode[]): Slip => {
     "SALAH_TRANSFER",
     "CASH",
     "KAS",
+    "KAS_BS",
     "LAINNYA",
   ]);
 

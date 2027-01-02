@@ -517,6 +517,7 @@ const angka = (v: number | string | null | undefined, desimal = 0) =>
     :id-periode="periodeCetak?.Id ?? 0"
     :nomor="periodeCetak?.Nomor ?? ''"
     :status="periodeCetak?.Status ?? ''"
+    :divisi="periodeCetak?.Divisi"
   />
 </template>
 

@@ -90,6 +90,7 @@ const kosongJenis = (): IsianJenis => ({
   SALAH_TRANSFER: "",
   CASH: "",
   KAS: "",
+  KAS_BS: "",
   KOPERASI: "",
   TABUNGAN: "",
   LAINNYA: "",
@@ -117,23 +118,48 @@ const round0 = (n: number) => Math.round(n);
 const detail = ref<DetailPeriode | null>(null);
 // Divisi periode baru (mode tambah); mode ubah memakai divisi periodenya
 const divisiBaru = ref<DivisiUpah>("CETAK");
-const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING"];
+const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING", "JAHIT"];
 // Tampilan mengikuti data yang ditampilkan, bukan pilihan, supaya tidak
 // tercampur saat pratinjau divisi lain masih dimuat
 const quiring = computed(() => detail.value?.Divisi === "QUIRING");
+const jahit = computed(() => detail.value?.Divisi === "JAHIT");
+const labelTotal = computed(() =>
+  quiring.value
+    ? "Total meter jemur"
+    : jahit.value
+      ? "Total pcs"
+      : "Total meter",
+);
+const jumlahBarisLhk = computed(() => {
+  const d = detail.value;
+  if (!d) return 0;
+  if (d.Divisi === "QUIRING") return d.BarisQuiring.length;
+  if (d.Divisi === "JAHIT") return d.BarisJahit.length;
+  return d.Baris.length;
+});
 // Sumber LHK menurut divisi: pilihan saat tambah, divisi periode saat ubah.
 // Cetak hanya menarik LHK yang sudah disetujui; LHK Quiring dan Koli tidak
 // punya status approval.
 const divisiAktif = computed<DivisiUpah>(
   () => detail.value?.Divisi ?? divisiBaru.value,
 );
-const namaLhk = computed(() =>
-  divisiAktif.value === "QUIRING" ? "LHK Quiring dan LHK Koli" : "LHK Cetak",
+const namaLhk = computed(
+  () =>
+    ({
+      CETAK: "LHK Cetak",
+      QUIRING: "LHK Quiring dan LHK Koli",
+      JAHIT: "LHK Jahit",
+      LIPAT: "LHK Lipat",
+    })[divisiAktif.value],
 );
-const sumberLhk = computed(() =>
-  divisiAktif.value === "QUIRING"
-    ? "LHK Quiring dan LHK Koli"
-    : "LHK Cetak yang sudah disetujui",
+const sumberLhk = computed(
+  () =>
+    ({
+      CETAK: "LHK Cetak yang sudah disetujui",
+      QUIRING: "LHK Quiring dan LHK Koli",
+      JAHIT: "LHK Jahit",
+      LIPAT: "LHK Lipat",
+    })[divisiAktif.value],
 );
 const peringatan = ref<string[]>([]);
 const tabAktif = ref<TabAktif>("gaji");
@@ -369,6 +395,9 @@ const totalNilaiBaris = computed(
 type KolomQuiring = "QtyOven" | "MJemuran" | "MPotong" | "QtyColly" | "Nilai";
 const totalQuiring = (k: KolomQuiring): number =>
   detail.value?.BarisQuiring.reduce((a, b) => a + b[k], 0) ?? 0;
+
+const totalJahit = (k: "Qty" | "Nilai"): number =>
+  detail.value?.BarisJahit.reduce((a, b) => a + b[k], 0) ?? 0;
 
 const rincianNilai = (b: BarisQuiring): string =>
   `Oven ${fmtRp(b.NilaiOven)} + jemuran ${fmtRp(b.NilaiJemuran)} + potong ` +
@@ -799,10 +828,10 @@ const tutupSetelahTambah = () => {
 
           <div class="ringkas">
             <div class="rg">
-              <span>{{ quiring ? "Total meter jemur" : "Total meter" }}</span
+              <span>{{ labelTotal }}</span
               ><b>{{ fmtDes(detail.TotalMeter) }}</b>
             </div>
-            <div v-if="!quiring" class="rg">
+            <div v-if="!quiring && !jahit" class="rg">
               <span>Pool bonus</span><b>{{ fmtRp(detail.BonusPool) }}</b>
             </div>
             <div class="rg">
@@ -994,9 +1023,7 @@ const tutupSetelahTambah = () => {
               :class="{ aktif: tabAktif === 'lhk' }"
               @click="tabAktif = 'lhk'"
             >
-              Rincian LHK ({{
-                quiring ? detail.BarisQuiring.length : detail.Baris.length
-              }})
+              Rincian LHK ({{ jumlahBarisLhk }})
             </button>
           </div>
 
@@ -1164,9 +1191,11 @@ const tutupSetelahTambah = () => {
                 <tr>
                   <th class="c-sm">Tanggal</th>
                   <th class="c-sm">Libur</th>
-                  <th class="c-num">{{ quiring ? "Meter jemur" : "Meter" }}</th>
+                  <th class="c-num">
+                    {{ quiring ? "Meter jemur" : jahit ? "Pcs" : "Meter" }}
+                  </th>
                   <th class="c-sm">Pengali</th>
-                  <th class="c-num">Pool</th>
+                  <th class="c-num">{{ jahit ? "Total upah" : "Pool" }}</th>
                   <th class="c-sm">Hadir</th>
                   <th class="c-num">Per orang</th>
                 </tr>
@@ -1194,7 +1223,11 @@ const tutupSetelahTambah = () => {
           </div>
 
           <!-- Rincian LHK -->
-          <div v-if="!quiring" v-show="tabAktif === 'lhk'" class="tbl-wrap">
+          <div
+            v-if="!quiring && !jahit"
+            v-show="tabAktif === 'lhk'"
+            class="tbl-wrap"
+          >
             <table class="gt gt-lhk">
               <thead>
                 <tr>
@@ -1254,7 +1287,7 @@ const tutupSetelahTambah = () => {
           </div>
 
           <!-- Rincian LHK Quiring -->
-          <div v-else v-show="tabAktif === 'lhk'" class="tbl-wrap">
+          <div v-else-if="quiring" v-show="tabAktif === 'lhk'" class="tbl-wrap">
             <table class="gt gt-lhk">
               <thead>
                 <tr>
@@ -1303,6 +1336,66 @@ const tutupSetelahTambah = () => {
                   <td class="tr fw">{{ fmtDes(totalQuiring("MPotong")) }}</td>
                   <td class="tr fw">{{ fmtDes(totalQuiring("QtyColly")) }}</td>
                   <td class="tr fw">{{ fmtRp(totalQuiring("Nilai")) }}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- Rincian LHK Jahit -->
+          <div v-else v-show="tabAktif === 'lhk'" class="tbl-wrap">
+            <table class="gt gt-lhk">
+              <thead>
+                <tr>
+                  <th class="c-sm">Tanggal</th>
+                  <th class="c-nama">Nama</th>
+                  <th class="c-lhk">SPK</th>
+                  <th class="c-num">Pcs</th>
+                  <th class="c-num">Panjang (m)</th>
+                  <th class="c-num">Tambah (m)</th>
+                  <th class="c-num">Tali</th>
+                  <th class="c-num">Pokok</th>
+                  <th class="c-num">Tambahan</th>
+                  <th class="c-num">Tali (Rp)</th>
+                  <th class="c-sm">Faktor</th>
+                  <th class="c-num">Tarif/pcs</th>
+                  <th class="c-num">Nilai</th>
+                  <th class="c-cat">Catatan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="detail.BarisJahit.length === 0">
+                  <td colspan="14" class="kosong">Belum ada rincian LHK.</td>
+                </tr>
+                <tr
+                  v-for="(b, i) in detail.BarisJahit"
+                  :key="`${b.Tanggal}|${b.Spk}|${b.Nik}|${i}`"
+                  :class="{ 'baris-masalah': b.Catatan }"
+                >
+                  <td class="tc">{{ formatTanggal(b.Tanggal) }}</td>
+                  <td>{{ b.Nama }}</td>
+                  <td>{{ b.Spk }}</td>
+                  <td class="tr">{{ fmtDes(b.Qty) }}</td>
+                  <td class="tr">{{ fmtDes(b.Panjang) }}</td>
+                  <td class="tr">{{ fmtDes(b.TambahM) }}</td>
+                  <td class="tr">{{ fmtDes(b.TambahTali) }}</td>
+                  <td class="tr">{{ fmtDes(b.TarifPokok) }}</td>
+                  <td class="tr">{{ fmtDes(b.TarifTambah) }}</td>
+                  <td class="tr">{{ fmtDes(b.TarifTali) }}</td>
+                  <td class="tc">{{ b.Faktor }}</td>
+                  <td class="tr">{{ fmtDes(b.Tarif) }}</td>
+                  <td class="tr">{{ fmtRp(b.Nilai) }}</td>
+                  <td class="c-cat" :title="b.Catatan ?? ''">
+                    {{ b.Catatan }}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot v-if="detail.BarisJahit.length > 0">
+                <tr>
+                  <td colspan="3" class="fw">Total</td>
+                  <td class="tr fw">{{ fmtDes(totalJahit("Qty")) }}</td>
+                  <td colspan="8"></td>
+                  <td class="tr fw">{{ fmtRp(totalJahit("Nilai")) }}</td>
                   <td></td>
                 </tr>
               </tfoot>
@@ -1371,6 +1464,7 @@ const tutupSetelahTambah = () => {
         :id-periode="idPeriode"
         :nomor="detail.Nomor"
         :status="detail.Status"
+        :divisi="detail.Divisi"
       />
     </template>
   </BaseForm>

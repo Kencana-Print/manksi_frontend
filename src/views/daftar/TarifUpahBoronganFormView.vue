@@ -15,8 +15,8 @@ import type {
 
 const toast = useToast();
 
-// Struktur tarif Jahit dan Lipat belum ada (upah per pcs)
-const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING"];
+// Struktur tarif Lipat belum ada
+const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING", "JAHIT"];
 
 // Quiring: tarif per hasil kerja (urutan sama dengan baris tabel)
 const JENIS_HASIL: { jenis: JenisHasil; label: string; satuan: string }[] = [
@@ -25,6 +25,28 @@ const JENIS_HASIL: { jenis: JenisHasil; label: string; satuan: string }[] = [
   { jenis: "POTONG_TAMBAHAN", label: "Potong tambahan", satuan: "Rp/m" },
   { jenis: "COLLY", label: "Colly", satuan: "Rp/pcs" },
 ];
+
+// Jahit: parameter di luar tabel pokok dan tambahan
+const JENIS_HASIL_JAHIT: {
+  jenis: JenisHasil;
+  label: string;
+  satuan: string;
+}[] = [
+  { jenis: "TALI", label: "Tali", satuan: "Rp/tali" },
+  {
+    jenis: "PANJANG_KURANG_1",
+    label: "Tarif pokok panjang di bawah 1 m",
+    satuan: "Rp/pcs",
+  },
+  {
+    jenis: "HARIAN_BARU",
+    label: "Upah harian karyawan baru",
+    satuan: "Rp/hari",
+  },
+];
+
+const daftarHasil = (divisi: DivisiUpah) =>
+  divisi === "JAHIT" ? JENIS_HASIL_JAHIT : JENIS_HASIL;
 
 // ── Model ──
 // Semua isian berupa teks supaya koma desimal dan titik ribuan bisa diketik
@@ -68,6 +90,11 @@ interface BarisHasil {
   jenis: JenisHasil;
   tarif: string;
 }
+interface BarisJahit {
+  k: number;
+  dari: string;
+  tarif: string;
+}
 
 interface FormState {
   id: number | null;
@@ -88,6 +115,8 @@ interface FormState {
   baru: BarisBaru[];
   premi: BarisPremi[];
   hasil: BarisHasil[];
+  pokok: BarisJahit[];
+  tambahan: BarisJahit[];
 }
 
 let urut = 0;
@@ -111,7 +140,9 @@ const defaultData = (divisi: DivisiUpah = "CETAK"): FormState => ({
   bonus: [],
   baru: [],
   premi: [],
-  hasil: JENIS_HASIL.map((j) => ({ jenis: j.jenis, tarif: "" })),
+  hasil: daftarHasil(divisi).map((j) => ({ jenis: j.jenis, tarif: "" })),
+  pokok: [],
+  tambahan: [],
 });
 
 // ── Angka ──
@@ -246,6 +277,8 @@ const OPSI_BULAN: OpsiAngka = { bulat: true, min: 1, max: 99 };
 const OPSI_PECAHAN: OpsiAngka = { max: 1 };
 const OPSI_TAHUN: OpsiAngka = { bulat: true, max: 99 };
 const OPSI_TARIF_HASIL: OpsiAngka = { ribuan: true, min: 0.01, max: 9999999 };
+const OPSI_METER_JAHIT: OpsiAngka = { min: 0.01, max: 999.99 };
+const OPSI_TARIF_JAHIT: OpsiAngka = { bulat: true, min: 1, max: 9999999 };
 
 // ── Server <-> form ──
 const dariServer = (d: TarifUpahDetail): FormState => ({
@@ -285,15 +318,26 @@ const dariServer = (d: TarifUpahDetail): FormState => ({
     tahunMulai: teks(r.TahunMulai),
     premi: teks(r.Premi),
   })),
-  hasil: JENIS_HASIL.map((j) => ({
+  hasil: daftarHasil(d.Divisi).map((j) => ({
     jenis: j.jenis,
     tarif: teks(d.Hasil.find((r) => r.Jenis === j.jenis)?.Tarif ?? null),
+  })),
+  pokok: d.Pokok.map((r) => ({
+    k: kunciBaru(),
+    dari: teks(r.Dari),
+    tarif: teks(r.Tarif),
+  })),
+  tambahan: d.Tambahan.map((r) => ({
+    k: kunciBaru(),
+    dari: teks(r.Dari),
+    tarif: teks(r.Tarif),
   })),
 });
 
 // Bagian yang tidak dipakai divisi dikirim kosong; server juga mengabaikannya
 const bangunPayload = (f: FormState): TarifUpahPayload => {
   const cetak = f.divisi === "CETAK";
+  const jahit = f.divisi === "JAHIT";
   return {
     divisi: f.divisi,
     berlakuMulai: f.berlakuMulai,
@@ -338,6 +382,18 @@ const bangunPayload = (f: FormState): TarifUpahPayload => {
           jenis: r.jenis,
           tarif: bacaAngka(r.tarif, { ribuan: true }),
         })),
+    pokok: jahit
+      ? f.pokok.map((r) => ({
+          dari: bacaAngka(r.dari),
+          tarif: bacaAngka(r.tarif, { bulat: true }),
+        }))
+      : [],
+    tambahan: jahit
+      ? f.tambahan.map((r) => ({
+          dari: bacaAngka(r.dari),
+          tarif: bacaAngka(r.tarif, { bulat: true }),
+        }))
+      : [],
   };
 };
 
@@ -380,6 +436,8 @@ const {
 // Versi baru dimulai dari salinan versi terbaru divisi yang dipilih; yang
 // diubah hanya angka yang memang berubah. Divisi tanpa versi mulai dari kosong.
 const cetak = computed(() => formData.value.divisi === "CETAK");
+const jahit = computed(() => formData.value.divisi === "JAHIT");
+const defHasil = computed(() => daftarHasil(formData.value.divisi));
 
 const kelompokAktif = computed(() =>
   KELOMPOK_PARAM.map((g) => ({
@@ -394,7 +452,8 @@ const paramAktif = computed(() => kelompokAktif.value.flatMap((g) => g.items));
 watch(
   () => formData.value.divisi,
   (d) => {
-    tabAktif.value = d === "CETAK" ? "plangkan" : "hasil";
+    tabAktif.value =
+      d === "CETAK" ? "plangkan" : d === "JAHIT" ? "pokok" : "hasil";
   },
   { immediate: true },
 );
@@ -451,6 +510,10 @@ const tambahPremi = () => {
   formData.value.premi.push({ k: kunciBaru(), tahunMulai: "", premi: "" });
 };
 
+const tambahJahit = (list: BarisJahit[]) => {
+  list.push({ k: kunciBaru(), dari: "", tarif: "" });
+};
+
 const hapusBaris = <T extends { k: number }>(list: T[], baris: T) => {
   const i = list.findIndex((r) => r.k === baris.k);
   if (i >= 0) list.splice(i, 1);
@@ -493,7 +556,22 @@ const cariMasalah = (): string | null => {
   } else {
     const h = f.hasil.findIndex((r) => !angkaOk(r.tarif, OPSI_TARIF_HASIL));
     if (h >= 0) {
-      return `Tarif ${JENIS_HASIL[h]?.label ?? "hasil kerja"} belum valid.`;
+      return `Tarif ${defHasil.value[h]?.label ?? "hasil kerja"} belum valid.`;
+    }
+    if (f.divisi === "JAHIT") {
+      const tabel: [string, BarisJahit[]][] = [
+        ["Tarif pokok", f.pokok],
+        ["Tarif jahit tambahan", f.tambahan],
+      ];
+      for (const [nama, baris] of tabel) {
+        if (baris.length === 0) return `${nama} belum diisi.`;
+        const b = baris.findIndex(
+          (r) =>
+            !angkaOk(r.dari, OPSI_METER_JAHIT) ||
+            !angkaOk(r.tarif, OPSI_TARIF_JAHIT),
+        );
+        if (b >= 0) return `${nama} baris ${b + 1} belum valid.`;
+      }
     }
   }
 
@@ -634,8 +712,28 @@ const judul = computed(() =>
               >{{ formData.baru.length }}</v-chip
             >
           </v-tab>
+          <v-tab v-if="jahit" value="pokok" class="tab-item">
+            Pokok
+            <v-chip
+              size="x-small"
+              color="blue-grey"
+              variant="flat"
+              class="ml-1"
+              >{{ formData.pokok.length }}</v-chip
+            >
+          </v-tab>
+          <v-tab v-if="jahit" value="tambahan" class="tab-item">
+            Tambahan
+            <v-chip
+              size="x-small"
+              color="blue-grey"
+              variant="flat"
+              class="ml-1"
+              >{{ formData.tambahan.length }}</v-chip
+            >
+          </v-tab>
           <v-tab v-if="!cetak" value="hasil" class="tab-item">
-            Hasil Kerja
+            {{ jahit ? "Tali dan Lainnya" : "Hasil Kerja" }}
           </v-tab>
           <v-tab value="premi" class="tab-item">
             Premi
@@ -876,12 +974,159 @@ const judul = computed(() =>
             </div>
           </v-tabs-window-item>
 
-          <!-- ── Hasil kerja (Quiring) ── -->
-          <v-tabs-window-item v-if="!cetak" value="hasil" class="tab-pane">
+          <!-- ── Tarif pokok Jahit ── -->
+          <v-tabs-window-item v-if="jahit" value="pokok" class="tab-pane">
             <div class="tbl-hdr">
-              <span>Tarif per hasil kerja Quiring</span>
+              <span>Tarif pokok per pcs menurut panjang SPK</span>
+              <button
+                type="button"
+                class="btn-add"
+                @click="tambahJahit(formData.pokok)"
+              >
+                <IconPlus :size="12" /> Tambah Baris
+              </button>
             </div>
             <div class="tab-info">
+              Panjang SPK 1 m ke atas harus sama persis dengan salah satu baris
+              di sini; panjang yang tidak ada di tabel tidak dibayar dan muncul
+              sebagai peringatan. Panjang di bawah 1 m memakai tarif di tab Tali
+              dan Lainnya. Tarif bilangan bulat rupiah.
+            </div>
+            <div class="tbl-wrap">
+              <table class="gt">
+                <thead>
+                  <tr>
+                    <th class="w-40">#</th>
+                    <th class="w-140">Panjang (m)</th>
+                    <th class="w-140">Tarif (Rp/pcs)</th>
+                    <th class="w-40" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(r, i) in formData.pokok" :key="r.k">
+                    <td class="tc">{{ i + 1 }}</td>
+                    <td>
+                      <input
+                        v-model="r.dari"
+                        v-select-on-focus
+                        inputmode="decimal"
+                        class="cell tr"
+                        :class="{ bad: !angkaOk(r.dari, OPSI_METER_JAHIT) }"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        v-model="r.tarif"
+                        v-select-on-focus
+                        inputmode="numeric"
+                        class="cell tr"
+                        :class="{ bad: !angkaOk(r.tarif, OPSI_TARIF_JAHIT) }"
+                      />
+                    </td>
+                    <td class="tc">
+                      <button
+                        type="button"
+                        class="btn-del"
+                        title="Hapus baris"
+                        @click="hapusBaris(formData.pokok, r)"
+                      >
+                        <IconTrash :size="13" />
+                      </button>
+                    </td>
+                  </tr>
+                  <tr v-if="formData.pokok.length === 0">
+                    <td colspan="4" class="kosong">Belum ada tarif pokok.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </v-tabs-window-item>
+
+          <!-- ── Tarif jahit tambahan ── -->
+          <v-tabs-window-item v-if="jahit" value="tambahan" class="tab-pane">
+            <div class="tbl-hdr">
+              <span>Tarif jahit tambahan per pcs menurut meter</span>
+              <button
+                type="button"
+                class="btn-add"
+                @click="tambahJahit(formData.tambahan)"
+              >
+                <IconPlus :size="12" /> Tambah Baris
+              </button>
+            </div>
+            <div class="tab-info">
+              Dipakai baris terbesar yang tidak melebihi meter tambahan di LHK
+              (tambahan 4,2 m memakai baris 4). Meter tambahan 0 = tanpa tarif
+              tambahan. Tarif bilangan bulat rupiah.
+            </div>
+            <div class="tbl-wrap">
+              <table class="gt">
+                <thead>
+                  <tr>
+                    <th class="w-40">#</th>
+                    <th class="w-140">Mulai dari (m)</th>
+                    <th class="w-140">Tarif (Rp/pcs)</th>
+                    <th class="w-40" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(r, i) in formData.tambahan" :key="r.k">
+                    <td class="tc">{{ i + 1 }}</td>
+                    <td>
+                      <input
+                        v-model="r.dari"
+                        v-select-on-focus
+                        inputmode="decimal"
+                        class="cell tr"
+                        :class="{ bad: !angkaOk(r.dari, OPSI_METER_JAHIT) }"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        v-model="r.tarif"
+                        v-select-on-focus
+                        inputmode="numeric"
+                        class="cell tr"
+                        :class="{ bad: !angkaOk(r.tarif, OPSI_TARIF_JAHIT) }"
+                      />
+                    </td>
+                    <td class="tc">
+                      <button
+                        type="button"
+                        class="btn-del"
+                        title="Hapus baris"
+                        @click="hapusBaris(formData.tambahan, r)"
+                      >
+                        <IconTrash :size="13" />
+                      </button>
+                    </td>
+                  </tr>
+                  <tr v-if="formData.tambahan.length === 0">
+                    <td colspan="4" class="kosong">
+                      Belum ada tarif jahit tambahan.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </v-tabs-window-item>
+
+          <!-- ── Hasil kerja (Quiring dan Jahit) ── -->
+          <v-tabs-window-item v-if="!cetak" value="hasil" class="tab-pane">
+            <div class="tbl-hdr">
+              <span>{{
+                jahit
+                  ? "Tarif tali dan parameter Jahit"
+                  : "Tarif per hasil kerja Quiring"
+              }}</span>
+            </div>
+            <div v-if="jahit" class="tab-info">
+              Tarif per pcs = tarif pokok + tarif tambahan + jumlah tali x tarif
+              tali. Upah tiap orang = pcs yang dia kerjakan x tarif per pcs,
+              tanpa pool. Upah harian karyawan baru baru disimpan sebagai
+              parameter; hitungannya belum dipakai.
+            </div>
+            <div v-else class="tab-info">
               Nilai tiap baris LHK = oven x tarif oven + meter jemuran x tarif
               jemuran + meter potong tambahan x tarif potong + colly x tarif
               colly. Jumlah colly diambil dari LHK Koli. Pool harian dibagi rata
@@ -898,7 +1143,7 @@ const judul = computed(() =>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(j, i) in JENIS_HASIL" :key="j.jenis">
+                  <tr v-for="(j, i) in defHasil" :key="j.jenis">
                     <td class="tc">{{ i + 1 }}</td>
                     <td>{{ j.label }}</td>
                     <td class="tc">{{ j.satuan }}</td>

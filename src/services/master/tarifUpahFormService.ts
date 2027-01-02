@@ -37,8 +37,21 @@ export interface TarifPremi {
   Premi: number;
 }
 
-/** Jenis hasil kerja Quiring yang bertarif. */
-export type JenisHasil = "OVEN" | "JEMURAN" | "POTONG_TAMBAHAN" | "COLLY";
+/** Jenis hasil kerja yang bertarif: Quiring (empat pertama) dan Jahit (tiga terakhir). */
+export type JenisHasil =
+  | "OVEN"
+  | "JEMURAN"
+  | "POTONG_TAMBAHAN"
+  | "COLLY"
+  | "TALI"
+  | "PANJANG_KURANG_1"
+  | "HARIAN_BARU";
+
+/** Baris tabel tarif Jahit: mulai dari meter tertentu */
+export interface TarifJahit {
+  Dari: number;
+  Tarif: number;
+}
 
 export interface TarifHasil {
   Jenis: JenisHasil;
@@ -65,8 +78,12 @@ export interface TarifUpahDetail {
   Bonus: TarifBonus[];
   Status: TarifStatus[];
   Premi: TarifPremi[];
-  /** Hanya Quiring; kosong untuk Cetak */
+  /** Quiring dan Jahit; kosong untuk Cetak */
   Hasil: TarifHasil[];
+  /** Hanya Jahit: tarif pokok menurut panjang SPK */
+  Pokok: TarifJahit[];
+  /** Hanya Jahit: tarif jahit tambahan menurut meter */
+  Tambahan: TarifJahit[];
 }
 
 export interface TarifUpahPayload {
@@ -92,6 +109,8 @@ export interface TarifUpahPayload {
   }[];
   premi: { tahunMulai: number; premi: number }[];
   hasil: { jenis: JenisHasil; tarif: number }[];
+  pokok: { dari: number; tarif: number }[];
+  tambahan: { dari: number; tarif: number }[];
 }
 
 export const muat = async (id: number): Promise<TarifUpahDetail> => {

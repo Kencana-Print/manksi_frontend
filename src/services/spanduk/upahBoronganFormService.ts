@@ -20,6 +20,7 @@ export const JENIS_POTONGAN = [
   "SALAH_TRANSFER",
   "CASH",
   "KAS",
+  "KAS_BS",
   "KOPERASI",
   "TABUNGAN",
   "LAINNYA",
@@ -32,6 +33,7 @@ export const LABEL_JENIS: Record<JenisPotongan, string> = {
   SALAH_TRANSFER: "Salah Transfer",
   CASH: "Cash",
   KAS: "Kas",
+  KAS_BS: "Kas BS",
   KOPERASI: "Koperasi",
   TABUNGAN: "Tabungan",
   LAINNYA: "Lainnya",
@@ -127,6 +129,27 @@ export interface BarisQuiring {
   Catatan: string | null;
 }
 
+/** Satu baris per tanggal, SPK, dan orang (upah per pcs) */
+export interface BarisJahit {
+  Tanggal: string;
+  Lhk: string;
+  Spk: string;
+  Nik: string;
+  Nama: string;
+  Qty: number;
+  Panjang: number;
+  Lebar: number;
+  TambahM: number;
+  TambahTali: number;
+  TarifPokok: number;
+  TarifTambah: number;
+  TarifTali: number;
+  Faktor: number;
+  Tarif: number;
+  Nilai: number;
+  Catatan: string | null;
+}
+
 export interface DetailPeriode {
   Id: number;
   Nomor: string;
@@ -158,6 +181,8 @@ export interface DetailPeriode {
   Baris: BarisPeriode[];
   /** Diisi untuk divisi Quiring (Baris kosong), sebaliknya untuk Cetak */
   BarisQuiring: BarisQuiring[];
+  /** Diisi untuk divisi Jahit */
+  BarisJahit: BarisJahit[];
 }
 
 export interface PeriodePayload {
