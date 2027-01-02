@@ -1942,6 +1942,99 @@ const router = createRouter({
         requiresAuth: true,
       },
     },
+    {
+      path: "/spanduk/insentif-spv",
+      name: "InsentifSpvBrowse",
+      component: () => import("@/views/spanduk/InsentifSpvView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2004",
+        title: "Insentif SPV",
+      },
+    },
+    {
+      path: "/spanduk/insentif-spv/create",
+      name: "InsentifSpvCreate",
+      component: () => import("@/views/spanduk/InsentifSpvFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2004",
+        title: "Tambah Insentif SPV",
+        browseRoute: "InsentifSpvBrowse",
+      },
+    },
+    {
+      path: "/spanduk/insentif-spv/edit/:kode",
+      name: "InsentifSpvEdit",
+      component: () => import("@/views/spanduk/InsentifSpvFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2004",
+        title: "Ubah Insentif SPV",
+        browseRoute: "InsentifSpvBrowse",
+      },
+    },
+    {
+      path: "/spanduk/insentif-spv/cetak/:kode",
+      name: "InsentifSpvLaporan",
+      component: () => import("@/views/spanduk/InsentifSpvLaporanView.vue"),
+      meta: {
+        title: "Cetak Insentif SPV",
+        layout: "BlankLayout",
+        requiresAuth: true,
+      },
+    },
+    {
+      path: "/spanduk/pengajuan-gaji-borongan",
+      name: "PengajuanGajiBoronganBrowse",
+      component: () => import("@/views/spanduk/PengajuanGajiBoronganView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2005",
+        title: "Pengajuan Gaji Borongan",
+      },
+    },
+    {
+      path: "/spanduk/pengajuan-gaji-borongan/create",
+      name: "PengajuanGajiBoronganCreate",
+      component: () =>
+        import("@/views/spanduk/PengajuanGajiBoronganFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2005",
+        title: "Tambah Pengajuan Gaji Borongan",
+        browseRoute: "PengajuanGajiBoronganBrowse",
+      },
+    },
+    {
+      path: "/spanduk/pengajuan-gaji-borongan/edit/:kode",
+      name: "PengajuanGajiBoronganEdit",
+      component: () =>
+        import("@/views/spanduk/PengajuanGajiBoronganFormView.vue"),
+      meta: {
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2005",
+        title: "Ubah Pengajuan Gaji Borongan",
+        browseRoute: "PengajuanGajiBoronganBrowse",
+      },
+    },
+    {
+      path: "/spanduk/pengajuan-gaji-borongan/cetak/:kode",
+      name: "PengajuanGajiBoronganLaporan",
+      component: () =>
+        import("@/views/spanduk/PengajuanGajiBoronganLaporanView.vue"),
+      meta: {
+        title: "Cetak Pengajuan Gaji Borongan",
+        layout: "BlankLayout",
+        requiresAuth: true,
+      },
+    },
     // {
     //   path: "/spanduk/mutasi-produksi",
     //   name: "SpandukMutasiProduksi",

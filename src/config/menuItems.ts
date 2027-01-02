@@ -43,6 +43,8 @@ import {
   IconFileAnalytics,
   IconClipboardText,
   IconCash,
+  IconReportMoney,
+  IconAward,
   IconBuildingBank,
   IconScissors,
   IconShieldCheck,
@@ -663,6 +665,18 @@ export const createMenuItems = (): NavItem[] => {
           to: "/spanduk/upah-borongan",
           icon: IconCash,
           menuId: 2003,
+        },
+        {
+          title: "Pengajuan Gaji Borongan",
+          to: "/spanduk/pengajuan-gaji-borongan",
+          icon: IconReportMoney,
+          menuId: 2005,
+        },
+        {
+          title: "Insentif SPV",
+          to: "/spanduk/insentif-spv",
+          icon: IconAward,
+          menuId: 2004,
         },
         {
           title: "Cetak BAST MAP",
