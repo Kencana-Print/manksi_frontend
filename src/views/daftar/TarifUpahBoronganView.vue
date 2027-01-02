@@ -250,7 +250,7 @@ const exportDetail = async () => {
         ),
       );
       d.Premi.forEach((p) =>
-        tambah("Premi", `Mulai tahun ke-${p.TahunMulai} (Rp/hari)`, p.Premi),
+        tambah("Premi", `Mulai tahun ke-${p.TahunMulai} (Rp/periode)`, p.Premi),
       );
     });
 

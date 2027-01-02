@@ -796,7 +796,7 @@ const judul = computed(() =>
           <!-- ── Premi ── -->
           <v-tabs-window-item value="premi" class="tab-pane">
             <div class="tbl-hdr">
-              <span>Premi harian menurut masa kerja</span>
+              <span>Premi per periode menurut masa kerja</span>
               <button type="button" class="btn-add" @click="tambahPremi">
                 <IconPlus :size="12" /> Tambah Baris
               </button>
@@ -811,7 +811,7 @@ const judul = computed(() =>
                   <tr>
                     <th class="w-40">#</th>
                     <th class="w-140">Mulai Tahun Ke</th>
-                    <th class="w-140">Premi (Rp/hari)</th>
+                    <th class="w-140">Premi (Rp/periode)</th>
                     <th class="w-40" />
                   </tr>
                 </thead>
