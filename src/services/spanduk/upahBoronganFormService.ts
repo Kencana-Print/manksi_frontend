@@ -108,6 +108,25 @@ export interface BarisPeriode {
   Catatan: string | null;
 }
 
+/** Satu baris per tanggal dan SPK (LHK Quiring + LHK Koli) */
+export interface BarisQuiring {
+  Tanggal: string;
+  Spk: string;
+  LhkQuiring: string;
+  LhkKoli: string;
+  Panjang: number;
+  QtyOven: number;
+  MJemuran: number;
+  MPotong: number;
+  QtyColly: number;
+  NilaiOven: number;
+  NilaiJemuran: number;
+  NilaiPotong: number;
+  NilaiColly: number;
+  Nilai: number;
+  Catatan: string | null;
+}
+
 export interface DetailPeriode {
   Id: number;
   Nomor: string;
@@ -137,6 +156,8 @@ export interface DetailPeriode {
   Potongan: PotonganPeriode[];
   Hari: HariPeriode[];
   Baris: BarisPeriode[];
+  /** Diisi untuk divisi Quiring (Baris kosong), sebaliknya untuk Cetak */
+  BarisQuiring: BarisQuiring[];
 }
 
 export interface PeriodePayload {

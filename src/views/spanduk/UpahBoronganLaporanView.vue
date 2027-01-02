@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import * as formSvc from "@/services/spanduk/upahBoronganFormService";
 import type {
   BarisPeriode,
+  BarisQuiring,
   DetailPeriode,
   HariPeriode,
   OrangPeriode,
@@ -18,6 +19,22 @@ interface BlokHari {
   baris: BarisPeriode[];
   meter: number;
 }
+
+interface BlokHariQuiring {
+  hari: HariPeriode;
+  baris: BarisQuiring[];
+}
+
+type KolomQuiring =
+  | "QtyOven"
+  | "MJemuran"
+  | "QtyColly"
+  | "MPotong"
+  | "NilaiOven"
+  | "NilaiJemuran"
+  | "NilaiColly"
+  | "NilaiPotong"
+  | "Nilai";
 
 interface BarisRekap {
   nik: string;
@@ -112,6 +129,31 @@ const totalPool = computed(() =>
   jumlah(blokHari.value.map((b) => Number(b.hari.Pool))),
 );
 
+// ── Laporan harian Quiring (sheet FROM GAJI PRODUKSI TO PUSAT) ──
+
+const quiring = computed(() => detail.value?.Divisi === "QUIRING");
+
+const blokHariQuiring = computed<BlokHariQuiring[]>(() => {
+  const d = detail.value;
+  if (!d) {
+    return [];
+  }
+  return d.Hari.map((hari) => ({
+    hari,
+    baris: d.BarisQuiring.filter((b) => b.Tanggal === hari.Tanggal),
+  })).filter((b) => b.baris.length > 0);
+});
+
+const jumlahQuiring = (baris: BarisQuiring[], k: KolomQuiring): number =>
+  jumlah(baris.map((b) => Number(b[k])));
+
+const totalQuiring = (k: KolomQuiring): number =>
+  jumlahQuiring(detail.value?.BarisQuiring ?? [], k);
+
+const totalPoolQuiring = computed(() =>
+  jumlah(blokHariQuiring.value.map((b) => Number(b.hari.Pool))),
+);
+
 const ringkasan = computed(() => {
   const d = detail.value;
   if (!d) {
@@ -123,7 +165,14 @@ const ringkasan = computed(() => {
       label: "Upah borong (termasuk sisa)",
       nilai: jumlah(o.map((x) => Number(x.UpahBorong) + Number(x.UpahSisa))),
     },
-    { label: "Bonus target", nilai: jumlah(o.map((x) => Number(x.Bonus))) },
+    ...(d.Divisi === "QUIRING"
+      ? []
+      : [
+          {
+            label: "Bonus target",
+            nilai: jumlah(o.map((x) => Number(x.Bonus))),
+          },
+        ]),
     { label: "Upah lembur", nilai: jumlah(o.map((x) => Number(x.UpahLembur))) },
     { label: "Uang makan", nilai: jumlah(o.map((x) => Number(x.UangMakan))) },
     { label: "Premi hadir", nilai: jumlah(o.map((x) => Number(x.Premi))) },
@@ -196,7 +245,11 @@ const muat = async () => {
       return;
     }
     const d = await formSvc.getById(Number(route.params.kode) || 0);
-    if (d.Orang.length === 0 && d.Baris.length === 0) {
+    if (
+      d.Orang.length === 0 &&
+      d.Baris.length === 0 &&
+      d.BarisQuiring.length === 0
+    ) {
       pesan.value = `Periode ${d.Nomor} belum dihitung, belum ada yang bisa dicetak.`;
       return;
     }
@@ -246,7 +299,96 @@ const cetak = () => window.print();
 
         <!-- LAPORAN HARIAN -->
         <template v-if="jenis === 'harian'">
-          <table class="lap-tabel">
+          <table v-if="quiring" class="lap-tabel">
+            <thead>
+              <tr>
+                <th rowspan="2">Hari</th>
+                <th rowspan="2">Tanggal</th>
+                <th rowspan="2">SPK</th>
+                <th rowspan="2">Panjang</th>
+                <th colspan="4">Hasil kerja</th>
+                <th colspan="4">Upah (Rp)</th>
+                <th rowspan="2">Upah</th>
+              </tr>
+              <tr>
+                <th>Oven</th>
+                <th>Jemur</th>
+                <th>Colly</th>
+                <th>Potong tambah</th>
+                <th>Oven</th>
+                <th>Jemur</th>
+                <th>Colly</th>
+                <th>Potong tambah</th>
+              </tr>
+            </thead>
+            <tbody v-for="b in blokHariQuiring" :key="b.hari.Tanggal">
+              <tr v-for="(r, i) in b.baris" :key="r.Spk + i">
+                <td>{{ i === 0 ? namaHari(b.hari.Tanggal) : "" }}</td>
+                <td>{{ i === 0 ? formatTanggal(b.hari.Tanggal) : "" }}</td>
+                <td>{{ r.Spk }}</td>
+                <td class="tr">{{ angka(r.Panjang, 2) }}</td>
+                <td class="tr">{{ angkaNol(r.QtyOven) }}</td>
+                <td class="tr">{{ angkaNol(r.MJemuran) }}</td>
+                <td class="tr">{{ angkaNol(r.QtyColly) }}</td>
+                <td class="tr">{{ angkaNol(r.MPotong) }}</td>
+                <td class="tr">{{ angkaNol(r.NilaiOven) }}</td>
+                <td class="tr">{{ angkaNol(r.NilaiJemuran) }}</td>
+                <td class="tr">{{ angkaNol(r.NilaiColly) }}</td>
+                <td class="tr">{{ angkaNol(r.NilaiPotong) }}</td>
+                <td class="tr">{{ angka(r.Nilai) }}</td>
+              </tr>
+              <tr class="lap-sub">
+                <td colspan="4">
+                  Jumlah {{ namaHari(b.hari.Tanggal) }}
+                  {{ formatTanggal(b.hari.Tanggal) }} | Pengali
+                  {{ angka(b.hari.Pengali, 2) }} | Hadir
+                  {{ angka(b.hari.JmlHadir) }} | Per orang
+                  {{ angka(b.hari.PerOrang, 2) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "QtyOven")) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "MJemuran")) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "QtyColly")) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "MPotong")) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "NilaiOven")) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "NilaiJemuran")) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "NilaiColly")) }}
+                </td>
+                <td class="tr">
+                  {{ angkaNol(jumlahQuiring(b.baris, "NilaiPotong")) }}
+                </td>
+                <td class="tr">{{ angka(b.hari.Pool) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="lap-total">
+                <td colspan="4">JUMLAH TOTAL</td>
+                <td class="tr">{{ angkaNol(totalQuiring("QtyOven")) }}</td>
+                <td class="tr">{{ angkaNol(totalQuiring("MJemuran")) }}</td>
+                <td class="tr">{{ angkaNol(totalQuiring("QtyColly")) }}</td>
+                <td class="tr">{{ angkaNol(totalQuiring("MPotong")) }}</td>
+                <td class="tr">{{ angkaNol(totalQuiring("NilaiOven")) }}</td>
+                <td class="tr">{{ angkaNol(totalQuiring("NilaiJemuran")) }}</td>
+                <td class="tr">{{ angkaNol(totalQuiring("NilaiColly")) }}</td>
+                <td class="tr">{{ angkaNol(totalQuiring("NilaiPotong")) }}</td>
+                <td class="tr">{{ angka(totalPoolQuiring) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+
+          <table v-else class="lap-tabel">
             <thead>
               <tr>
                 <th>Hari</th>

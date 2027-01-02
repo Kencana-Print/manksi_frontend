@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, onMounted, nextTick, watch } from "vue";
 import { useToast } from "vue-toastification";
 import { IconCoin, IconPlus, IconTrash } from "@tabler/icons-vue";
 import BaseForm from "@/components/BaseForm.vue";
@@ -7,6 +7,7 @@ import { useForm } from "@/composables/useForm";
 import * as formSvc from "@/services/master/tarifUpahFormService";
 import type {
   DivisiUpah,
+  JenisHasil,
   StatusKaryawanBaru,
   TarifUpahDetail,
   TarifUpahPayload,
@@ -14,8 +15,16 @@ import type {
 
 const toast = useToast();
 
-// Struktur tarif divisi lain belum ada (upah per pcs); saat ini hanya Cetak
-const DIVISI: DivisiUpah = "CETAK";
+// Struktur tarif Jahit dan Lipat belum ada (upah per pcs)
+const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING"];
+
+// Quiring: tarif per hasil kerja (urutan sama dengan baris tabel)
+const JENIS_HASIL: { jenis: JenisHasil; label: string; satuan: string }[] = [
+  { jenis: "OVEN", label: "Oven + potong", satuan: "Rp/pcs" },
+  { jenis: "JEMURAN", label: "Jemuran", satuan: "Rp/m" },
+  { jenis: "POTONG_TAMBAHAN", label: "Potong tambahan", satuan: "Rp/m" },
+  { jenis: "COLLY", label: "Colly", satuan: "Rp/pcs" },
+];
 
 // ── Model ──
 // Semua isian berupa teks supaya koma desimal dan titik ribuan bisa diketik
@@ -55,6 +64,11 @@ type KunciParam =
   | "ambangPendekM"
   | "pengaliPoolLibur";
 
+interface BarisHasil {
+  jenis: JenisHasil;
+  tarif: string;
+}
+
 interface FormState {
   id: number | null;
   divisi: DivisiUpah;
@@ -73,14 +87,15 @@ interface FormState {
   bonus: BarisBonus[];
   baru: BarisBaru[];
   premi: BarisPremi[];
+  hasil: BarisHasil[];
 }
 
 let urut = 0;
 const kunciBaru = (): number => ++urut;
 
-const defaultData = (): FormState => ({
+const defaultData = (divisi: DivisiUpah = "CETAK"): FormState => ({
   id: null,
-  divisi: DIVISI,
+  divisi,
   berlakuMulai: "",
   keterangan: "",
   lemburPerJam: "",
@@ -96,6 +111,7 @@ const defaultData = (): FormState => ({
   bonus: [],
   baru: [],
   premi: [],
+  hasil: JENIS_HASIL.map((j) => ({ jenis: j.jenis, tarif: "" })),
 });
 
 // ── Angka ──
@@ -137,6 +153,8 @@ interface DefParam {
   label: string;
   satuan: string;
   opsi: OpsiAngka;
+  /** kosong = semua divisi */
+  divisi?: DivisiUpah[];
 }
 
 const KELOMPOK_PARAM: { judul: string; items: DefParam[] }[] = [
@@ -176,7 +194,7 @@ const KELOMPOK_PARAM: { judul: string; items: DefParam[] }[] = [
         key: "minHadirPremi",
         label: "Min. hadir",
         satuan: "hari",
-        opsi: { bulat: true, min: 1, max: 7 },
+        opsi: { bulat: true, min: 0, max: 31 },
       },
     ],
   },
@@ -188,6 +206,7 @@ const KELOMPOK_PARAM: { judul: string; items: DefParam[] }[] = [
         label: "Target",
         satuan: "m/periode",
         opsi: { ribuan: true, min: 1 },
+        divisi: ["CETAK"],
       },
     ],
   },
@@ -199,12 +218,14 @@ const KELOMPOK_PARAM: { judul: string; items: DefParam[] }[] = [
         label: "Faktor pendek",
         satuan: "x",
         opsi: { min: 1, max: 99.99 },
+        divisi: ["CETAK"],
       },
       {
         key: "ambangPendekM",
         label: "Batas pendek",
         satuan: "m",
         opsi: { ribuan: true },
+        divisi: ["CETAK"],
       },
       {
         key: "pengaliPoolLibur",
@@ -216,8 +237,6 @@ const KELOMPOK_PARAM: { judul: string; items: DefParam[] }[] = [
   },
 ];
 
-const SEMUA_PARAM: DefParam[] = KELOMPOK_PARAM.flatMap((g) => g.items);
-
 // ── Opsi angka per kolom tabel ──
 const OPSI_PLANGKAN_JUMLAH: OpsiAngka = { bulat: true, min: 1, max: 99 };
 const OPSI_PLANGKAN_LEBAR: OpsiAngka = { min: 0.01, max: 99.99 };
@@ -226,6 +245,7 @@ const OPSI_METER: OpsiAngka = { ribuan: true };
 const OPSI_BULAN: OpsiAngka = { bulat: true, min: 1, max: 99 };
 const OPSI_PECAHAN: OpsiAngka = { max: 1 };
 const OPSI_TAHUN: OpsiAngka = { bulat: true, max: 99 };
+const OPSI_TARIF_HASIL: OpsiAngka = { ribuan: true, min: 0.01, max: 9999999 };
 
 // ── Server <-> form ──
 const dariServer = (d: TarifUpahDetail): FormState => ({
@@ -265,41 +285,61 @@ const dariServer = (d: TarifUpahDetail): FormState => ({
     tahunMulai: teks(r.TahunMulai),
     premi: teks(r.Premi),
   })),
+  hasil: JENIS_HASIL.map((j) => ({
+    jenis: j.jenis,
+    tarif: teks(d.Hasil.find((r) => r.Jenis === j.jenis)?.Tarif ?? null),
+  })),
 });
 
-const bangunPayload = (f: FormState): TarifUpahPayload => ({
-  divisi: f.divisi,
-  berlakuMulai: f.berlakuMulai,
-  keterangan: f.keterangan.trim(),
-  lemburPerJam: bacaAngka(f.lemburPerJam, { ribuan: true }),
-  lemburPengaliLibur: bacaAngka(f.lemburPengaliLibur),
-  uangMakan: bacaAngka(f.uangMakan, { ribuan: true }),
-  minJamLemburMakan: bacaAngka(f.minJamLemburMakan, { bulat: true }),
-  minHadirPremi: bacaAngka(f.minHadirPremi, { bulat: true }),
-  targetM: bacaAngka(f.targetM, { ribuan: true }),
-  faktorPendek: bacaAngka(f.faktorPendek),
-  ambangPendekM: bacaAngka(f.ambangPendekM, { ribuan: true }),
-  pengaliPoolLibur: bacaAngka(f.pengaliPoolLibur),
-  plangkan: f.plangkan.map((r) => ({
-    jumlah: bacaAngka(r.jumlah, { bulat: true }),
-    lebar: bacaAngka(r.lebar),
-    tarif: bacaAngka(r.tarif, { ribuan: true }),
-  })),
-  bonus: f.bonus.map((r) => ({
-    dariM: bacaAngka(r.dariM, { ribuan: true }),
-    tarif: bacaAngka(r.tarif, { ribuan: true }),
-  })),
-  status: f.baru.map((r) => ({
-    status: r.status,
-    bulan: bacaAngka(r.bulan, { bulat: true }),
-    tarif: bacaAngka(r.tarif),
-    subsidi: bacaAngka(r.subsidi),
-  })),
-  premi: f.premi.map((r) => ({
-    tahunMulai: bacaAngka(r.tahunMulai, { bulat: true }),
-    premi: bacaAngka(r.premi, { ribuan: true }),
-  })),
-});
+// Bagian yang tidak dipakai divisi dikirim kosong; server juga mengabaikannya
+const bangunPayload = (f: FormState): TarifUpahPayload => {
+  const cetak = f.divisi === "CETAK";
+  return {
+    divisi: f.divisi,
+    berlakuMulai: f.berlakuMulai,
+    keterangan: f.keterangan.trim(),
+    lemburPerJam: bacaAngka(f.lemburPerJam, { ribuan: true }),
+    lemburPengaliLibur: bacaAngka(f.lemburPengaliLibur),
+    uangMakan: bacaAngka(f.uangMakan, { ribuan: true }),
+    minJamLemburMakan: bacaAngka(f.minJamLemburMakan, { bulat: true }),
+    minHadirPremi: bacaAngka(f.minHadirPremi, { bulat: true }),
+    targetM: cetak ? bacaAngka(f.targetM, { ribuan: true }) : 0,
+    faktorPendek: cetak ? bacaAngka(f.faktorPendek) : 1,
+    ambangPendekM: cetak ? bacaAngka(f.ambangPendekM, { ribuan: true }) : 0,
+    pengaliPoolLibur: bacaAngka(f.pengaliPoolLibur),
+    plangkan: cetak
+      ? f.plangkan.map((r) => ({
+          jumlah: bacaAngka(r.jumlah, { bulat: true }),
+          lebar: bacaAngka(r.lebar),
+          tarif: bacaAngka(r.tarif, { ribuan: true }),
+        }))
+      : [],
+    bonus: cetak
+      ? f.bonus.map((r) => ({
+          dariM: bacaAngka(r.dariM, { ribuan: true }),
+          tarif: bacaAngka(r.tarif, { ribuan: true }),
+        }))
+      : [],
+    status: cetak
+      ? f.baru.map((r) => ({
+          status: r.status,
+          bulan: bacaAngka(r.bulan, { bulat: true }),
+          tarif: bacaAngka(r.tarif),
+          subsidi: bacaAngka(r.subsidi),
+        }))
+      : [],
+    premi: f.premi.map((r) => ({
+      tahunMulai: bacaAngka(r.tahunMulai, { bulat: true }),
+      premi: bacaAngka(r.premi, { ribuan: true }),
+    })),
+    hasil: cetak
+      ? []
+      : f.hasil.map((r) => ({
+          jenis: r.jenis,
+          tarif: bacaAngka(r.tarif, { ribuan: true }),
+        })),
+  };
+};
 
 // ── Form ──
 const tabAktif = ref("plangkan");
@@ -337,14 +377,35 @@ const {
   },
 });
 
-// Versi baru dimulai dari salinan versi terbaru; yang diubah hanya angka
-// yang memang berubah.
+// Versi baru dimulai dari salinan versi terbaru divisi yang dipilih; yang
+// diubah hanya angka yang memang berubah. Divisi tanpa versi mulai dari kosong.
+const cetak = computed(() => formData.value.divisi === "CETAK");
+
+const kelompokAktif = computed(() =>
+  KELOMPOK_PARAM.map((g) => ({
+    ...g,
+    items: g.items.filter(
+      (d) => !d.divisi || d.divisi.includes(formData.value.divisi),
+    ),
+  })).filter((g) => g.items.length > 0),
+);
+const paramAktif = computed(() => kelompokAktif.value.flatMap((g) => g.items));
+
+watch(
+  () => formData.value.divisi,
+  (d) => {
+    tabAktif.value = d === "CETAK" ? "plangkan" : "hasil";
+  },
+  { immediate: true },
+);
+
 const muatAwal = async () => {
   if (isEditMode.value) return;
   isLoading.value = true;
+  const divisi = formData.value.divisi;
   try {
-    const d = await formSvc.muatTerbaru(DIVISI);
-    if (d) formData.value = dariServer(d);
+    const d = await formSvc.muatTerbaru(divisi);
+    formData.value = d ? dariServer(d) : defaultData(divisi);
   } catch (e: unknown) {
     toast.error(formSvc.pesanError(e, "Gagal memuat tarif terbaru."));
   } finally {
@@ -403,31 +464,38 @@ const cariMasalah = (): string | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.berlakuMulai)) {
     return "Tanggal berlaku belum diisi.";
   }
-  const param = SEMUA_PARAM.find((d) => !angkaOk(f[d.key], d.opsi));
+  const param = paramAktif.value.find((d) => !angkaOk(f[d.key], d.opsi));
   if (param) return `${param.label} belum valid.`;
 
-  const p = f.plangkan.findIndex(
-    (r) =>
-      !angkaOk(r.jumlah, OPSI_PLANGKAN_JUMLAH) ||
-      !angkaOk(r.lebar, OPSI_PLANGKAN_LEBAR) ||
-      !angkaOk(r.tarif, { ...OPSI_RUPIAH, min: 0.01 }),
-  );
-  if (f.plangkan.length === 0) return "Tarif plangkan belum diisi.";
-  if (p >= 0) return `Plangkan baris ${p + 1} belum valid.`;
+  if (f.divisi === "CETAK") {
+    const p = f.plangkan.findIndex(
+      (r) =>
+        !angkaOk(r.jumlah, OPSI_PLANGKAN_JUMLAH) ||
+        !angkaOk(r.lebar, OPSI_PLANGKAN_LEBAR) ||
+        !angkaOk(r.tarif, { ...OPSI_RUPIAH, min: 0.01 }),
+    );
+    if (f.plangkan.length === 0) return "Tarif plangkan belum diisi.";
+    if (p >= 0) return `Plangkan baris ${p + 1} belum valid.`;
 
-  const b = f.bonus.findIndex(
-    (r) => !angkaOk(r.dariM, OPSI_METER) || !angkaOk(r.tarif, OPSI_RUPIAH),
-  );
-  if (f.bonus.length === 0) return "Tarif bonus belum diisi.";
-  if (b >= 0) return `Bonus baris ${b + 1} belum valid.`;
+    const b = f.bonus.findIndex(
+      (r) => !angkaOk(r.dariM, OPSI_METER) || !angkaOk(r.tarif, OPSI_RUPIAH),
+    );
+    if (f.bonus.length === 0) return "Tarif bonus belum diisi.";
+    if (b >= 0) return `Bonus baris ${b + 1} belum valid.`;
 
-  const s = f.baru.findIndex(
-    (r) =>
-      !angkaOk(r.bulan, OPSI_BULAN) ||
-      !angkaOk(r.tarif, OPSI_PECAHAN) ||
-      !angkaOk(r.subsidi, OPSI_PECAHAN),
-  );
-  if (s >= 0) return `Karyawan baru baris ${s + 1} belum valid.`;
+    const s = f.baru.findIndex(
+      (r) =>
+        !angkaOk(r.bulan, OPSI_BULAN) ||
+        !angkaOk(r.tarif, OPSI_PECAHAN) ||
+        !angkaOk(r.subsidi, OPSI_PECAHAN),
+    );
+    if (s >= 0) return `Karyawan baru baris ${s + 1} belum valid.`;
+  } else {
+    const h = f.hasil.findIndex((r) => !angkaOk(r.tarif, OPSI_TARIF_HASIL));
+    if (h >= 0) {
+      return `Tarif ${JENIS_HASIL[h]?.label ?? "hasil kerja"} belum valid.`;
+    }
+  }
 
   const m = f.premi.findIndex(
     (r) => !angkaOk(r.tahunMulai, OPSI_TAHUN) || !angkaOk(r.premi, OPSI_RUPIAH),
@@ -484,7 +552,17 @@ const judul = computed(() =>
         </div>
         <div class="fr">
           <label class="lbl">Divisi</label>
-          <input :value="formData.divisi" readonly class="inp ro grow" />
+          <select
+            v-if="!isEditMode"
+            v-model="formData.divisi"
+            class="inp grow"
+            @change="muatAwal"
+          >
+            <option v-for="d in DIVISI_OPSI" :key="d" :value="d">
+              {{ d }}
+            </option>
+          </select>
+          <input v-else :value="formData.divisi" readonly class="inp ro grow" />
         </div>
         <div class="fr">
           <label class="lbl">Keterangan</label>
@@ -495,7 +573,7 @@ const judul = computed(() =>
           />
         </div>
 
-        <template v-for="g in KELOMPOK_PARAM" :key="g.judul">
+        <template v-for="g in kelompokAktif" :key="g.judul">
           <div class="sep" />
           <div class="grp-title">{{ g.judul }}</div>
           <div v-for="d in g.items" :key="d.key" class="fr">
@@ -515,7 +593,9 @@ const judul = computed(() =>
         <div class="sep" />
         <div class="hint">
           Koma = desimal. Titik = pemisah ribuan pada kolom rupiah dan meter
-          (3.500 = 3500).
+          (3.500 = 3500). Min. hadir 0 = premi hanya untuk yang hadir di semua
+          hari kerja (hari libur tidak dihitung); lebih dari 0 = hari hadir
+          ditambah hari libur minimal sebanyak itu.
         </div>
       </div>
     </template>
@@ -524,7 +604,7 @@ const judul = computed(() =>
     <template #right-column>
       <div class="rc-wrap">
         <v-tabs v-model="tabAktif" density="compact" class="tab-header">
-          <v-tab value="plangkan" class="tab-item">
+          <v-tab v-if="cetak" value="plangkan" class="tab-item">
             Plangkan
             <v-chip
               size="x-small"
@@ -534,7 +614,7 @@ const judul = computed(() =>
               >{{ formData.plangkan.length }}</v-chip
             >
           </v-tab>
-          <v-tab value="bonus" class="tab-item">
+          <v-tab v-if="cetak" value="bonus" class="tab-item">
             Bonus
             <v-chip
               size="x-small"
@@ -544,7 +624,7 @@ const judul = computed(() =>
               >{{ formData.bonus.length }}</v-chip
             >
           </v-tab>
-          <v-tab value="baru" class="tab-item">
+          <v-tab v-if="cetak" value="baru" class="tab-item">
             Karyawan Baru
             <v-chip
               size="x-small"
@@ -553,6 +633,9 @@ const judul = computed(() =>
               class="ml-1"
               >{{ formData.baru.length }}</v-chip
             >
+          </v-tab>
+          <v-tab v-if="!cetak" value="hasil" class="tab-item">
+            Hasil Kerja
           </v-tab>
           <v-tab value="premi" class="tab-item">
             Premi
@@ -568,7 +651,7 @@ const judul = computed(() =>
 
         <v-tabs-window v-model="tabAktif" class="tab-content">
           <!-- ── Plangkan ── -->
-          <v-tabs-window-item value="plangkan" class="tab-pane">
+          <v-tabs-window-item v-if="cetak" value="plangkan" class="tab-pane">
             <div class="tbl-hdr">
               <span
                 >Tarif per meter menurut lebar kain dan jumlah plangkan</span
@@ -649,7 +732,7 @@ const judul = computed(() =>
           </v-tabs-window-item>
 
           <!-- ── Bonus ── -->
-          <v-tabs-window-item value="bonus" class="tab-pane">
+          <v-tabs-window-item v-if="cetak" value="bonus" class="tab-pane">
             <div class="tbl-hdr">
               <span>Tarif bonus di atas target meter</span>
               <button type="button" class="btn-add" @click="tambahBonus">
@@ -712,7 +795,7 @@ const judul = computed(() =>
           </v-tabs-window-item>
 
           <!-- ── Karyawan baru ── -->
-          <v-tabs-window-item value="baru" class="tab-pane">
+          <v-tabs-window-item v-if="cetak" value="baru" class="tab-pane">
             <div class="tbl-hdr">
               <span>Persentase upah karyawan baru</span>
               <button type="button" class="btn-add" @click="tambahBaru">
@@ -786,6 +869,52 @@ const judul = computed(() =>
                   <tr v-if="formData.baru.length === 0">
                     <td colspan="6" class="kosong">
                       Belum ada aturan karyawan baru.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </v-tabs-window-item>
+
+          <!-- ── Hasil kerja (Quiring) ── -->
+          <v-tabs-window-item v-if="!cetak" value="hasil" class="tab-pane">
+            <div class="tbl-hdr">
+              <span>Tarif per hasil kerja Quiring</span>
+            </div>
+            <div class="tab-info">
+              Nilai tiap baris LHK = oven x tarif oven + meter jemuran x tarif
+              jemuran + meter potong tambahan x tarif potong + colly x tarif
+              colly. Jumlah colly diambil dari LHK Koli. Pool harian dibagi rata
+              ke orang yang hadir.
+            </div>
+            <div class="tbl-wrap">
+              <table class="gt">
+                <thead>
+                  <tr>
+                    <th class="w-40">#</th>
+                    <th class="w-160">Hasil Kerja</th>
+                    <th class="w-100">Satuan</th>
+                    <th class="w-140">Tarif (Rp)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(j, i) in JENIS_HASIL" :key="j.jenis">
+                    <td class="tc">{{ i + 1 }}</td>
+                    <td>{{ j.label }}</td>
+                    <td class="tc">{{ j.satuan }}</td>
+                    <td>
+                      <input
+                        v-model="formData.hasil[i].tarif"
+                        v-select-on-focus
+                        inputmode="decimal"
+                        class="cell tr"
+                        :class="{
+                          bad: !angkaOk(
+                            formData.hasil[i].tarif,
+                            OPSI_TARIF_HASIL,
+                          ),
+                        }"
+                      />
                     </td>
                   </tr>
                 </tbody>

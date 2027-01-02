@@ -101,6 +101,11 @@ const tanggalSlip = computed(() =>
   detail.value ? formatTanggal(detail.value.TglAkhir) : "",
 );
 
+const namaDivisi = computed(() => {
+  const d = detail.value?.Divisi;
+  return d ? d.charAt(0) + d.slice(1).toLowerCase() : "";
+});
+
 const muat = async () => {
   isLoading.value = true;
   try {
@@ -140,6 +145,10 @@ const cetak = () => window.print();
         <div v-for="s in hal" :key="s.nik" class="slip">
           <div class="slip-baris">
             <span class="slip-lbl">Divisi Produksi</span>
+            <span class="slip-val">{{ namaDivisi }}</span>
+          </div>
+          <div class="slip-baris">
+            <span class="slip-lbl">Tanggal</span>
             <span class="slip-val">{{ tanggalSlip }}</span>
           </div>
           <div class="slip-baris">

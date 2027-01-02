@@ -23,11 +23,15 @@ import {
 } from "@/services/spanduk/upahBoronganFormService";
 import type {
   AksiResult,
+  BarisQuiring,
   DetailPeriode,
   JenisPotongan,
   PotonganPayload,
 } from "@/services/spanduk/upahBoronganFormService";
-import type { StatusPeriode } from "@/services/spanduk/upahBoronganService";
+import type {
+  DivisiUpah,
+  StatusPeriode,
+} from "@/services/spanduk/upahBoronganService";
 import { formatTanggal } from "@/utils/dateFormat";
 import UpahBoronganCetakModal from "@/components/UpahBoronganCetakModal.vue";
 
@@ -111,6 +115,26 @@ const round0 = (n: number) => Math.round(n);
 
 // Data referensi dari server (bukan isian user)
 const detail = ref<DetailPeriode | null>(null);
+// Divisi periode baru (mode tambah); mode ubah memakai divisi periodenya
+const divisiBaru = ref<DivisiUpah>("CETAK");
+const DIVISI_OPSI: DivisiUpah[] = ["CETAK", "QUIRING"];
+// Tampilan mengikuti data yang ditampilkan, bukan pilihan, supaya tidak
+// tercampur saat pratinjau divisi lain masih dimuat
+const quiring = computed(() => detail.value?.Divisi === "QUIRING");
+// Sumber LHK menurut divisi: pilihan saat tambah, divisi periode saat ubah.
+// Cetak hanya menarik LHK yang sudah disetujui; LHK Quiring dan Koli tidak
+// punya status approval.
+const divisiAktif = computed<DivisiUpah>(
+  () => detail.value?.Divisi ?? divisiBaru.value,
+);
+const namaLhk = computed(() =>
+  divisiAktif.value === "QUIRING" ? "LHK Quiring dan LHK Koli" : "LHK Cetak",
+);
+const sumberLhk = computed(() =>
+  divisiAktif.value === "QUIRING"
+    ? "LHK Quiring dan LHK Koli"
+    : "LHK Cetak yang sudah disetujui",
+);
 const peringatan = ref<string[]>([]);
 const tabAktif = ref<TabAktif>("gaji");
 const sedangAksi = ref(false);
@@ -223,7 +247,7 @@ const {
   submitApi: async (data: FormState): Promise<AksiResult> => {
     if (!isEditMode.value) {
       return formSvc.create({
-        divisi: "CETAK",
+        divisi: divisiBaru.value,
         ...bangunHeader(data.header),
       });
     }
@@ -342,6 +366,14 @@ const totalNilaiBaris = computed(
   () => detail.value?.Baris.reduce((a, b) => a + b.Nilai, 0) ?? 0,
 );
 
+type KolomQuiring = "QtyOven" | "MJemuran" | "MPotong" | "QtyColly" | "Nilai";
+const totalQuiring = (k: KolomQuiring): number =>
+  detail.value?.BarisQuiring.reduce((a, b) => a + b[k], 0) ?? 0;
+
+const rincianNilai = (b: BarisQuiring): string =>
+  `Oven ${fmtRp(b.NilaiOven)} + jemuran ${fmtRp(b.NilaiJemuran)} + potong ` +
+  `${fmtRp(b.NilaiPotong)} + colly ${fmtRp(b.NilaiColly)}`;
+
 const adaPeringatanCatatan = computed(
   () => (detail.value?.Orang ?? []).filter((o) => o.Catatan).length,
 );
@@ -361,7 +393,7 @@ const jalankanPratinjau = async () => {
   const h = formData.value.header;
   try {
     const res = await formSvc.pratinjau({
-      divisi: "CETAK",
+      divisi: divisiBaru.value,
       tglAwal: h.tglAwal,
       tglAkhir: h.tglAkhir,
     });
@@ -390,7 +422,11 @@ const jalankanPratinjau = async () => {
 };
 
 watch(
-  () => [formData.value.header.tglAwal, formData.value.header.tglAkhir],
+  () => [
+    divisiBaru.value,
+    formData.value.header.tglAwal,
+    formData.value.header.tglAkhir,
+  ],
   () => {
     if (isEditMode.value) {
       return;
@@ -528,7 +564,7 @@ const tanyaHitungUlang = () => {
     judul: "Hitung ulang periode",
     isi:
       status.value === "DRAFT"
-        ? "LHK Cetak ditarik ulang dan tarif disegarkan dari master. Orang yang tidak lagi terhitung ikut dilepas beserta potongannya."
+        ? `${namaLhk.value} ditarik ulang dan tarif disegarkan dari master. Orang yang tidak lagi terhitung ikut dilepas beserta potongannya.`
         : "Perhitungan diulang dari LHK dan tarif yang sudah terkunci. Potongan tidak berubah.",
     tombol: "Ya, Hitung Ulang",
     jalankan: async () => {
@@ -560,7 +596,7 @@ const tanyaKePotongan = () =>
   tanyaStatus(
     "POTONGAN",
     "Lanjut ke Potongan",
-    "Hasil hitung dicek ulang terhadap data sumber. LHK Cetak dalam periode ini akan terkunci (tidak bisa diubah atau dihapus) sampai periode dikembalikan ke DRAFT.",
+    `Hasil hitung dicek ulang terhadap data sumber. ${namaLhk.value} dalam periode ini akan terkunci (tidak bisa diubah atau dihapus) sampai periode dikembalikan ke DRAFT.`,
     "Ya, Kunci LHK",
   );
 const tanyaFinal = () =>
@@ -672,7 +708,17 @@ const tutupSetelahTambah = () => {
 
         <div class="fr">
           <label class="lbl">Divisi</label>
-          <input value="CETAK" readonly class="inp ro grow" />
+          <select v-if="!isEditMode" v-model="divisiBaru" class="inp grow">
+            <option v-for="d in DIVISI_OPSI" :key="d" :value="d">
+              {{ d }}
+            </option>
+          </select>
+          <input
+            v-else
+            :value="detail?.Divisi ?? ''"
+            readonly
+            class="inp ro grow"
+          />
         </div>
 
         <div class="fr">
@@ -722,9 +768,9 @@ const tutupSetelahTambah = () => {
         </div>
 
         <div v-if="!isEditMode" class="info">
-          Setelah tanggal awal dan akhir terisi, LHK Cetak yang sudah disetujui
-          ditarik dan upah dihitung otomatis dengan tarif berlaku pada tanggal
-          awal. Hasilnya adalah pratinjau; periode baru dibuat setelah Simpan.
+          Setelah tanggal awal dan akhir terisi, {{ sumberLhk }} ditarik dan
+          upah dihitung otomatis dengan tarif berlaku pada tanggal awal.
+          Hasilnya adalah pratinjau; periode baru dibuat setelah Simpan.
         </div>
 
         <template v-if="detail">
@@ -753,9 +799,10 @@ const tutupSetelahTambah = () => {
 
           <div class="ringkas">
             <div class="rg">
-              <span>Total meter</span><b>{{ fmtDes(detail.TotalMeter) }}</b>
+              <span>{{ quiring ? "Total meter jemur" : "Total meter" }}</span
+              ><b>{{ fmtDes(detail.TotalMeter) }}</b>
             </div>
-            <div class="rg">
+            <div v-if="!quiring" class="rg">
               <span>Pool bonus</span><b>{{ fmtRp(detail.BonusPool) }}</b>
             </div>
             <div class="rg">
@@ -905,7 +952,7 @@ const tutupSetelahTambah = () => {
         <div v-else-if="!detail" class="kosong-besar">
           {{
             pesanPratinjau ||
-            "Isi tanggal awal dan akhir periode. LHK Cetak ditarik dan upah dihitung otomatis di sini sebelum disimpan."
+            `Isi tanggal awal dan akhir periode. ${namaLhk} ditarik dan upah dihitung otomatis di sini sebelum disimpan.`
           }}
         </div>
 
@@ -947,7 +994,9 @@ const tutupSetelahTambah = () => {
               :class="{ aktif: tabAktif === 'lhk' }"
               @click="tabAktif = 'lhk'"
             >
-              Rincian LHK ({{ detail.Baris.length }})
+              Rincian LHK ({{
+                quiring ? detail.BarisQuiring.length : detail.Baris.length
+              }})
             </button>
           </div>
 
@@ -1115,7 +1164,7 @@ const tutupSetelahTambah = () => {
                 <tr>
                   <th class="c-sm">Tanggal</th>
                   <th class="c-sm">Libur</th>
-                  <th class="c-num">Meter</th>
+                  <th class="c-num">{{ quiring ? "Meter jemur" : "Meter" }}</th>
                   <th class="c-sm">Pengali</th>
                   <th class="c-num">Pool</th>
                   <th class="c-sm">Hadir</th>
@@ -1145,7 +1194,7 @@ const tutupSetelahTambah = () => {
           </div>
 
           <!-- Rincian LHK -->
-          <div v-show="tabAktif === 'lhk'" class="tbl-wrap">
+          <div v-if="!quiring" v-show="tabAktif === 'lhk'" class="tbl-wrap">
             <table class="gt gt-lhk">
               <thead>
                 <tr>
@@ -1198,6 +1247,62 @@ const tutupSetelahTambah = () => {
                   <td class="tr fw">{{ fmtDes(totalTotalMeterBaris) }}</td>
                   <td colspan="2"></td>
                   <td class="tr fw">{{ fmtRp(totalNilaiBaris) }}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- Rincian LHK Quiring -->
+          <div v-else v-show="tabAktif === 'lhk'" class="tbl-wrap">
+            <table class="gt gt-lhk">
+              <thead>
+                <tr>
+                  <th class="c-sm">Tanggal</th>
+                  <th class="c-lhk">SPK</th>
+                  <th class="c-lhk">LHK Quiring</th>
+                  <th class="c-lhk">LHK Koli</th>
+                  <th class="c-num">Oven (pcs)</th>
+                  <th class="c-num">Jemuran (m)</th>
+                  <th class="c-num">Potong (m)</th>
+                  <th class="c-num">Colly (pcs)</th>
+                  <th class="c-num">Nilai</th>
+                  <th class="c-cat">Catatan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="detail.BarisQuiring.length === 0">
+                  <td colspan="10" class="kosong">Belum ada rincian LHK.</td>
+                </tr>
+                <tr
+                  v-for="(b, i) in detail.BarisQuiring"
+                  :key="`${b.Tanggal}|${b.Spk}|${i}`"
+                  :class="{ 'baris-masalah': b.Catatan }"
+                >
+                  <td class="tc">{{ formatTanggal(b.Tanggal) }}</td>
+                  <td>{{ b.Spk }}</td>
+                  <td>{{ b.LhkQuiring }}</td>
+                  <td>{{ b.LhkKoli }}</td>
+                  <td class="tr">{{ fmtDes(b.QtyOven) }}</td>
+                  <td class="tr">{{ fmtDes(b.MJemuran) }}</td>
+                  <td class="tr">{{ fmtDes(b.MPotong) }}</td>
+                  <td class="tr">{{ fmtDes(b.QtyColly) }}</td>
+                  <td class="tr" :title="rincianNilai(b)">
+                    {{ fmtRp(b.Nilai) }}
+                  </td>
+                  <td class="c-cat" :title="b.Catatan ?? ''">
+                    {{ b.Catatan }}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot v-if="detail.BarisQuiring.length > 0">
+                <tr>
+                  <td colspan="4" class="fw">Total</td>
+                  <td class="tr fw">{{ fmtDes(totalQuiring("QtyOven")) }}</td>
+                  <td class="tr fw">{{ fmtDes(totalQuiring("MJemuran")) }}</td>
+                  <td class="tr fw">{{ fmtDes(totalQuiring("MPotong")) }}</td>
+                  <td class="tr fw">{{ fmtDes(totalQuiring("QtyColly")) }}</td>
+                  <td class="tr fw">{{ fmtRp(totalQuiring("Nilai")) }}</td>
                   <td></td>
                 </tr>
               </tfoot>
