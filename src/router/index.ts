@@ -8651,6 +8651,17 @@ const router = createRouter({
       },
     },
     {
+      path: "/laporan/produksi-spanduk/monitoring-qc",
+      name: "LaporanSpandukMonitoringQc",
+      component: () => import("@/views/laporan/spanduk/MonitoringQcView.vue"),
+      meta: {
+        title: "Monitoring Quality Control",
+        layout: "DefaultLayout",
+        requiresAuth: true,
+        menuId: "2009",
+      },
+    },
+    {
       path: "/laporan/produksi-spanduk/laporan-persediaan",
       name: "LaporanSpandukLaporanPersediaan",
       component: () =>

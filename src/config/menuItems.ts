@@ -2244,6 +2244,12 @@ export const createMenuItems = (): NavItem[] => {
               icon: IconCalendarStats,
               menuId: 2006,
             },
+            {
+              title: "Monitoring Quality Control",
+              to: "/laporan/produksi-spanduk/monitoring-qc",
+              icon: IconClipboardCheck,
+              menuId: 2009,
+            },
           ],
         },
         {
